@@ -1,6 +1,9 @@
 import { API_URL } from '@/constants/config';
 import { apiRequest } from '@/services/api';
-import type { VerificationDetail, VerificationPage, VerificationPackage, MeetingSlots, MeetingSlot, VerificationFinalResult } from '@/types/project-verification';
+import type { ConcludedVerificationStatus, VerificationDetail, VerificationPage, VerificationPackage, MeetingSlots, MeetingSlot, VerificationFinalResult } from '@/types/project-verification';
+
+const isConcludedStatus = (status: number): status is ConcludedVerificationStatus =>
+  status === 1 || status === 2 || status === 4;
 
 const base = () => `${API_URL.endsWith('/api') ? '' : '/api'}/projects`;
 const id = (value: string) => {
@@ -13,7 +16,7 @@ export const projectVerificationService = {
   },
   async result(verificationId: string, signal?: AbortSignal, feedback?: false) {
     const value = await apiRequest<VerificationFinalResult>(`${base()}/verifications/${id(verificationId)}/result`, { signal, feedback });
-    if (!value || ![0, 1, 2, 3].includes(value.status) || !Array.isArray(value.reports)) throw new Error('Phản hồi kết quả thẩm định không hợp lệ.');
+    if (!value || ![0, 1, 2, 3, 4].includes(value.status) || !Array.isArray(value.reports)) throw new Error('Phản hồi kết quả thẩm định không hợp lệ.');
     return value;
   },
   packages(page = 1, signal?: AbortSignal) {
@@ -41,10 +44,10 @@ export const projectVerificationService = {
   async latestFinalResult(projectId: string, signal: AbortSignal): Promise<VerificationFinalResult | null> {
     for (let page = 1; !signal.aborted; page++) {
       const history = await apiRequest<VerificationPage>(`${base()}/${id(projectId)}/verifications?page=${page}&pageSize=20`, { signal, feedback: false });
-      const concluded = history.verifications.find(verification => verification.status === 1 || verification.status === 2);
+      const concluded = history.verifications.find(verification => isConcludedStatus(verification.status));
       if (concluded) {
         const result = await projectVerificationService.result(concluded.id, signal, false);
-        return result.status === 1 || result.status === 2 ? result : null;
+        return isConcludedStatus(result.status) ? result : null;
       }
       if (page >= history.totalPages || !history.verifications.length) break;
     }

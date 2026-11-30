@@ -10,7 +10,7 @@ export function canCancelVerification(detail: VerificationDetail, now = Date.now
 
 export function dossierSteps(detail: VerificationDetail) {
   const v = detail.verification;
-  const final = v.status === 1 || v.status === 2;
+  const final = v.status === 1 || v.status === 2 || v.status === 4;
   const paid = detail.payments.some(p => p.status === 1);
   const review = detail.payments.some(p => p.requiresManualReview);
   const bookingConfirmed = v.bookingStatus === 2;

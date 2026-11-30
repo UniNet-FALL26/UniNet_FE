@@ -19,6 +19,7 @@ export function PortfolioProjectDetails({ project, color }: { project: Portfolio
   if (!project.projectId) return null;
   const status = project.verification?.status;
   const verificationLabel = status === 2 || status === 'Failed' || status === 'Rejected' ? 'Không đạt thẩm định'
+    : status === 4 || status === 'InsufficientEvidence' ? 'Chưa đủ cơ sở'
     : status === 3 || status === 'Cancelled' || status === 'Canceled' ? 'Hồ sơ thẩm định đã hủy'
     : 'Đã có kết quả thẩm định';
   const completedDate = project.completedAt?.slice(0, 10);
