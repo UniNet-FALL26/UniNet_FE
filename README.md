@@ -38,6 +38,28 @@ This preview APK uses the template's debug signing key. It is for direct testing
 - `src/services`, `src/store`, `src/hooks`, `src/utils`: API boundary, auth state, and validation.
 - `src/constants`, `src/types`: semantic colors, configuration, roles, and auth contracts.
 
-Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the running UniNet API URL ending in `/api`. Email and password authentication, partner registration, and profile saving use the backend endpoints. Google OAuth and password reset email still need integration. Tokens are currently held in memory only.
+Set `EXPO_PUBLIC_API_URL` in `.env` to the running UniNet API URL ending in `/api`. Email/password authentication, partner registration and profile saving use the backend endpoints. Google login supports Student accounts on web and Android; [Google login setup](docs/handoffs/google-login.md) describes the OAuth configuration and Android rebuild. Password reset email still needs integration. Sessions use the existing platform storage.
 
 Implementation details and verification are in [the auth handoff](docs/handoffs/mobile-auth.md).
+
+Web users can install UniNet from **Cài UniNet** on Welcome or near the bottom of
+Settings. Publish the complete `npx expo export --platform web` output over HTTPS
+to enable PWA installation; iPhone users receive Add to Home Screen instructions.
+See [PWA setup and verification](docs/handoffs/pwa-installation.md).
+
+## Vercel web deployment
+
+Set the Vercel project Root Directory to this app directory (`UniNet_FE` if the
+connected repository contains the full workspace, or `.` for the FE-only repo).
+The checked-in `vercel.json` exports Expo web into `dist`, enables extensionless
+HTML URLs, and falls back to the app entry for client routes on direct visits
+and refreshes. Existing static files are served before the fallback.
+
+Set `EXPO_PUBLIC_API_URL` and any other required public environment variables in
+Vercel before building. Push these changes and redeploy, then open `/`, `/welcome`,
+and a signed-in route directly and refresh each page. Confirm the PWA manifest,
+service workers, and JavaScript assets still load. If `/` still returns Vercel's
+404, check that the production domain points to the new successful deployment
+and that its output contains `dist/index.html`.
+
+Reference: [Expo web hosting](https://docs.expo.dev/guides/publishing-websites/).

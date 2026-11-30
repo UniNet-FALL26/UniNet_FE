@@ -12,17 +12,23 @@ export function detailNavigation(pathname: string, role = 0, params: { id?: stri
   const project = crumb('Chi tiết dự án', projectId ? `/group/${encodeURIComponent(projectId)}` : undefined);
   const make = (crumbs: NavigationCrumb[], fallback?: string): DetailRoute => ({ crumbs, fallback: fallback || crumbs.slice(0, -1).reverse().find(item => item.href)?.href || profile });
   if (pathname === '/settings') return make([personal, crumb('Cài đặt')]);
+  if (pathname === '/terms') return make([personal, crumb('Cài đặt', '/settings'), crumb('Điều khoản dịch vụ')], '/settings');
+  if (pathname === '/privacy') return make([personal, crumb('Cài đặt', '/settings'), crumb('Chính sách bảo mật')], '/settings');
   if (pathname === '/company') return make([personal, crumb('Tổng quan đối tác')]);
   if (pathname === '/wallet') return make([personal, crumb('Ví thu nhập')]);
   if (pathname === '/job-detail') return make([crumb('Quản lý bài đăng', '/(company)/jobs'), crumb('Chi tiết')]);
   if (pathname === '/create') return make([crumb('Quản lý bài đăng', '/(company)/jobs'), crumb(params.id || params.jobId ? 'Chỉnh sửa bài đăng' : 'Tạo bài đăng')]);
   if (pathname === '/verification') return make([personal, crumb('Xác minh tổ chức')]);
   if (pathname === '/advertisement') return make([personal, crumb('Quảng cáo')]);
-  if (pathname === '/assessor-availability') return make([crumb('Danh sách thẩm định', '/(assessor)/assessor-assessments'), crumb('Lịch nhận thẩm định')]);
+  if (pathname === '/assessor-availability') return null;
   if (pathname.startsWith('/assessor-assessments/')) return make([crumb('Danh sách thẩm định', '/(assessor)/assessor-assessments'), crumb('Chi tiết thẩm định')]);
   if (pathname.startsWith('/workspace/')) return make([crumb('Không gian làm việc', '/(tabs)/workspace'), crumb('Công việc dự án')]);
   if (pathname.startsWith('/post/')) return make([crumb('Cộng đồng', role === 1 ? '/(company)/company-community' : role === 2 ? '/(assessor)/assessor-community' : '/(tabs)'), crumb('Bài viết')]);
-  if (pathname.startsWith('/profile/view/')) return make([crumb('Cộng đồng', '/(tabs)'), crumb('Hồ sơ sinh viên')]);
+  if (pathname.startsWith('/profile/view/')) {
+    const label = role === 1 ? 'Hồ sơ đối tác' : role === 2 ? 'Hồ sơ thẩm định viên' : role === 0 ? 'Hồ sơ sinh viên' : 'Hồ sơ thành viên';
+    const community = role === 1 ? '/(company)/company-community' : role === 2 ? '/(assessor)/assessor-community' : '/(tabs)';
+    return make([crumb('Cộng đồng', community), crumb(label)]);
+  }
   if (pathname.startsWith('/profile/')) {
     const appearance = new URLSearchParams();
     if (params.template) appearance.set('template', params.template);

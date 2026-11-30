@@ -5,8 +5,9 @@ import { isSampleLink } from '@/components/profile/profile-media';
 import { ShowcaseHero } from './ShowcaseHero';
 import { ShowcaseArticles, ShowcaseCertificates, ShowcaseJourney, ShowcaseProjects, ShowcaseSkills } from './ShowcaseSections';
 import { SectionAdd, useProfileEditing } from '@/components/profile/ProfileEditContext';
+import { ProfileInterests } from '@/components/profile/ProfileInterests';
 
-const defaultOrder = ['skills', 'journey', 'certificates', 'articles', 'other-projects'];
+const defaultOrder = ['skills', 'journey', 'certificates', 'interests', 'articles', 'other-projects'];
 export function DeveloperShowcaseTemplate(props: DeveloperModernTemplateProps) {
   const editing = useProfileEditing();
   const { data, theme, width, thumbnail, onSectionLayout } = props;
@@ -16,6 +17,7 @@ export function DeveloperShowcaseTemplate(props: DeveloperModernTemplateProps) {
   const appearance = data.portfolio.appearance?.profile;
   const visible = (id: string) => !!editing || !appearance?.hiddenSections?.includes(id);
   const sections: Record<string, React.ReactNode> = {
+    interests: <ProfileInterests interests={data.portfolio.interests} theme={theme} />,
     skills: editing || data.portfolio.skills.length > 0 ? <ShowcaseSkills {...shared} /> : null,
     journey: editing || data.portfolio.education.length + data.portfolio.experience.length > 0 ? <ShowcaseJourney {...shared} /> : null,
     certificates: editing || data.portfolio.certificates.length > 0 ? <ShowcaseCertificates {...shared} /> : null,
@@ -29,7 +31,7 @@ export function DeveloperShowcaseTemplate(props: DeveloperModernTemplateProps) {
       {order.map(id => <View key={id} onLayout={event => onSectionLayout?.(id === 'other-projects' ? 'projects' : id, event.nativeEvent.layout.y)}>{sections[id]}</View>)}
       {visible('contact') && <View testID="showcase-contact" style={[s.contact, { backgroundColor: theme.heroBackground, borderColor: theme.heroBorder, flexDirection: width >= 900 ? 'row' : 'column' }]}>
         <View style={s.copy}><Text style={[s.eyebrow, { color: theme.accent }]}>LET’S WORK TOGETHER</Text><Text role="heading" aria-level={2} style={[s.title, { color: theme.heroText }]}>Biến ý tưởng thành sản phẩm thực tế!</Text><Text style={[s.body, { color: theme.heroMuted }]}>Mình luôn sẵn sàng cho những cơ hội hợp tác và những dự án thú vị. Hãy cùng xây dựng điều có ý nghĩa.</Text></View>
-        <View style={s.actions}><View style={ui.chips}>{data.portfolio.socialLinks.filter(link => !isSampleLink(link.url)).map(link => <PortfolioLink key={link.label} label={link.label} url={link.url} theme={{ ...theme, accentStrong: theme.heroText }} thumbnail={thumbnail} />)}<SectionAdd title="Liên kết cá nhân" theme={theme} /></View><Text accessible={false} style={[s.handwriting, { color: theme.accent }]}>Build Something{'\n'}Amazing Together! ↗</Text></View>
+        <View style={s.actions}><View style={ui.chips}>{data.portfolio.socialLinks.filter(link => !isSampleLink(link.url)).map((link, index) => <PortfolioLink key={`${link.label}-${index}`} label={link.label} url={link.url} socialLink={link} theme={{ ...theme, accentStrong: theme.heroText }} thumbnail={thumbnail} />)}<SectionAdd title="Liên kết cá nhân" theme={theme} /></View><Text accessible={false} style={[s.handwriting, { color: theme.accent }]}>Build Something{'\n'}Amazing Together! ↗</Text></View>
       </View>}
     </View>
   </View>;

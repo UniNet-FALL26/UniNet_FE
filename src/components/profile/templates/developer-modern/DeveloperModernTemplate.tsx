@@ -5,9 +5,10 @@ import { DeveloperHero } from './DeveloperHero';
 import { ArticleSection, CertificateSection, ExtraSection, JourneySection, ProjectSection, SkillSection, Statistics } from './PortfolioSections';
 import { PortfolioLink, ui } from './PortfolioPrimitives';
 import { SectionAdd, useProfileEditing } from '@/components/profile/ProfileEditContext';
+import { ProfileInterests } from '@/components/profile/ProfileInterests';
 
 export type DeveloperModernTemplateProps = { data: PortfolioResponse; theme: ProfileTheme; width: number; thumbnail?: boolean; demo?: boolean; heroAction?: ReactNode; onNavigate?: (id: string) => void; onSectionLayout?: (id: string, y: number) => void };
-const defaultOrder = ['stats', 'skills', 'journey', 'other-projects', 'certificates', 'activities', 'articles'];
+const defaultOrder = ['stats', 'skills', 'journey', 'other-projects', 'certificates', 'activities', 'interests', 'articles'];
 export function DeveloperModernTemplate({ data, theme, width, thumbnail, demo = false, heroAction, onNavigate, onSectionLayout }: DeveloperModernTemplateProps) {
   const editing = useProfileEditing();
   const compact = width < 720;
@@ -18,6 +19,7 @@ export function DeveloperModernTemplate({ data, theme, width, thumbnail, demo = 
     'other-projects': <ProjectSection projects={data.portfolio.projects.filter(project => project.projectId || !project.featured)} title="Dự án bản thân" {...props} />,
     certificates: <CertificateSection {...props} />, articles: <ArticleSection {...props} />,
     activities: <ExtraSection section="activities" {...props} />,
+    interests: <ProfileInterests interests={data.portfolio.interests} theme={theme} />,
   };
   const requestedOrder = !editing && appearance?.sectionOrder?.length ? appearance.sectionOrder : defaultOrder;
   const order = [...new Set([...requestedOrder, ...defaultOrder])].filter(id => sections[id] && (editing || !appearance?.hiddenSections?.includes(id)));
@@ -29,7 +31,7 @@ export function DeveloperModernTemplate({ data, theme, width, thumbnail, demo = 
         <Text style={[s.footerName, { color: theme.heroText }]}>{data.profile.fullName}</Text>
         {!!(data.profile.nickname || data.portfolio.headline) && <Text style={[ui.small, { color: theme.heroMuted, marginTop: 4 }]}>{[data.profile.nickname, data.portfolio.headline].filter(value => value?.trim()).join(' · ')}</Text>}
       </View>
-      <View style={ui.chips}>{data.portfolio.socialLinks.map(link => <PortfolioLink key={link.label} label={link.label} url={link.url} theme={{ ...theme, accentStrong: theme.heroText }} thumbnail={thumbnail} />)}<SectionAdd title="Liên kết cá nhân" theme={theme} /></View>
+      <View style={ui.chips}>{data.portfolio.socialLinks.map((link, index) => <PortfolioLink key={`${link.label}-${index}`} label={link.label} url={link.url} socialLink={link} theme={{ ...theme, accentStrong: theme.heroText }} thumbnail={thumbnail} />)}<SectionAdd title="Liên kết cá nhân" theme={theme} /></View>
     </View>
     <View style={s.copyright}><Text style={[ui.small, { color: theme.muted }]}>© {new Date().getFullYear()} {data.profile.fullName}</Text><Text style={[ui.small, { color: theme.muted }]}>Build · Learn · Grow · Together</Text></View>
   </View>;
