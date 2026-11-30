@@ -1,14 +1,16 @@
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Linking, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Linking, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { assessorService, type AssignmentDetail, type AssessorMeeting } from '@/services/assessor.service';
 import { AssessorState, assessorDate, assessorDetailStyles as s } from '@/components/assessor/assessor-ui';
 import { DetailHeader, AssessmentResults, ProjectInformation, AssignmentHistory, detailTabs, type DetailTab } from '@/components/assessor/AssignmentDetailContent';
+import { AutoGrowingTextInput } from '@/components/ui/AutoGrowingTextInput';
 import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/store/auth.store';
 import { ApiError } from '@/services/api';
-import { AssessmentForm, emptyAssessment, assessmentError } from '@/components/assessor/AssessmentForm';
+import { AssessmentForm, AssessmentScoreSummaryBar, emptyAssessment, assessmentError } from '@/components/assessor/AssessmentForm';
+import { ProjectReferenceModal } from '@/components/assessor/ProjectReferenceModal';
 import { assessorReportDrafts, emptyAssessorDraft, type AssessorReportDraft } from '@/store/assessor-report-drafts';
 
 export default function AssessorAssignmentDetailScreen() {
@@ -60,9 +62,21 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
   const rubric = data?.assessmentRubric;
   const assessment = rubric ? fields.assessment?.rubricVersion === rubric.version ? fields.assessment : emptyAssessment(rubric) : null;
   const [selectedTab, setSelectedTab] = useState<DetailTab | null>(null);
+  const [referenceOpen, setReferenceOpen] = useState(false);
   const preferredTab = selectedTab || (data?.report ? 'results' : active ? 'schedule' : 'info');
   const tab = data && detailTabs(data, active, canReport).some(item => item.key === preferredTab) ? preferredTab : data?.report ? 'results' : 'info';
-  return <View style={s.page}><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, narrow && s.mobileContent]}>
+  const contentDone = [summary, findings, recommendations].filter(v => v?.trim()).length;
+  return <View style={s.page}>
+    {tab === 'report' && canReport && rubric && assessment && (
+      <AssessmentScoreSummaryBar
+        rubric={rubric}
+        value={assessment}
+        contentDone={contentDone}
+        contentTotal={3}
+        onOpenReference={() => setReferenceOpen(true)}
+      />
+    )}
+    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, narrow && s.mobileContent]}>
     <DetailNavigation backLabel="Quay lại danh sách thẩm định" />
     {error ? <AssessorState error={error} retry={() => setAttempt(v => v + 1)} /> : !data || !assignment ? <AssessorState loading /> : <>
       <DetailHeader key={`header:${key}`} data={data} tab={tab} onTab={setSelectedTab} active={active} canReport={canReport} />
@@ -74,17 +88,19 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
         {active && !meetingEndAt && <View style={s.actions}><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tạo / lấy phòng họp" variant="outline" disabled={busy} onPress={() => void mutate(() => assessorService.createMeeting(id))} /><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tham gia phòng họp" disabled={busy} onPress={() => void join()} />{!meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Bắt đầu buổi thẩm định" disabled={busy} onPress={() => void mutate(() => assessorService.meetingAction(id, 'start'))} />}<Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Kết thúc buổi thẩm định" variant="outline" disabled={busy || !meetingStartAt} onPress={() => void mutate(() => assessorService.meetingAction(id, 'end'))} /></View>}
       </View>}
       {tab === 'report' && canReport && <View role="region" accessibilityLabel="Báo cáo thẩm định" style={s.detailReportCard}><SectionHeading title="Báo cáo thẩm định" caption="Tổng hợp nhận định và đánh giá chuyên môn" />
-        <View style={s.detailReportIntro}><Text style={s.sectionTitle}>Nội dung báo cáo</Text><Text style={s.muted}>Hoàn thiện nội dung, đánh giá tiêu chí và kiểm tra điều kiện trước khi gửi.</Text><View style={s.heading}><Text style={s.label}>Nội dung đã điền</Text><Text style={s.link}>{[summary, findings, recommendations].filter(v => v?.trim()).length}/3 phần</Text></View><View style={s.detailProgressTrack}><View style={[s.detailProgressFill, { width: `${[summary, findings, recommendations].filter(v => v?.trim()).length / 3 * 100}%` as `${number}%` }]} /></View></View>
+        <View style={s.detailReportIntro}><Text style={s.sectionTitle}>Nội dung báo cáo</Text><Text style={s.muted}>Hoàn thiện nội dung, đánh giá tiêu chí và kiểm tra điều kiện trước khi gửi.</Text><View style={s.heading}><Text style={s.label}>Nội dung đã điền</Text><Text style={s.link}>{contentDone}/3 phần</Text></View><View style={s.detailProgressTrack}><View style={[s.detailProgressFill, { width: `${contentDone / 3 * 100}%` as `${number}%` }]} /></View></View>
         <Text style={s.muted}>Chấm từng tiêu chí theo thang 0–10, ghi lý do và dẫn chứng, sau đó hoàn thiện nội dung báo cáo. Kết quả được tính theo trọng số; báo cáo chính thức không thể sửa sau khi gửi.</Text>
-        <View style={s.heading}><Text style={s.label}>Tóm tắt</Text><Text style={s.muted}>{(summary ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><TextInput placeholder="Tổng quan quá trình thẩm định và nhận định chính…" accessibilityLabel="Tóm tắt thẩm định" multiline maxLength={10000} value={summary} onChangeText={v => { changeDraft({ summary: v }); }} editable={!busy} style={[s.input, { minHeight: 90, textAlignVertical: 'top' }]} />
-        <View style={s.heading}><Text style={s.label}>Kết quả kiểm tra</Text><Text style={s.muted}>{(findings ?? '').length.toLocaleString('vi-VN')}/30.000 ký tự</Text></View><TextInput placeholder="Ghi nhận kết quả kiểm tra và các vấn đề cần làm rõ…" accessibilityLabel="Kết quả kiểm tra" multiline maxLength={30000} value={findings} onChangeText={v => { changeDraft({ findings: v }); }} editable={!busy} style={[s.input, { minHeight: 120, textAlignVertical: 'top' }]} />
-        <View style={s.heading}><Text style={s.label}>Khuyến nghị</Text><Text style={s.muted}>{(recommendations ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><TextInput placeholder="Đề xuất cải thiện và các bước tiếp theo cho dự án…" accessibilityLabel="Khuyến nghị" multiline maxLength={10000} value={recommendations} onChangeText={v => { changeDraft({ recommendations: v }); }} editable={!busy} style={[s.input, { minHeight: 90, textAlignVertical: 'top' }]} />
+        <View style={s.heading}><Text style={s.label}>Tóm tắt</Text><Text style={s.muted}>{(summary ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Tổng quan quá trình thẩm định và nhận định chính…" accessibilityLabel="Tóm tắt thẩm định" multiline minHeight={84} textAlignVertical="top" maxLength={10000} value={summary} onChangeText={v => { changeDraft({ summary: v }); }} editable={!busy} style={s.input} />
+        <View style={s.heading}><Text style={s.label}>Kết quả kiểm tra</Text><Text style={s.muted}>{(findings ?? '').length.toLocaleString('vi-VN')}/30.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Ghi nhận kết quả kiểm tra và các vấn đề cần làm rõ…" accessibilityLabel="Kết quả kiểm tra" multiline minHeight={84} textAlignVertical="top" maxLength={30000} value={findings} onChangeText={v => { changeDraft({ findings: v }); }} editable={!busy} style={s.input} />
+        <View style={s.heading}><Text style={s.label}>Khuyến nghị</Text><Text style={s.muted}>{(recommendations ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Đề xuất cải thiện và các bước tiếp theo cho dự án…" accessibilityLabel="Khuyến nghị" multiline minHeight={84} textAlignVertical="top" maxLength={10000} value={recommendations} onChangeText={v => { changeDraft({ recommendations: v }); }} editable={!busy} style={s.input} />
         {rubric && assessment ? <AssessmentForm rubric={rubric} value={assessment} onChange={assessment => changeDraft({ assessment })} disabled={busy} /> : <Text style={s.error}>Hồ sơ chưa được gắn rubric. Chưa thể gửi báo cáo.</Text>}
         {confirmReport && <Text style={s.muted}>Xác nhận gửi báo cáo chính thức? Kết quả được hệ thống tính từ điểm và các điều kiện. Báo cáo đã gửi không thể chỉnh sửa.</Text>}
         <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title={busy ? 'Đang gửi…' : confirmReport ? 'Xác nhận gửi báo cáo' : 'Gửi báo cáo'} disabled={busy || !rubric || !assessment || !summary.trim() || !findings.trim() || !recommendations.trim()} onPress={() => { if (!rubric || !assessment) return; const invalid = assessmentError(rubric, assessment); if (invalid) { setActionError(invalid); return; } if (!confirmReport) setConfirmReport(true); else void mutate(async () => { try { await assessorService.report(id, { summary: summary.trim(), findings: findings.trim(), recommendations: recommendations.trim(), assessment }); } catch (cause) { try { await assessorService.getReport(id); } catch { throw cause; } } assessorReportDrafts.remove(key); if (mounted.current) setDraft({ key, fields: emptyAssessorDraft() }); }); }} />
       </View>}
     </>}
-  </ScrollView></View>;
+  </ScrollView>
+    {data && <ProjectReferenceModal visible={referenceOpen} data={data} onClose={() => setReferenceOpen(false)} />}
+  </View>;
 }
 
 function SectionHeading({ title, caption }: { title: string; caption: string }) { return <View style={s.detailSectionHeading}><Text style={s.sectionTitle}>{title}</Text><Text style={s.muted}>{caption}</Text></View>; }
