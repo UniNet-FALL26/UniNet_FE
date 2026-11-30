@@ -24,7 +24,7 @@ const names = {
   tag: ['tag', 'sell'], save: ['square.and.arrow.down', 'save'],
   qrcode: ['qrcode', 'qr_code_2'], refresh: ['arrow.clockwise', 'refresh'],
   globe: ['globe', 'language'], code: ['chevron.left.forwardslash.chevron.right', 'code'],
-  message: ['bubble.left', 'chat_bubble_outline'],
+  message: ['bubble.left', 'chat_bubble_outline'], branch: ['arrow.triangle.branch', 'account_tree'], chart: ['chart.bar', 'bar_chart'],
 } as const;
 export type HubIconName = keyof typeof names;
 export function HubIcon({ name, size = 20, color = colors.primary }: { name: HubIconName; size?: number; color?: string }) {
