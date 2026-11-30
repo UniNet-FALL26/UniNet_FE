@@ -141,7 +141,7 @@ export function VerificationDossierScreen() {
   const activeAssignment = activeAssignments.length === 1 ? activeAssignments[0] : undefined;
   const canAct = !loading && !error && !busy;
   const remaining = detail ? holdSeconds(detail, Date.now()) : 0;
-  const final = v?.status === 1 || v?.status === 2;
+  const final = v?.status === 1 || v?.status === 2 || v?.status === 4;
 
   return (
     <DossierLayout projectId={detail?.project?.id || detail?.verification.projectId} title="Hồ sơ thẩm định">
@@ -149,9 +149,9 @@ export function VerificationDossierScreen() {
         <View style={ds.heroHeader}>
           <Text style={ds.kicker}>THẨM ĐỊNH DỰ ÁN · CHUYÊN VIÊN</Text>
           {v && (
-            <View style={[ds.statusPill, v.status === 1 ? ds.pillSuccess : v.status === 2 ? ds.pillDanger : v.status === 3 ? ds.pillMuted : ds.pillActive]}>
-              <Text style={[ds.statusPillText, v.status === 1 ? ds.textSuccess : v.status === 2 ? ds.textDanger : v.status === 3 ? ds.textMuted : ds.textActive]}>
-                {v.status === 1 ? 'Đạt thẩm định' : v.status === 2 ? 'Không đạt thẩm định' : v.status === 3 ? 'Đã hủy' : 'Đang xử lý'}
+            <View style={[ds.statusPill, v.status === 1 ? ds.pillSuccess : v.status === 2 ? ds.pillDanger : v.status === 4 ? ds.pillWarning : v.status === 3 ? ds.pillMuted : ds.pillActive]}>
+              <Text style={[ds.statusPillText, v.status === 1 ? ds.textSuccess : v.status === 2 ? ds.textDanger : v.status === 4 ? ds.textWarning : v.status === 3 ? ds.textMuted : ds.textActive]}>
+                {v.status === 1 ? 'Đạt thẩm định' : v.status === 2 ? 'Không đạt thẩm định' : v.status === 4 ? 'Chưa đủ cơ sở' : v.status === 3 ? 'Đã hủy' : 'Đang xử lý'}
               </Text>
             </View>
           )}

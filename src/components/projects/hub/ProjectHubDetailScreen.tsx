@@ -6,6 +6,7 @@ import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { VerificationFinalResult } from '@/types/project-verification';
 import { ds, verificationDate } from '@/components/projects/VerificationDossierUI';
+import { insufficientEvidenceReasons, verificationTotalScoreLabel } from '@/utils/project-verification';
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
 import { projectDisplayMembers } from '@/utils/project-members';
 import { useAuthStore } from '@/store/auth.store';
@@ -235,30 +236,62 @@ function OverviewSection({ section, icon, children, last, reserveAction }: { sec
   return <View style={[styles.overviewSection, !last && { borderBottomWidth: 1, borderColor: c.line }]}><View style={[styles.sectionHeading, reserveAction && { paddingRight: 30 }]}><HubIcon name={icon} size={20} /><Text accessibilityRole="header" aria-level={2} style={[ui.heading, { fontSize: 15, flexShrink: 1 }]}>{overviewGuides[section].title}</Text><ProjectOverviewHelp section={section} /></View><View style={{ paddingLeft: 28 }}>{children}</View></View>;
 }
 function InfoRow({ label, icon, children }: { label: string; icon: HubIconName; children: ReactNode }) { return <View style={styles.infoRow}><HubIcon name={icon} size={17} color={c.textSecondary} /><Text style={styles.infoLabel}>{label}</Text><View style={{ flex: 1, alignItems: 'flex-end' }}>{children}</View></View>; }
-function VerificationResultPanel({ result }: { result: VerificationFinalResult }) {
-  const passed = result.status === 1;
+export function VerificationResultPanel({ result }: { result: VerificationFinalResult }) {
+  const label = result.status === 1
+    ? 'Đạt thẩm định'
+    : result.status === 4
+      ? 'Chưa đủ cơ sở'
+      : 'Không đạt thẩm định';
+  const badgeStyle = result.status === 1
+    ? ds.resultSuccess
+    : result.status === 4
+      ? ds.resultWarning
+      : ds.resultFailed;
   return <View style={{ gap: 14 }}>
     <HubPanel title="Kết quả thẩm định" icon="check">
-      <Text style={[ds.resultBadge, passed ? ds.resultSuccess : ds.resultFailed]}>
-        {passed ? 'Đạt thẩm định' : 'Không đạt thẩm định'}
+      <Text style={[ds.resultBadge, badgeStyle]}>
+        {label}
       </Text>
       {result.finalizedAt && <Text style={ds.body}>Thời điểm kết luận {verificationDate(result.finalizedAt)}</Text>}
     </HubPanel>
-    {result.reports.map((report, index) => <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
-      <Text style={ds.small}>Nộp lúc {verificationDate(report.submittedAt)}</Text>
-      <View style={ds.reportBlueBox}>
-        <Text style={ds.heading}>Tóm tắt</Text>
-        <Text selectable style={ds.body}>{report.summary}</Text>
-      </View>
-      {report.findings && <View style={ds.reportSectionBox}>
-        <Text style={ds.heading}>Nhận định và phát hiện</Text>
-        <Text selectable style={ds.body}>{report.findings}</Text>
-      </View>}
-      {report.recommendations && <View style={ds.reportGreenBox}>
-        <Text style={ds.heading}>Khuyến nghị</Text>
-        <Text selectable style={ds.body}>{report.recommendations}</Text>
-      </View>}
-    </HubPanel>)}
+    {result.reports.map((report, index) => {
+      const assessment = report.assessment;
+      const insufficientReasons = insufficientEvidenceReasons(assessment);
+
+      return <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
+        <Text style={ds.small}>Nộp lúc {verificationDate(report.submittedAt)}</Text>
+        {assessment != null && (
+          <View style={ds.reportSectionBox}>
+            <Text style={ds.heading}>Tổng điểm</Text>
+            <Text selectable style={ds.body}>
+              {verificationTotalScoreLabel(assessment.totalScore)}
+            </Text>
+            {!!insufficientReasons.length && (
+              <View style={{ gap: 4, marginTop: 4 }}>
+                <Text style={ds.small}>Lý do chưa đủ cơ sở / thiếu minh chứng:</Text>
+                {insufficientReasons.map((item, idx) => (
+                  <Text key={`${item.label}-${idx}`} selectable style={ds.body}>
+                    • {item.label}: {item.reason}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+        <View style={ds.reportBlueBox}>
+          <Text style={ds.heading}>Tóm tắt</Text>
+          <Text selectable style={ds.body}>{report.summary || 'Chưa có tóm tắt.'}</Text>
+        </View>
+        {report.findings && <View style={ds.reportSectionBox}>
+          <Text style={ds.heading}>Nhận định và phát hiện</Text>
+          <Text selectable style={ds.body}>{report.findings}</Text>
+        </View>}
+        {report.recommendations && <View style={ds.reportGreenBox}>
+          <Text style={ds.heading}>Khuyến nghị</Text>
+          <Text selectable style={ds.body}>{report.recommendations}</Text>
+        </View>}
+      </HubPanel>;
+    })}
   </View>;
 }
 

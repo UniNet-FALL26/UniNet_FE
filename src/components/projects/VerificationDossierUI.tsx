@@ -216,6 +216,10 @@ export const ds = StyleSheet.create({
     backgroundColor: '#FFF2F2',
     color: '#D64A4A',
   },
+  resultWarning: {
+    backgroundColor: '#FFF6E3',
+    color: '#8A4F0E',
+  },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -280,11 +284,13 @@ export const ds = StyleSheet.create({
   pillActive: { backgroundColor: '#EAF1FF' },
   pillSuccess: { backgroundColor: '#E6F7EC' },
   pillDanger: { backgroundColor: '#FFF2F2' },
+  pillWarning: { backgroundColor: '#FFF6E3' },
   pillMuted: { backgroundColor: '#F0F4FA' },
   statusPillText: { fontSize: 12, fontWeight: '700' },
   textActive: { color: '#1252FF' },
   textSuccess: { color: '#198046' },
   textDanger: { color: '#D64A4A' },
+  textWarning: { color: '#8A4F0E' },
   textMuted: { color: '#64748B' },
   stepsList: { gap: 2 },
   metaRow: {

@@ -5,7 +5,7 @@ export function meetingState(detail: VerificationDetail, meeting: MeetingRespons
   const v = detail.verification;
   const active = detail.assignments.filter(a => a.status === 0 || a.status === 2);
   const assignment = active.length === 1 ? active[0] : null;
-  const result = !!detail.finalResult || v.status === 1 || v.status === 2 || detail.assignments.some(a => !!a.report);
+  const result = !!detail.finalResult || v.status === 1 || v.status === 2 || v.status === 4 || detail.assignments.some(a => !!a.report);
   let message = '';
   if (result) message = 'Đã có báo cáo hoặc kết luận thẩm định.';
   else if (v.status === 3) message = 'Hồ sơ đã hủy. Phiên không còn hoạt động.';

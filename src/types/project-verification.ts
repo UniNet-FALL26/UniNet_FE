@@ -1,3 +1,12 @@
+import type { AssessmentResult } from '@/services/assessor.service';
+
+export type VerificationStatus = 0 | 1 | 2 | 3 | 4;
+export type ConcludedVerificationStatus = 1 | 2 | 4;
+export const CONCLUDED_VERIFICATION_STATUSES = [1, 2, 4] as const;
+export function isConcludedVerificationStatus(status: number | null | undefined): status is ConcludedVerificationStatus {
+  return status === 1 || status === 2 || status === 4;
+}
+
 export type ProjectEvidenceSnapshot = { content: string; documents: { id: string; uploadedFileId: string; fileUrl: string; publicId: string; resourceType: string; fileName: string; format: string; sizeBytes: number }[] };
 // These are the public evidence API enums, not ProjectModerationStatus.
 export enum EvidenceModerationStatus { Pending, Processing, Passed, Rejected, NeedsEvidence, Error }
@@ -17,7 +26,7 @@ export type EvidenceModeration = {
 export type Verification = {
   bookingConfirmedAt?: string | null;
   projectId?: string; projectTitle?: string; submittedAt?: string; createdAt?: string; updatedAt?: string;
-  id: string; status: number; bookingStatus: number; reservedUntil: string | null;
+  id: string; status: VerificationStatus; bookingStatus: number; reservedUntil: string | null;
   scheduledStartAt: string | null; scheduledEndAt: string | null;
 };
 export type VerificationPage = { page: number; pageSize: number; totalPages: number; totalItems: number; verifications: Verification[] };
@@ -34,9 +43,10 @@ export type VerificationDetail = {
 export type VerificationReport = {
   id: string; assignmentId: string; summary: string; findings: string | null;
   recommendations: string | null; submittedAt: string;
+  outcome?: number; assessment?: AssessmentResult | null;
 };
 export type VerificationFinalResult = {
-  status: number; finalizedAt: string | null; finalizedByUserId: string | null; reports: VerificationReport[];
+  status: VerificationStatus; finalizedAt: string | null; finalizedByUserId: string | null; reports: VerificationReport[];
 };
 export type VerificationTransaction = {
   qrCode?: string | null;
