@@ -116,20 +116,20 @@ function renderCheckout(snapshot) {
 test('checkout screen renders ready, pending, successful and expired states without trusting redirect PAID', () => {
   const d = detail(); d.verification.reservedUntil = '2099-10-21T02:00:00Z'; d.verification.scheduledStartAt = '2099-10-22T02:00:00Z';
   let html = renderCheckout({ detail: d, transaction: null, packageData: { name: 'Gói sinh viên', price: 120000 } });
-  assert.match(html, /Tạo mã QR thanh toán/); assert.doesNotMatch(html, />Thanh toán thành công</);
+  assert.match(html, /Thanh toán qua PayOS/); assert.doesNotMatch(html, />Thanh toán thành công</);
   html = renderCheckout({ detail: d, transaction: transaction({ expiredAt: d.verification.reservedUntil }), packageData: null });
-  assert.match(html, />Mở PayOS</); assert.match(html, /Đang chờ xác nhận/); assert.doesNotMatch(html, />Thanh toán thành công</);
-  assert.match(html, /Mở PayOS để xem mã QR/);
+  assert.match(html, />Thanh toán qua PayOS</); assert.match(html, /Đang chờ xác nhận/); assert.doesNotMatch(html, />Thanh toán thành công</);
+  assert.match(html, /Hoàn tất thanh toán trên trang PayOS/);
   html = renderCheckout({ detail: d, transaction: transaction({ expiredAt: d.verification.reservedUntil, qrCode: 'bank-qr-payload' }), packageData: null });
-  assert.match(html, /data-qr="bank-qr-payload"/);
+  assert.doesNotMatch(html, /data-qr/);
   d.verification.bookingStatus = 2;
   html = renderCheckout({ detail: d, transaction: transaction({ status: 1, qrCode: 'bank-qr-payload' }), packageData: null });
   assert.doesNotMatch(html, /data-qr/);
-  assert.match(html, /Thanh toán thành công/); assert.doesNotMatch(html, />Mở PayOS</);
+  assert.match(html, /Thanh toán thành công/); assert.doesNotMatch(html, />Thanh toán qua PayOS</);
   assert.doesNotMatch(html, /Mã giao dịch:/);
   d.verification.bookingStatus = 3;
   html = renderCheckout({ detail: d, transaction: transaction({ status: 2 }), packageData: null });
-  assert.match(html, /Mã QR đã hết hạn/); assert.match(html, /Tạo lại mã QR/); assert.ok(!html.includes('Tạo checkout để thử lại'));
+  assert.match(html, /Đường dẫn thanh toán đã hết hạn/); assert.match(html, /Mở lại PayOS/); assert.ok(!html.includes('Tạo checkout để thử lại'));
 });
 
 test('expired QR can be renewed but paid, review, final and assigned cases cannot', () => {
@@ -188,9 +188,9 @@ test('checkout polling only reads, pauses in background, stops after three failu
   cleanup(); assert.equal(signal.aborted, true); assert.equal(removed, 2);
 });
 
-test('first QR preparation runs once per hold, reconciles errors and skips existing or ineligible payments', async () => {
+test('opening or refreshing checkout never creates a payment without user action', async () => {
   const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  for (const scenario of ['first', 'create-error', 'uncertain-success', 'pending', 'failed', 'paid', 'review', 'expired']) {
+  for (const scenario of ['first', 'pending', 'failed', 'paid', 'review', 'expired']) {
     let focus, foreground, timer, reads = 0, posts = 0;
     const d = detail();
     d.verification.reservedUntil = '2099-10-21T02:00:00Z';
@@ -209,13 +209,7 @@ test('first QR preparation runs once per hold, reconciles errors and skips exist
       '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a' } }) },
       '@/services/api': { ApiError: class extends Error {} },
       '@/services/verification-checkout': { loadVerificationCheckout: async () => { reads++; return { detail: d, transaction: tx, packageData: null }; } },
-      '@/services/verification-payment.service': { verificationPaymentService: { create: async (_, feedback) => {
-        posts++; assert.equal(feedback, false);
-        if (scenario === 'create-error') throw Error('Offline');
-        tx = transaction({ expiredAt: d.verification.reservedUntil, qrCode: 'bank-qr-payload' });
-        if (scenario === 'uncertain-success') throw Error('Response lost');
-        return tx;
-      } } },
+      '@/services/verification-payment.service': { verificationPaymentService: { create: async () => { posts++; } } },
       '@/utils/verification-payment': rules, '@/utils/verification-booking': booking,
       '@/constants/colors': { colors: {} }, '@/components/navigation/DetailNavigation': {},
       'react-native-safe-area-context': {}, 'expo-web-browser': {}, '@/components/ui/Button': {},
@@ -227,12 +221,11 @@ test('first QR preparation runs once per hold, reconciles errors and skips exist
     exports.VerificationCheckoutScreen();
     const cleanup = focus(), flush = () => new Promise(resolve => setImmediate(resolve));
     await flush();
-    const automatic = ['first', 'create-error', 'uncertain-success'].includes(scenario);
-    assert.equal(posts, automatic ? 1 : 0, scenario);
-    if (scenario === 'create-error' || scenario === 'uncertain-success') assert.ok(reads >= 2, 'Reconcile uncertain mutation with GET');
+    assert.equal(reads, 1);
+    assert.equal(posts, 0, scenario);
     if (timer) { timer(); await flush(); }
     foreground(); await flush();
-    assert.equal(posts, automatic ? 1 : 0, `${scenario}: polling/focus cannot repeat creation`);
+    assert.equal(posts, 0, `${scenario}: polling/focus cannot repeat creation`);
     cleanup();
   }
 });

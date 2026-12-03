@@ -1,10 +1,11 @@
 # Payment return and session restoration
 
-Checkout reads backend state every 12 seconds while pending, pauses when hidden,
-stops after success/review or three read failures, and refreshes on foreground or
-browser dismissal. No polling operation creates a payment. Return query flags
-never mark a transaction paid. A review state only claims money was received if
-backend status is successful.
+The payment button creates or resumes a checkout and opens PayOS in the same
+web tab or the device browser. The app saves the return context before opening
+PayOS. The result page reads backend state and refreshes every 12 seconds while
+pending on a visible screen. Returning from PayOS does not create a transaction
+or mark a payment as successful. Backend payment and booking states drive the
+result shown to the student.
 
 ## Backend configuration required
 
@@ -73,7 +74,7 @@ https://docs.expo.dev/linking/ios-universal-links/.
 
 1. Reload authenticated checkout: restore /auth/me, retain the same pending transaction.
 2. Pay once on another device while checkout is visible: GET refresh updates within
-   about 12 seconds after backend confirmation; no new POST; QR/actions disappear.
+   about 12 seconds after backend confirmation; no new POST; payment actions disappear.
 3. Pending provider return and forged `status=PAID`: continue showing backend pending.
 4. Successful/review response: stop polling; review message does not request payment.
 5. Provider cancel/browser dismissal: refresh backend without declaring cancellation.
