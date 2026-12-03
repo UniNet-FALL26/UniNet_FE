@@ -5,15 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { openBrowserAsync } from 'expo-web-browser';
 import { Button } from '@/components/ui/Button';
-import { PaymentQrCode } from '@/components/projects/PaymentQrCode';
 import { colors } from '@/constants/colors';
 import { useAuthStore } from '@/store/auth.store';
 import { ApiError } from '@/services/api';
 import { loadVerificationCheckout } from '@/services/verification-checkout';
 import { verificationPaymentService as payments } from '@/services/verification-payment.service';
-import { canCreateCheckout, canRenewExpiredCheckout, checkoutLink, paymentPresentation, paymentQrPayload } from '@/utils/verification-payment';
+import { canCreateCheckout, canRenewExpiredCheckout, checkoutLink, paymentPresentation } from '@/utils/verification-payment';
 import { canChooseMeeting, holdSeconds } from '@/utils/verification-booking';
 import { rememberPayment } from '@/utils/payment-return';
 import { Loading } from '@/components/ui/Loading';
@@ -78,12 +76,10 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
   const active = useRef(false);
   const generation = useRef(0);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
-  const automaticAttempts = useRef(new Set<string>());
   const refresh = () => setRevision(v => v + 1);
 
   useFocusEffect(useCallback(() => {
     if (restoring || !isAuthenticated || !account) return;
-    const accountId = account.id;
     active.current = true;
     generation.current++;
     const controller = new AbortController();
@@ -99,33 +95,17 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
       setLoading(true);
       let pending = true;
       try {
-        let result = await loadVerificationCheckout(id ?? '', controller.signal);
+        const result = await loadVerificationCheckout(id ?? '', controller.signal);
         if (controller.signal.aborted) return;
-        const attemptKey = `${accountId}:${id}:${result.detail.verification.reservedUntil}`;
-        if (!result.transaction && result.detail.payments.length === 0 &&
-          canCreateCheckout(result.detail, null, Date.now()) && !automaticAttempts.current.has(attemptKey)) {
-          automaticAttempts.current.add(attemptKey);
-          try {
-            await payments.create(id, false);
-            if (controller.signal.aborted) return;
-            result = await loadVerificationCheckout(id, controller.signal);
-            if (controller.signal.aborted) return;
-          } catch (cause) {
-            if (controller.signal.aborted) return;
-            // A timeout can still have created a payment. Read it before offering retry.
-            result = await loadVerificationCheckout(id, controller.signal);
-            if (controller.signal.aborted) return;
-            if (!paymentQrPayload(result.transaction, result.detail, Date.now())) {
-              setNotice(`${errorText(cause)} Không thể tự chuẩn bị mã QR. Bạn có thể kiểm tra trạng thái hoặc thử lại.`);
-            }
-          }
-        }
         failures = 0;
         setSnapshot(result); setError(null); setNow(Date.now());
-        const terminal = result.transaction?.status === 1 || result.transaction?.requiresReview || result.transaction?.reconciliationRequired ||
-          result.detail.payments.some(p => p.status === 1 || p.requiresManualReview);
-        if (terminal) setNotice(null);
-        pending = !terminal && (result.transaction?.status === 0 || result.detail.payments.some(p => p.status === 0) || result.detail.verification.bookingStatus === 1);
+        const paid = result.transaction?.status === 1 || result.detail.payments.some(p => p.status === 1);
+        const review = result.transaction?.requiresReview || result.transaction?.reconciliationRequired ||
+          result.detail.payments.some(p => p.requiresManualReview);
+        if (paid || review) setNotice(null);
+        pending = !review && (paid
+          ? result.detail.verification.bookingStatus === 1
+          : result.transaction?.status === 0 || result.detail.payments.some(p => p.status === 0) || result.detail.verification.bookingStatus === 1);
       } catch (cause) {
         if (controller.signal.aborted) return;
         failures++;
@@ -160,39 +140,36 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
     if (account && snapshot?.transaction) void rememberPayment({ accountId: account.id, verificationId: id, transactionId: snapshot.transaction.id, projectId });
   }, [account?.id, id, projectId, snapshot?.transaction?.id]);
 
-  async function createCheckout() {
-    if (lock.current || loading || error || !snapshot || !canCreateCheckout(snapshot.detail, snapshot.transaction, Date.now())) return;
-    lock.current = true; setBusy(true); setNotice(null);
-    const current = generation.current;
-    const isCurrent = () => active.current && current === generation.current;
-    try {
-      const latest = await loadVerificationCheckout(id);
-      if (!isCurrent()) return;
-      setSnapshot(latest);
-      if (canCreateCheckout(latest.detail, latest.transaction, Date.now())) {
-        const transaction = await payments.create(id);
-        if (isCurrent() && account) await rememberPayment({ accountId: account.id, verificationId: id, transactionId: transaction.id, projectId });
-        if (isCurrent()) { setSnapshot({ ...latest, transaction }); setNotice('Giao dịch đã sẵn sàng. Quét mã QR bên dưới hoặc mở PayOS để thanh toán.'); }
-      }
-    } catch (cause) {
-      if (isCurrent()) setNotice(`${errorText(cause)} Đang kiểm tra lại hồ sơ; không gửi lại thanh toán tự động.`);
-    } finally {
-      lock.current = false;
-      if (active.current) { setBusy(false); await refreshRef.current(); }
-    }
+  async function launchCheckout({ transaction, detail }: Snapshot, isCurrent: () => boolean) {
+    const link = checkoutLink(transaction, detail, Date.now());
+    if (!link || !account || !transaction) throw new Error('Đường dẫn thanh toán chưa sẵn sàng. Hãy kiểm tra lại trạng thái.');
+    await rememberPayment({ accountId: account.id, verificationId: id, transactionId: transaction.id, projectId });
+    if (!isCurrent()) return;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign(link);
+    else await Linking.openURL(link);
   }
 
   async function openPayment() {
     if (lock.current || !snapshot || error || loading) return;
     lock.current = true; setBusy(true); setNotice(null);
     const current = generation.current;
+    const isCurrent = () => active.current && current === generation.current;
     try {
-      const link = checkoutLink(snapshot.transaction, snapshot.detail, Date.now());
-      if (!link) throw new Error('Đường dẫn thanh toán không còn khả dụng. Hãy kiểm tra lại trạng thái.');
-      if (Platform.OS === 'web') await Linking.openURL(link);
-      else await openBrowserAsync(link);
-    } catch (cause) { if (active.current && current === generation.current) setNotice(errorText(cause)); }
-    finally { lock.current = false; if (active.current) { setBusy(false); await refreshRef.current(); } }
+      let latest = await loadVerificationCheckout(id);
+      if (!isCurrent()) return;
+      if (canCreateCheckout(latest.detail, latest.transaction, Date.now())) {
+        const transaction = await payments.create(id);
+        latest = { ...latest, transaction };
+      }
+      if (!isCurrent()) return;
+      setSnapshot(latest);
+      await launchCheckout(latest, isCurrent);
+    } catch (cause) {
+      if (isCurrent()) setNotice(errorText(cause));
+    } finally {
+      lock.current = false;
+      if (isCurrent()) { setBusy(false); await refreshRef.current(); }
+    }
   }
 
   async function renewCheckout() {
@@ -210,8 +187,9 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
         latest = await loadVerificationCheckout(id);
         if (!isCurrent()) return;
         setSnapshot(latest); setNow(Date.now());
-        if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
-          setNotice('Giao dịch cũ đang được kiểm tra. Vui lòng chờ cập nhật rồi bấm “Tạo lại mã QR”.');
+        if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
+        else if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
+          setNotice('Giao dịch cũ đang được kiểm tra. Vui lòng chờ cập nhật rồi thử lại.');
       }
     } catch (cause) { if (isCurrent()) setNotice(errorText(cause)); }
     finally {
@@ -225,7 +203,6 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
   const remaining = detail ? holdSeconds(detail, now) : 0;
   const presentation = detail ? paymentPresentation(detail, transaction, now) : null;
   const link = detail ? checkoutLink(transaction, detail, now) : null;
-  const qrPayload = detail && !error ? paymentQrPayload(transaction, detail, now) : null;
   const canCreate = !!snapshot && canCreateCheckout(snapshot.detail, transaction, now);
   const canRenew = !!detail && canRenewExpiredCheckout(detail, transaction, now);
   const bookingProjectId = projectId || detail?.verification.projectId || detail?.project?.id;
@@ -259,7 +236,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
 
       {notice && <Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}
       {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-      {loading && !snapshot && <Text accessibilityRole="progressbar" style={s.small}>Đang kiểm tra giao dịch và chuẩn bị mã QR…</Text>}
+      {loading && !snapshot && <Text accessibilityRole="progressbar" style={s.small}>Đang kiểm tra giao dịch…</Text>}
 
       {snapshot && presentation && <View style={[s.grid, wide && s.gridWide]}>
         <View role="region" accessibilityLabel="Thanh toán thẩm định" style={[s.card, wide && s.paymentWide]}>
@@ -277,12 +254,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
               <View style={s.emblem}><CheckoutIcon name="qrcode" size={18} color={theme.primary} /></View>
               <Text style={s.heading}>Thanh toán qua PayOS</Text>
             </View>
-            {qrPayload ? <>
-              <Text style={s.body}>Quét mã QR bằng ứng dụng ngân hàng.</Text>
-              <View style={s.qrWrapper}>
-                <View style={s.qr}><PaymentQrCode value={qrPayload} /></View>
-              </View>
-            </> : <Text style={s.body}>{canCreate ? 'Tạo mã QR để thanh toán.' : link ? 'Mở PayOS để xem mã QR.' : 'Mã QR hiện chưa khả dụng. Bạn có thể kiểm tra lại trạng thái giao dịch.'}</Text>}
+            <Text style={s.body}>{paymentAction ? "Hoàn tất thanh toán trên trang PayOS." : "Hãy kiểm tra lại trạng thái giao dịch."}</Text>
 
             {transaction?.status === 0 && transaction.expiredAt && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -291,7 +263,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
               </View>
             )}
 
-            {paymentAction && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew ? 'Tạo lại mã QR' : link ? 'Mở PayOS' : transaction?.status === 2 ? 'Tạo mã QR để thử lại' : 'Tạo mã QR thanh toán'} onPress={canRenew ? renewCheckout : link ? openPayment : createCheckout} loading={busy} disabled={loading || !!error || amount == null} />}
+            {paymentAction && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew ? 'Mở lại PayOS' : 'Thanh toán qua PayOS'} onPress={canRenew ? renewCheckout : openPayment} loading={busy} disabled={loading || !!error || amount == null} />}
           </View>}
 
         </View>
@@ -366,8 +338,6 @@ const s = StyleSheet.create({
   status: { gap: 6 },
   statusPaid: { backgroundColor: theme.successBg, borderWidth: 1, borderColor: '#BBE4CA', borderRadius: 6, padding: 10 }, statusReview: { backgroundColor: theme.warningBg, borderWidth: 1, borderColor: theme.warningBorder, borderRadius: 6, padding: 10 },
   method: { gap: 10, borderTopWidth: 1, borderColor: theme.line, paddingTop: 10 },
-  qrWrapper: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
-  qr: { alignSelf: 'center', maxWidth: '100%', padding: 6, backgroundColor: '#FFFFFF', borderRadius: 6 },
   compactButton: { minHeight: 44, borderRadius: 6, paddingHorizontal: 8 }, buttonText: { fontSize: 12, fontWeight: '600' },
   secondaryActions: { flexDirection: 'row', gap: 8 },
   notice: { backgroundColor: theme.blueWash, borderLeftWidth: 3, borderColor: theme.primary, padding: 12, borderRadius: 8, color: theme.ink, fontSize: 12, lineHeight: 19 },
