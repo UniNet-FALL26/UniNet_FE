@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { HubProject } from '@/types/project-hub';
+import type { GitInsightsFilter, InsightGranularity } from '@/types/git-insights';
+import { useGitInsights } from '@/hooks/useGitInsights';
+import { insightLimitation, insightQuery, utcInput } from '@/utils/git-insights';
+import { projectDisplayMembers } from '@/utils/project-members';
+import { HubAction, HubIcon, hubColors as c } from '../hub/ProjectHubUI';
+
+import { InsightChartCard, InsightKpi, CommitTimelineChart, ContributorBarChart, GitActivityHeatmap, RepositoryPulseDonut } from './GitInsightsCharts';
+import { categoryTotal, contributorCount, metricTotal } from '@/utils/git-insights-charts';
+
+export function ProjectGitInsightsPanel({ project }: { project: HubProject }) {
+  const [start, setStart] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const [end, setEnd] = useState(''), [repositoryText, setRepositoryText] = useState('');
+  const [granularity, setGranularity] = useState<InsightGranularity>('day'), [member, setMember] = useState<string>();
+  const [generation, setGeneration] = useState(0), [inputError, setInputError] = useState('');
+  const [panelWidth, setPanelWidth] = useState(320);
+  const [filtersOpen, setFiltersOpen] = useState(false), [coverageOpen, setCoverageOpen] = useState(false);
+  const [repositoriesOpen, setRepositoriesOpen] = useState(false);
+  const twoColumns = panelWidth >= 830;
+  const chartWidth = Math.max(180, (twoColumns ? (panelWidth - 16) / 2 : panelWidth) - 34);
+  const [filter, setFilter] = useState<GitInsightsFilter>(() => ({ startDate: utcInput(start), repositoryIds: [], granularity: 'day' }));
+  const state = useGitInsights(project.id, filter, generation), data = 'data' in state ? state.data : undefined;
+  const members = projectDisplayMembers(project).filter(x => x.status === 0);
+  const label = (id: string) => members.find(m => m.userId === id)?.fullName ?? 'Thành viên';
+  function apply() {
+    try {
+      const next: GitInsightsFilter = { startDate: utcInput(start), endDate: end ? utcInput(end) : undefined,
+        repositoryIds: repositoryText.split(',').map(x => x.trim()).filter(Boolean), granularity, memberId: member };
+      insightQuery(next); setFilter(next); setGeneration(x => x + 1); setInputError(''); setRepositoriesOpen(false);
+    } catch (error) { setInputError(error instanceof Error ? error.message : 'Bộ lọc không hợp lệ.'); }
+  }
+  const toggleRepository = (id: string) => {
+    const ids = repositoryText.split(',').map(x => x.trim()).filter(Boolean);
+    setRepositoryText(ids.includes(id) ? ids.filter(x => x !== id).join(',') : [...ids, id].join(','));
+  };
+  return <View style={s.root} onLayout={e => setPanelWidth(e.nativeEvent.layout.width)}>
+    <View style={s.header}><View style={s.headingGroup}><View style={s.headerIcon}><HubIcon name="branch" size={28} /></View><View style={{ flex: 1 }}><Text accessibilityRole="header" style={s.title}>Git Insights</Text><Text style={s.muted}>Thống kê hoạt động GitHub của dự án — dữ liệu quan sát được, có thể chưa đầy đủ.</Text></View></View><HubAction title={filtersOpen ? 'Đóng bộ lọc' : 'Bộ lọc'} icon="settings" compact onPress={() => setFiltersOpen(!filtersOpen)} /></View>
+    <View style={s.filterSummary}><Text style={s.muted}>{data ? `${data.repositories.length} repository · ${data.startDate.slice(0, 10)} → ${data.endDate.slice(0, 10)}` : 'Phạm vi repository được phép truy cập'} · {{day: 'Theo ngày', week: 'Theo tuần', month: 'Theo tháng'}[filter.granularity]} · UTC</Text><Text style={s.note}>Không phải điểm Contribution chính thức.</Text></View>
+    {twoColumns && <View style={s.desktopFilters}>
+      <View style={{ flex: 1, minWidth: 155, gap: 5 }}><Text style={s.label}>Kho mã nguồn</Text><Pressable accessibilityRole="button" accessibilityLabel="Chọn repository" accessibilityState={{ expanded: repositoriesOpen }} onPress={() => setRepositoriesOpen(!repositoriesOpen)} style={s.repositoryPicker}><HubIcon name="branch" size={16} /><Text numberOfLines={1} style={[s.label, { flex: 1 }]}>{repositoryText ? repositoryText.split(',').length === 1 ? data?.repositories.find(r => r.associationId === repositoryText)?.fullName ?? '1 repository đã chọn' : `${repositoryText.split(',').length} repository đã chọn` : 'Tất cả repository'}</Text><HubIcon name="chevron" size={14} /></Pressable></View>
+      <View style={s.inlineDate}><Text style={s.label}>Từ ngày UTC</Text><TextInput accessibilityLabel="Ngày bắt đầu UTC" value={start} onChangeText={setStart} placeholder="YYYY-MM-DD" style={s.input} /></View>
+      <View style={s.inlineDate}><Text style={s.label}>Đến ngày UTC (loại trừ)</Text><TextInput accessibilityLabel="Ngày kết thúc UTC" value={end} onChangeText={setEnd} placeholder="Hiện tại" style={s.input} /></View>
+      <View style={{ gap: 5 }}><Text style={s.label}>Tần suất</Text><View style={s.wrap}>{(['day', 'week', 'month'] as const).map(g => <Choice key={g} dense label={{ day: 'Ngày', week: 'Tuần', month: 'Tháng' }[g]} selected={granularity === g} onPress={() => setGranularity(g)} />)}</View></View>
+      <HubAction title="Áp dụng bộ lọc" onPress={apply} busy={state.loading} compact />
+    </View>}
+    {twoColumns && repositoriesOpen && <View style={s.card}><Text style={s.label}>Chọn repository rồi áp dụng bộ lọc</Text><ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled><View style={s.wrap}><Choice label="Tất cả repository" selected={!repositoryText} onPress={() => setRepositoryText('')} />{data?.repositories.map(repo => <Choice key={repo.associationId} label={repo.fullName} selected={repositoryText.split(',').includes(repo.associationId)} onPress={() => toggleRepository(repo.associationId)} />)}</View></ScrollView><Text style={s.note}>Repository không xuất hiện trong danh sách có thể được chọn bằng association ID ở bộ lọc nâng cao; quyền truy cập vẫn do Backend kiểm tra.</Text></View>}
+    {filtersOpen && <View style={s.card}>
+      {!twoColumns && <><View style={s.wrap}>
+        <View style={s.field}><Text style={s.label}>Từ ngày (UTC)</Text><TextInput accessibilityLabel="Ngày bắt đầu UTC" value={start} onChangeText={setStart} placeholder="YYYY-MM-DD" style={s.input} /></View>
+        <View style={s.field}><Text style={s.label}>Đến ngày, không gồm ngày này (UTC)</Text><TextInput accessibilityLabel="Ngày kết thúc UTC" value={end} onChangeText={setEnd} placeholder="Để trống: hiện tại" style={s.input} /></View>
+      </View>
+      <View style={s.wrap}>{(['day', 'week', 'month'] as const).map(g => <Choice key={g} label={{ day: 'Ngày', week: 'Tuần', month: 'Tháng' }[g]} selected={granularity === g} onPress={() => setGranularity(g)} />)}</View></>}
+      <Text style={s.label}>Repository associations (trống = tất cả, tối đa 100)</Text>
+      <TextInput accessibilityLabel="Repository association IDs" value={repositoryText} onChangeText={setRepositoryText} placeholder="ID phân cách bằng dấu phẩy; lấy từ danh sách repository" style={s.input} />
+      {!!data?.repositories.length && <View style={s.wrap}>{data.repositories.map(repo => <Choice key={repo.associationId} label={repo.fullName} selected={repositoryText.split(',').includes(repo.associationId)} onPress={() => toggleRepository(repo.associationId)} />)}</View>}
+      <Text style={s.label}>Thành viên (attribution đã xác minh)</Text>
+      <View style={s.wrap}><Choice label="Tất cả / ngoài dự án / chưa xác định" selected={!member} onPress={() => setMember(undefined)} />{members.map(m => <Choice key={m.userId} label={m.fullName} selected={member === m.userId} onPress={() => setMember(m.userId)} />)}</View>
+      {!!inputError && <Text accessibilityRole="alert" style={s.error}>{inputError}</Text>}
+      {!twoColumns && <HubAction title="Áp dụng bộ lọc" onPress={apply} busy={state.loading} />}
+    </View>}
+    {state.loading && <ActivityIndicator accessibilityLabel="Đang tải Git Insights" color={c.primary} />}
+    {'error' in state && !!state.error && <View style={s.card}><Text accessibilityRole="alert" style={s.error}>{state.error}</Text><Text style={s.muted}>Không suy ra thống kê bằng 0 khi thiếu quyền, chưa có API hoặc vượt giới hạn đọc.</Text><HubAction title="Thử đọc lại" onPress={() => setGeneration(x => x + 1)} /></View>}
+    {data && <>
+      <View style={s.kpiGrid}>{[
+        {label: 'Commit quan sát', value: metricTotal(data.metrics.commits), icon: 'branch' as const, note: 'Dedup theo repository + SHA'},
+        {label: 'Contributor quan sát', value: contributorCount(data.metrics.contributors), icon: 'people' as const, note: 'Author trong evidence được chọn'},
+        {label: 'Pull request events', value: categoryTotal(data.metrics.pulse, ['pr.opened', 'pr.merged', 'pr.closed_unmerged']), icon: 'code' as const, note: 'Mở / merge / đóng chưa merge'},
+        {label: 'Issue events', value: categoryTotal(data.metrics.pulse, ['issue.opened', 'issue.closed']), icon: 'info' as const, note: 'Sự kiện mở / đóng đã quan sát'},
+      ].map(item => <View key={item.label} style={{ width: panelWidth >= 830 ? '23.8%' : '48.4%', flexGrow: 1 }}><InsightKpi {...item} compact={panelWidth < 600} /></View>)}</View>
+      <View style={[s.chartRow, !twoColumns && s.stacked]}>
+        <InsightChartCard width={chartWidth + 34} title="Biểu đồ commit" subtitle="Số commit theo thời gian · committer UTC" metric={data.metrics.commits}>{data.metrics.commits && <CommitTimelineChart key={JSON.stringify(filter)} metric={data.metrics.commits} width={chartWidth} />}</InsightChartCard>
+        <InsightChartCard width={chartWidth + 34} title="Hoạt động cộng tác viên" subtitle="Authored commits · bao gồm author chưa gán thành viên" metric={data.metrics.contributors}>{data.metrics.contributors && <ContributorBarChart key={JSON.stringify(filter)} metric={data.metrics.contributors} width={chartWidth} memberLabel={label} />}</InsightChartCard>
+      </View>
+      <View style={[s.chartRow, !twoColumns && s.stacked, twoColumns && s.secondaryRow]}>
+        <InsightChartCard width={chartWidth + 34} title="Heatmap hoạt động Git" subtitle="Commit, PR, review và issue events · ngày UTC" metric={data.metrics.heatmap}>{data.metrics.heatmap && <GitActivityHeatmap key={JSON.stringify(filter)} metric={data.metrics.heatmap} width={chartWidth} compact={panelWidth < 600} />}</InsightChartCard>
+        <InsightChartCard width={chartWidth + 34} title="Repository Pulse" subtitle="Tổng quan các sự kiện được hỗ trợ trong khoảng đã chọn" metric={data.metrics.pulse}>{data.metrics.pulse && <RepositoryPulseDonut key={JSON.stringify(filter)} metric={data.metrics.pulse} width={chartWidth} />}</InsightChartCard>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: coverageOpen }} onPress={() => setCoverageOpen(!coverageOpen)} style={s.coverageToggle}><HubIcon name="info" size={17} /><Text style={s.coverageLabel}>Phạm vi dữ liệu · {data.coverage.observations} observations · {data.coverage.restrictedRepositories} repository bị hạn chế quyền</Text><HubIcon name="chevron" size={16} /></Pressable>
+      {coverageOpen && <View style={s.card}><Text style={s.label}>Phạm vi dữ liệu</Text><Text style={s.muted}>Đọc lúc {new Date(data.asOf).toLocaleString('vi-VN', { timeZone: 'UTC' })} · UTC · {data.coverage.observations} observations</Text>
+        <Text style={s.muted}>Evidence bị loại: {data.coverage.excludedEvidence} · Repository bị hạn chế: {data.coverage.restrictedRepositories} · Scope sync chưa hoàn tất: {data.coverage.incompleteScopes}</Text>
+        {data.repositories.map(r => <Text key={r.associationId} style={s.muted}>{r.fullName}: {r.lastSuccessfulSyncAt ? new Date(r.lastSuccessfulSyncAt).toLocaleString('vi-VN', { timeZone: 'UTC' }) : 'Chưa có sync thành công'}{r.stale ? ' — dữ liệu cũ/chưa đồng bộ' : ''}</Text>)}
+        <Text style={s.muted}>Có thể thiếu lịch sử GitHub; dữ liệu không đủ không được coi là không có hoạt động. Heatmap đếm các event Pulse; contributor đếm commit theo author.</Text>
+        {data.coverage.limitations.map(code => <Text key={code} style={s.muted}>• {insightLimitation(code)}</Text>)}
+      </View>}
+    </>}
+  </View>;
+}
+function Choice({ label, selected, onPress, dense }: { label: string; selected: boolean; onPress: () => void; dense?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[s.choice, dense && { paddingHorizontal: 9 }, selected && s.selected]}><Text style={s.label}>{label}</Text></Pressable>;
+}
+const s = StyleSheet.create({
+  root: { gap: 14, minWidth: 0, width: '100%', paddingBottom: 80 }, title: { fontSize: 22, fontWeight: '700', color: c.ink },
+  card: { borderWidth: 1, borderColor: c.line, backgroundColor: '#fff', borderRadius: 12, padding: 16, gap: 12 },
+  muted: { color: c.textSecondary, lineHeight: 21, fontSize: 13 }, heading: { color: c.ink, fontSize: 17, fontWeight: '600' },
+  label: { fontSize: 13, fontWeight: '500', color: c.ink }, value: { color: c.ink, fontSize: 17, fontWeight: '600' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, field: { minWidth: 190, flexGrow: 1, gap: 6 },
+  input: { borderColor: c.line, borderWidth: 1, borderRadius: 8, padding: 10, color: c.ink, minHeight: 44 },
+  choice: { borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', maxWidth: '100%' }, selected: { borderColor: c.primary, backgroundColor: '#EDF5FF' },
+  error: { color: '#A62935', lineHeight: 21 }, row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 },
+  headingGroup: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 200, gap: 12 }, headerIcon: { padding: 12, borderRadius: 13, backgroundColor: '#EAF2FF' },
+  filterSummary: { paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#F3F7FE', borderRadius: 9, gap: 3 }, note: { fontSize: 11, lineHeight: 17, color: '#64748B' },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, chartRow: { flexDirection: 'row', gap: 16, alignItems: 'stretch' }, stacked: { flexDirection: 'column' },
+  desktopFilters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 }, inlineDate: { width: 144, gap: 5 }, repositoryPicker: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingHorizontal: 10, gap: 7, backgroundColor: '#FFFFFF' }, secondaryRow: { alignItems: 'flex-start' },
+  coverageToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#F0F5FC' }, coverageLabel: { color: '#526581', fontSize: 12, lineHeight: 18, flex: 1 },
+});
