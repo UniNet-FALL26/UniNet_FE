@@ -20,6 +20,7 @@ import { overviewGuides, type OverviewGuideId } from '@/utils/project-overview-c
 import { ProjectReceivedInvitation } from './ProjectReceivedInvitation';
 import { ProjectGitMemberRows } from '../github/ProjectGitMemberRows';
 import { ProjectContributionPanel } from '../contribution/ProjectContributionPanel';
+import { ProjectGitInsightsPanel } from '../insights/ProjectGitInsightsPanel';
 import { ProjectSettingsPanel } from './ProjectSettingsPanel';
 import { ProjectDocumentsPanel } from './ProjectDocumentsPanel';
 import { ProjectMediaPanel } from './ProjectMediaPanel';
@@ -35,19 +36,19 @@ import { ProjectSpecializationModal } from './ProjectSpecializationModal';
 import { ProjectImagePreviewModal } from './ProjectImagePreviewModal';
 import { ApplyProjectModal, InviteMemberModal, MemberRoleModal, PersonAvatar, ProjectRequestsModal, RecruitmentModal } from './ProjectCommunityModals';
 
-type Tab = 'overview' | 'members' | 'documents' | 'media' | 'verification' | 'settings' | 'contribution';
+type Tab = 'overview' | 'members' | 'documents' | 'media' | 'verification' | 'settings' | 'contribution' | 'insights';
 type ModalKind = 'links' | 'summary' | 'overview' | 'specialization' | 'community' | 'invite' | 'requests' | 'review' | 'apply' | 'complete' | 'delete' | 'leave' | null;
 const date = (value: string | null) => value ? new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('vi-VN') : 'Chưa cập nhật';
 const overviewTabs: { id: Tab; label: string; icon: HubIconName }[] = [
   { id: 'overview', label: 'Tổng quan', icon: 'folder' }, { id: 'members', label: 'Thành viên', icon: 'people' },
-  { id: 'documents', label: 'Tài liệu', icon: 'document' }, { id: 'media', label: 'Hình ảnh & Video demo', icon: 'image' }, { id: 'settings', label: 'Cài đặt', icon: 'settings' }, { id: 'contribution', label: 'Đóng góp', icon: 'trophy' },
+  { id: 'documents', label: 'Tài liệu', icon: 'document' }, { id: 'media', label: 'Hình ảnh & Video demo', icon: 'image' }, { id: 'settings', label: 'Cài đặt', icon: 'settings' }, { id: 'contribution', label: 'Đóng góp', icon: 'trophy' }, { id: 'insights', label: 'Git Insights', icon: 'chart' },
 ];
 export function ProjectHubDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const projectId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { account } = useAuthStore();
   const [project, setProject] = useState<HubProject | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'members' || params.tab === 'settings' || params.tab === 'contribution' ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
+  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'members' || params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights' ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
   const [member, setMember] = useState<HubMember | null>(null), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), [mutationError, setMutationError] = useState('');
   const [imageFile, setImageFile] = useState<ProjectImageAsset | null>(null), [pickingImage, setPickingImage] = useState(false), [imageError, setImageError] = useState('');
@@ -63,7 +64,7 @@ export function ProjectHubDetailScreen() {
   const verificationResult = verificationKey && verification?.key === verificationKey ? verification.result : null;
   const { width } = useWindowDimensions(); const compact = width < 800; const columns = width >= 1050;
   useFocusEffect(useCallback(() => {
-    const controller = new AbortController(); setLoading(true); setProject(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'settings' || params.tab === 'members' || params.tab === 'contribution' ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
+    const controller = new AbortController(); setLoading(true); setProject(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'settings' || params.tab === 'members' || params.tab === 'contribution' || params.tab === 'insights' ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
     if (!projectId) { setLoading(false); setError('Không tìm thấy mã dự án.'); return () => controller.abort(); }
     projectHubService.get(projectId, controller.signal).then(value => { if (!controller.signal.aborted) { setProject(value); if (value.specialization !== undefined) setSpecialization(value.specialization); } }).catch(cause => { if (!controller.signal.aborted) setError(messageOf(cause)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => { controller.abort(); imageRequest.current++; };
@@ -142,7 +143,7 @@ export function ProjectHubDetailScreen() {
   const displayMembers = projectDisplayMembers(project, account?.profile?.id);
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3;
-  const tabs = overviewTabs.filter(item => (!['settings', 'contribution'].includes(item.id) || project.isOwner || project.isMember));
+  const tabs = overviewTabs.filter(item => (!['settings', 'contribution', 'insights'].includes(item.id) || project.isOwner || project.isMember));
   if (verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
   const deadlineOpen = !recruitmentDeadline || (recruitmentClock?.deadline === recruitmentDeadline &&
     Date.parse(recruitmentDeadline) > recruitmentClock.now);
@@ -171,6 +172,7 @@ export function ProjectHubDetailScreen() {
     <ScrollView testID="project-detail-tabs" horizontal style={{ marginTop: 20 }} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>{tabs.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} aria-selected={tab === item.id} onPress={() => setTab(item.id)} style={[styles.tab, tab === item.id && styles.tabActive]}><HubIcon name={item.icon} color={tab === item.id ? c.primary : c.textSecondary} size={17} /><Text style={{ color: tab === item.id ? c.primary : c.ink, fontSize: 13, fontWeight: tab === item.id ? '600' : '500' }}>{item.label}{item.id === 'members' ? ` (${activeMembers.length})` : ''}</Text></Pressable>)}</ScrollView>
     <View style={[styles.content, !columns && { flexDirection: 'column', alignItems: 'stretch' }]}><View style={{ flex: 1, minWidth: 0, gap: 14 }}>
       {tab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} onManage={show} onSaved={saved} />}
+      {tab === 'insights' && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} />}
       {tab === 'contribution' && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => show('complete')} />}
       {tab === 'verification' && verificationResult && <VerificationResultPanel result={verificationResult} />}
       {tab === 'overview' && <ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />}
