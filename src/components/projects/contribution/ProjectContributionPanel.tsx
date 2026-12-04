@@ -28,12 +28,12 @@ const confirmations: Record<string, { title: string; copy: string }> = {
   finalize: { title: 'Chốt kết quả Contribution?', copy: 'Kết quả đã chốt không thể chỉnh sửa. Đây là bước xác nhận cuối trước khi công bố; hãy kiểm tra toàn bộ dữ liệu đầu vào.' },
   publish: { title: 'Công bố điểm Contribution?', copy: 'Kết quả sẽ được hiển thị theo quyền dự án. Đánh giá và dữ liệu riêng tư vẫn được bảo vệ.' },
 };
-export function ProjectContributionPanel({ project, onComplete }: { project: HubProject; onComplete: () => void }) {
+export function ProjectContributionPanel({ project, onComplete, onOpenSettings }: { project: HubProject; onComplete: () => void; onOpenSettings?: () => void }) {
   const { account } = useAuthStore();
   if (!account?.profile?.id) return null;
-  return <ContributionPanel key={`${project.id}:${account.id}`} project={project} accountId={account.id} self={account.profile.id} onComplete={onComplete} />;
+  return <ContributionPanel key={`${project.id}:${account.id}`} project={project} accountId={account.id} self={account.profile.id} onComplete={onComplete} onOpenSettings={onOpenSettings} />;
 }
-function ContributionPanel({ project, accountId, self, onComplete }: { project: HubProject; accountId: string; self: string; onComplete: () => void }) {
+function ContributionPanel({ project, accountId, self, onComplete, onOpenSettings }: { project: HubProject; accountId: string; self: string; onComplete: () => void; onOpenSettings?: () => void }) {
   const model = useContribution(project, accountId, self), { data, busy } = model;
   const [detail, setDetail] = useState<Detail>(null), [confirm, setConfirm] = useState<string | null>(null), [feedback, setFeedback] = useState('');
   const { width } = useWindowDimensions();
@@ -69,8 +69,22 @@ function ContributionPanel({ project, accountId, self, onComplete }: { project: 
     const ok = await model.perform(confirm, { roster: members.map(x => x.userId), feedback });
     setConfirm(null); if (ok) setDetail(null);
   }
+  // A successfully loaded empty repository list is an onboarding state, not an error.
+  // Preserve existing snapshots/results and pending-operation reconciliation after unlinking.
+  const noRepositories = !!data && !model.error && model.repos.length === 0;
+  const firstSetup = noRepositories && !data?.snapshot && !data?.cohort && !data?.run && !data?.published && !data?.publishedRun && !data?.workflow.publishedRunId && !data?.workflow.latestGitSnapshotId && !data?.workflow.latestPeerCohortId && !data?.workflow.latestPeerSnapshotId && !data?.workflow.latestRunId && !data?.adjustment?.id && !model.pending && !model.mutationError;
+  const setupGuide = <View style={s.card}>
+    <HubIcon name="branch" size={28} />
+    <Text accessibilityRole="header" style={s.heading}>Liên kết GitHub để chuẩn bị Contribution</Text>
+    <Text style={s.copy}>Dự án chưa liên kết repository GitHub. Hãy vào Cài đặt dự án để liên kết repository và kiểm tra trạng thái đồng bộ trước khi chốt dữ liệu đóng góp.</Text>
+    {!project.isOwner && <Text style={s.small}>Bạn có thể nhờ trưởng nhóm hoặc người quản lý Git của dự án hỗ trợ liên kết repository.</Text>}
+    {onOpenSettings && <HubAction title="Mở Cài đặt dự án" icon="settings" onPress={onOpenSettings} />}
+    <HubAction title="Kiểm tra lại liên kết" icon="refresh" compact disabled={busy} onPress={() => void model.refresh()} />
+  </View>;
+  if (firstSetup) return <View style={s.root} accessibilityLabel="Đóng góp dự án"><Text accessibilityRole="header" style={s.title}>Đóng góp dự án</Text>{setupGuide}</View>;
   return <View style={s.root} accessibilityLabel="Đóng góp dự án">
     <View style={{ gap: 6 }}><Text accessibilityRole="header" style={s.title}>Đóng góp dự án</Text><Text style={s.sub}>Tổng kết đóng góp của các thành viên</Text>{data && <Text style={s.copy}>{contributionLabel(data)}</Text>}</View>
+    {noRepositories && setupGuide}
     {!!model.error && <View style={s.card}><Text accessibilityRole="alert" style={s.error}>{model.error}</Text><HubAction title="Thử lại Contribution" onPress={() => void model.refresh()} /></View>}
     {!!model.mutationError && <Text accessibilityRole="alert" style={s.error}>{model.mutationError}</Text>}
     {!!model.notice && <Text accessibilityLiveRegion="polite" style={s.success}>{model.notice}</Text>}

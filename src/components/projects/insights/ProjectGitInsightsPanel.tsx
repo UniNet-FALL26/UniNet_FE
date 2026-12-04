@@ -10,7 +10,7 @@ import { HubAction, HubIcon, hubColors as c } from '../hub/ProjectHubUI';
 import { InsightChartCard, InsightKpi, CommitTimelineChart, ContributorBarChart, GitActivityHeatmap, RepositoryPulseDonut } from './GitInsightsCharts';
 import { categoryTotal, contributorCount, metricTotal } from '@/utils/git-insights-charts';
 
-export function ProjectGitInsightsPanel({ project }: { project: HubProject }) {
+export function ProjectGitInsightsPanel({ project, onOpenSettings }: { project: HubProject; onOpenSettings?: () => void }) {
   const [start, setStart] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
   const [end, setEnd] = useState(''), [repositoryText, setRepositoryText] = useState('');
   const [granularity, setGranularity] = useState<InsightGranularity>('day'), [member, setMember] = useState<string>();
@@ -35,6 +35,19 @@ export function ProjectGitInsightsPanel({ project }: { project: HubProject }) {
     const ids = repositoryText.split(',').map(x => x.trim()).filter(Boolean);
     setRepositoryText(ids.includes(id) ? ids.filter(x => x !== id).join(',') : [...ids, id].join(','));
   };
+  // Only a successful, unrestricted, unfiltered response establishes that no
+  // repository is linked. Failed requests and restricted repositories remain distinct.
+  const unlinked = !!data && data.repositories.length === 0 && data.coverage.restrictedRepositories === 0 && filter.repositoryIds.length === 0;
+  if (unlinked) return <View style={s.root}>
+    <View style={s.card}>
+      <View style={s.headerIcon}><HubIcon name="branch" size={28} /></View>
+      <Text accessibilityRole="header" style={s.title}>Dự án chưa liên kết GitHub</Text>
+      <Text style={s.muted}>Hãy vào Cài đặt của dự án để liên kết repository GitHub. Sau khi repository được liên kết và đồng bộ dữ liệu, bạn có thể xem các biểu đồ Git Insights tại đây.</Text>
+      {!project.isOwner && <Text style={s.muted}>Nếu bạn chưa có quyền liên kết repository, hãy nhờ trưởng nhóm hoặc người quản lý Git của dự án hỗ trợ.</Text>}
+      {onOpenSettings && <HubAction title="Mở Cài đặt dự án" icon="settings" onPress={onOpenSettings} />}
+      <HubAction title="Kiểm tra lại liên kết" icon="refresh" compact onPress={() => setGeneration(x => x + 1)} />
+    </View>
+  </View>;
   return <View style={s.root} onLayout={e => setPanelWidth(e.nativeEvent.layout.width)}>
     <View style={s.header}><View style={s.headingGroup}><View style={s.headerIcon}><HubIcon name="branch" size={28} /></View><View style={{ flex: 1 }}><Text accessibilityRole="header" style={s.title}>Git Insights</Text><Text style={s.muted}>Thống kê hoạt động GitHub của dự án — dữ liệu quan sát được, có thể chưa đầy đủ.</Text></View></View><HubAction title={filtersOpen ? 'Đóng bộ lọc' : 'Bộ lọc'} icon="settings" compact onPress={() => setFiltersOpen(!filtersOpen)} /></View>
     <View style={s.filterSummary}><Text style={s.muted}>{data ? `${data.repositories.length} repository · ${data.startDate.slice(0, 10)} → ${data.endDate.slice(0, 10)}` : 'Phạm vi repository được phép truy cập'} · {{day: 'Theo ngày', week: 'Theo tuần', month: 'Theo tháng'}[filter.granularity]} · UTC</Text><Text style={s.note}>Không phải điểm Contribution chính thức.</Text></View>
@@ -63,6 +76,11 @@ export function ProjectGitInsightsPanel({ project }: { project: HubProject }) {
     {state.loading && <ActivityIndicator accessibilityLabel="Đang tải Git Insights" color={c.primary} />}
     {'error' in state && !!state.error && <View style={s.card}><Text accessibilityRole="alert" style={s.error}>{state.error}</Text><Text style={s.muted}>Không suy ra thống kê bằng 0 khi thiếu quyền, chưa có API hoặc vượt giới hạn đọc.</Text><HubAction title="Thử đọc lại" onPress={() => setGeneration(x => x + 1)} /></View>}
     {data && <>
+      {data.repositories.length > 0 && data.coverage.restrictedRepositories === 0 && Object.values(data.metrics).length > 0 && Object.values(data.metrics).every(metric => metric?.status === 'UNAVAILABLE') && <View style={s.card}>
+        <Text accessibilityRole="header" style={s.label}>Repository đã liên kết, chưa có dữ liệu để thống kê</Text>
+        <Text style={s.muted}>Trong khoảng thời gian đang chọn chưa có dữ liệu Git đủ để hiển thị biểu đồ. Bạn có thể chọn khoảng thời gian khác hoặc vào Cài đặt dự án để kiểm tra trạng thái đồng bộ repository.</Text>
+        {onOpenSettings && <HubAction title="Kiểm tra repository trong Cài đặt" icon="settings" compact onPress={onOpenSettings} />}
+      </View>}
       <View style={s.kpiGrid}>{[
         {label: 'Commit quan sát', value: metricTotal(data.metrics.commits), icon: 'branch' as const, note: 'Dedup theo repository + SHA'},
         {label: 'Contributor quan sát', value: contributorCount(data.metrics.contributors), icon: 'people' as const, note: 'Author trong evidence được chọn'},
