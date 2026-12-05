@@ -229,3 +229,53 @@ test('opening or refreshing checkout never creates a payment without user action
     cleanup();
   }
 });
+
+test('refocusing during payment creation releases the busy state and reloads without redirecting', async () => {
+  const d = detail();
+  d.verification.reservedUntil = '2099-10-21T02:00:00Z';
+  d.verification.scheduledStartAt = '2099-10-22T02:00:00Z';
+  const snapshot = { detail: d, transaction: null, packageData: { name: 'Verification', price: 120000 } };
+  const busy = [], buttons = [];
+  let focus, finishCreate, stateIndex = 0, reads = 0, starts = 0, opens = 0;
+  const createResponse = new Promise(resolve => { finishCreate = resolve; });
+  const Button = () => null;
+  const jsx = (type, props) => { if (type === Button) buttons.push(props); };
+  const imports = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: { useState: initial => {
+      const index = stateIndex++;
+      if (index === 0) return [snapshot, () => {}];
+      if (index === 1) return [false, () => {}];
+      return [initial, index === 2 ? value => busy.push(value) : () => {}];
+    }, useRef: current => ({ current }), useCallback: fn => fn, useEffect() {} },
+    'react-native': { useWindowDimensions: () => ({ width: 1024 }), Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Linking: { addEventListener: () => ({ remove() {} }), openURL: async () => { opens++; } }, StyleSheet: { create: v => v } },
+    'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a' } }) },
+    '@/services/api': { ApiError: class extends Error {} },
+    '@/services/verification-checkout': { loadVerificationCheckout: async () => { reads++; return snapshot; } },
+    '@/services/verification-payment.service': { verificationPaymentService: { create: () => { starts++; return createResponse; } } },
+    '@/utils/verification-payment': rules, '@/utils/verification-booking': booking,
+    '@/constants/colors': { colors: {} }, '@/components/navigation/DetailNavigation': {},
+    'react-native-safe-area-context': {}, '@/components/ui/Button': { Button }, './hub/ProjectHubUI': {},
+    '@/utils/payment-return': { rememberPayment: async () => {} }, '@/components/ui/Loading': {},
+    '@/utils/verification-date': { verificationDate: value => value },
+  };
+  const exports = {};
+  const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key in imports ? imports[key] : require(key) });
+  exports.VerificationCheckoutScreen();
+  const blur = focus();
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  await flush();
+  const action = buttons.find(button => button.title === 'Thanh toán qua PayOS').onPress();
+  await flush();
+  assert.equal(starts, 1);
+  blur();
+  const cleanup = focus();
+  finishCreate(transaction({ expiredAt: d.verification.reservedUntil }));
+  await action;
+  assert.deepEqual(busy, [true, false]);
+  assert.equal(opens, 0);
+  assert.equal(reads, 3);
+  cleanup();
+});
