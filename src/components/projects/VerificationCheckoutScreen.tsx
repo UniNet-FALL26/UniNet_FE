@@ -168,7 +168,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
       if (isCurrent()) setNotice(errorText(cause));
     } finally {
       lock.current = false;
-      if (isCurrent()) { setBusy(false); await refreshRef.current(); }
+      if (active.current) { setBusy(false); await refreshRef.current(); }
     }
   }
 
@@ -186,15 +186,15 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
         if (!isCurrent()) return;
         latest = await loadVerificationCheckout(id);
         if (!isCurrent()) return;
-        setSnapshot(latest); setNow(Date.now());
-        if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
-        else if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
-          setNotice('Giao dịch cũ đang được kiểm tra. Vui lòng chờ cập nhật rồi thử lại.');
       }
+      setSnapshot(latest); setNow(Date.now());
+      if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
+      else if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
+        setNotice('Giao dịch cũ đang được kiểm tra. Vui lòng chờ cập nhật rồi thử lại.');
     } catch (cause) { if (isCurrent()) setNotice(errorText(cause)); }
     finally {
       lock.current = false;
-      if (isCurrent()) { setBusy(false); await refreshRef.current(); }
+      if (active.current) { setBusy(false); await refreshRef.current(); }
     }
   }
 
