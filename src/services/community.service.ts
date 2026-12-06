@@ -205,6 +205,31 @@ export const communityService = {
       },
     );
   },
+  /**
+   * Lấy danh sách bài đăng đã thích (reaction)
+   */
+  getLikedPosts: (
+    page = 1,
+    pageSize = 10,
+    signal?: AbortSignal,
+  ): Promise<PostResponse[]> =>
+    apiRequest<PostResponse[]>(
+      `/community/posts/liked?page=${page}&pageSize=${pageSize}`,
+      { signal, feedback: false },
+    ),
+
+  /**
+   * Lấy danh sách bài đăng đã lưu (bookmark)
+   */
+  getSavedPosts: (
+    page = 1,
+    pageSize = 10,
+    signal?: AbortSignal,
+  ): Promise<PostResponse[]> =>
+    apiRequest<PostResponse[]>(
+      `/community/posts/saved?page=${page}&pageSize=${pageSize}`,
+      { signal, feedback: false },
+    ),
 
   /**
    * Báo cáo vi phạm bài đăng
