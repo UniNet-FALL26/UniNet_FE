@@ -182,10 +182,14 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
       if (!isCurrent()) return;
       setSnapshot(latest);
       if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now())) {
-        await payments.renew(id);
+        const renewed = await payments.renew(id);
         if (!isCurrent()) return;
         latest = await loadVerificationCheckout(id);
         if (!isCurrent()) return;
+        // The renewal response can include a checkout URL omitted by subsequent reads.
+        if (latest.transaction?.id === renewed.id && !latest.transaction.checkoutUrl && renewed.checkoutUrl) {
+          latest = { ...latest, transaction: { ...latest.transaction, checkoutUrl: renewed.checkoutUrl } };
+        }
       }
       setSnapshot(latest); setNow(Date.now());
       if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);

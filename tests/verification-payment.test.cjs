@@ -188,6 +188,45 @@ test('checkout polling only reads, pauses in background, stops after three failu
   cleanup(); assert.equal(signal.aborted, true); assert.equal(removed, 2);
 });
 
+test('renewal opens the PayOS URL even when the refreshed transaction omits it', async () => {
+  const expired = { detail: detail(), transaction: transaction(), packageData: null };
+  const renewedDetail = detail();
+  renewedDetail.verification.reservedUntil = '2099-10-21T02:00:00Z';
+  renewedDetail.verification.scheduledStartAt = '2099-10-22T02:00:00Z';
+  const renewed = transaction({ id: 'renewed', expiredAt: renewedDetail.verification.reservedUntil });
+  const refreshed = { detail: renewedDetail, transaction: { ...renewed, checkoutUrl: null }, packageData: null };
+  const buttons = [], redirects = [];
+  let stateIndex = 0, renewedPayment = false, focus;
+  const Button = () => null;
+  const jsx = (type, props) => { if (type === Button) buttons.push(props); };
+  const imports = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: { useState: initial => [[expired, false][stateIndex++] ?? initial, () => {}], useRef: current => ({ current }), useCallback: fn => fn, useEffect() {} },
+    'react-native': { useWindowDimensions: () => ({ width: 1024 }), Platform: { OS: 'web' }, StyleSheet: { create: v => v },
+      AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Linking: { addEventListener: () => ({ remove() {} }) } },
+    'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, account: { id: 'a' } }) },
+    '@/services/api': { ApiError: class extends Error {} },
+    '@/services/verification-checkout': { loadVerificationCheckout: async () => renewedPayment ? refreshed : expired },
+    '@/services/verification-payment.service': { verificationPaymentService: { renew: async () => { renewedPayment = true; return renewed; } } },
+    '@/utils/verification-payment': rules, '@/utils/verification-booking': booking,
+    '@/constants/colors': { colors: {} }, '@/components/navigation/DetailNavigation': {},
+    'react-native-safe-area-context': {}, '@/components/ui/Button': { Button }, './hub/ProjectHubUI': {},
+    '@/utils/payment-return': { rememberPayment: async () => {} }, '@/components/ui/Loading': {},
+    '@/utils/verification-date': { verificationDate: value => value },
+  };
+  const exports = {};
+  const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  vm.runInNewContext(source, { exports, Intl, Date, AbortController, window: { location: { assign: url => redirects.push(url) } },
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key in imports ? imports[key] : require(key) });
+  exports.VerificationCheckoutScreen();
+  const cleanup = focus();
+  await new Promise(resolve => setImmediate(resolve));
+  await buttons.find(button => button.title === 'Mở lại PayOS').onPress();
+  assert.deepEqual(redirects, [renewed.checkoutUrl]);
+  cleanup();
+});
+
 test('opening or refreshing checkout never creates a payment without user action', async () => {
   const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   for (const scenario of ['first', 'pending', 'failed', 'paid', 'review', 'expired']) {
