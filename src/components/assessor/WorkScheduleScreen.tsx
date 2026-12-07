@@ -91,6 +91,13 @@ export function WorkScheduleScreen() {
       <View style={s.headingCopy}><Text role="heading" aria-level={1} style={s.title}>Lịch làm việc của tôi</Text><Text style={s.muted}>Chọn ngày để xem và quản lý khung giờ nhận thẩm định.</Text></View>
       <Button title="Hôm nay" variant="outline" disabled={busy} style={buttonStyle} textStyle={s.buttonText} onPress={() => { const today = new Date(); today.setHours(0, 0, 0, 0); selectDay(today); }} />
     </View>
+    <View role="note" accessibilityLabel="Lưu ý đăng ký lịch thẩm định" style={s.guidelineBox}>
+      <View style={s.guidelineIcon}><SymbolView name={{ ios: 'info.circle.fill', android: 'info', web: 'info' }} size={18} tintColor={colors.primary} /></View>
+      <View style={s.guidelineCopy}>
+        <Text style={s.guidelineTitle}>Lưu ý đăng ký lịch thẩm định</Text>
+        <Text style={s.guidelineText}>Để giúp việc thẩm định dự án diễn ra suôn sẻ, vui lòng đăng ký lịch thẩm định trong khoảng từ 8h sáng cho đến 5h chiều, từ thứ 2 đến thứ 7. Chủ nhật vẫn đăng ký được nhưng sẽ không chọn lịch được.</Text>
+      </View>
+    </View>
     <View style={[s.calendarLayout, stacked && s.stackedLayout]}>
       <View style={stacked ? s.calendarFullWidth : s.calendarColumn}><WorkMonthCalendar month={month} selected={selected} today={now} rows={rows || []} disabled={busy} onSelect={selectDay} onMonthChange={direction => selectDay(new Date(month.getFullYear(), month.getMonth() + direction, 1))} /></View>
       <View role="region" accessibilityLabel="Khung giờ trong ngày" style={[s.card, s.dayPanel]}>
