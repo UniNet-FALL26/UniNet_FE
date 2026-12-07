@@ -1,5 +1,80 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript');
+
+function renderLinkDialog(data, { error, openError } = {}) {
+  const scope = ['p', 'connection', '', '', 1, 1].join(':');
+  const choice = { account: { id: 'connection', providerAccountId: '11', login: 'fixture' }, installationPage: 1, repositoryPage: 1 };
+  const states = [choice, false, false, data ? { scope, value: data } : null, error ? { scope, message: 'Read failed', code: error } : null, false, null, null, ''];
+  const calls = { opened: [], authorized: 0, linked: 0, waiting: 0, stopped: 0 };
+  const imports = {
+    react: { useRef: value => ({ current: value }), useState: () => { const index = cursor++; return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; } },
+    'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' },
+    'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: value => value }, Linking: { openURL: async url => { calls.opened.push(url); if (openError) throw new Error('Synthetic open failure'); } } },
+    '@/services/project-github.service': { projectGitService: { linkRepository: () => { calls.linked++; throw new Error('Must not link automatically'); } } },
+    '@/utils/project-github': { gitError: () => 'Synthetic open failure' },
+    '@/utils/github-oauth': { beginGitHubAppAuthorization: async () => { calls.authorized++; return { opened: true }; }, openGitHubAppAuthorization: () => { throw new Error('Unexpected fallback'); } },
+    '@/utils/github-repository-access': load(),
+    '@/hooks/useGitHubRevalidation': { useGitHubRevalidation: () => ({ state: 'idle', wait: () => calls.waiting++, stopWaiting: () => calls.stopped++ }) },
+    '@/services/api': { ApiError },
+    '../hub/ProjectHubUI': { HubAction: 'HubAction', HubModal: 'HubModal', hubColors: {} },
+    './GitHubAccountPicker': { GitHubAccountPicker: 'GitHubAccountPicker' },
+  };
+  let cursor = 0;
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/projects/github/GitRepositoryLinkDialog.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: name => { if (!(name in imports)) throw new Error(`Unexpected import: ${name}`); return imports[name]; } });
+  const render = () => { cursor = 0; return exports.GitRepositoryLinkDialog({ projectId: 'p', projectName: 'Fixture', onClose() {}, onLinked() { calls.linked++; } }); };
+  const nodes = (node, result = []) => {
+    if (Array.isArray(node)) node.forEach(child => nodes(child, result));
+    else if (node && typeof node === 'object') { result.push(node); nodes(node.props?.children, result); nodes(node.props?.footer, result); }
+    return result;
+  };
+  return { calls, buttons: () => nodes(render()).filter(node => node.type === 'HubAction'), text: () => JSON.stringify(render()),
+    async press(title) { const button = this.buttons().find(node => node.props.title === title); assert.ok(button, `Missing button: ${title}`); button.props.onPress(); for (let i = 0; i < 5; i++) await Promise.resolve(); } };
+}
+
+const authorizedOptions = (installations = { items: [], page: 1, hasMore: false }) => ({ credentials: [], credential: { credentialId: 'c', gitHubUserId: 11 }, installations, installation: null, repositories: null, linkedIds: [] });
+
+test('authorized account without installations opens App installation, not another OAuth authorization', async () => {
+  const view = renderLinkDialog(authorizedOptions());
+  await view.press('Cài GitHub App và chọn repository');
+  assert.deepEqual(view.calls.opened, ['https://github.com/apps/uninet-contribution/installations/new']);
+  assert.equal(view.calls.authorized, 0); assert.equal(view.calls.linked, 0); assert.equal(view.calls.waiting, 1);
+});
+
+test('missing or expired App authorization still uses the stateful authorization flow', async () => {
+  for (const credentials of [[], [{ credentialId: 'expired', requiresReauthorization: true }]]) {
+    const view = renderLinkDialog({ ...authorizedOptions(null), credential: null, credentials });
+    await view.press('Cấp quyền GitHub App');
+    assert.equal(view.calls.authorized, 1); assert.equal(view.calls.opened.length, 0); assert.equal(view.calls.linked, 0);
+  }
+});
+
+test('incomplete pages and failed reads are not mistaken for a missing installation', () => {
+  for (const installations of [{ items: [], page: 2, hasMore: false }, { items: [], page: 1, hasMore: true }]) {
+    const view = renderLinkDialog(authorizedOptions(installations));
+    assert.ok(!view.buttons().some(node => node.props.title === 'Cài GitHub App và chọn repository'));
+  }
+  const failed = renderLinkDialog(authorizedOptions(), { error: 'GITHUB_APP_PROVIDER_ERROR' });
+  assert.ok(!failed.buttons().some(node => node.props.title === 'Cài GitHub App và chọn repository'));
+});
+
+test('installation open failure is visible, stops waiting and never claims a repository link', async () => {
+  const view = renderLinkDialog(authorizedOptions(), { openError: true });
+  await view.press('Cài GitHub App và chọn repository');
+  assert.match(view.text(), /Synthetic open failure/);
+  assert.equal(view.calls.stopped, 1); assert.equal(view.calls.linked, 0); assert.equal(view.calls.authorized, 0);
+});
+
+test('existing installation keeps its provider configuration link for adding repositories', async () => {
+  const installation = { installationId: 12, ownerLogin: 'fixture', status: 'Active', configurationUrl: 'https://github.com/settings/installations/12' };
+  const view = renderLinkDialog({ ...authorizedOptions({ items: [installation], page: 1, hasMore: false }), installation });
+  await view.press('Cấp quyền thêm repository');
+  assert.deepEqual(view.calls.opened, ['https://github.com/settings/installations/12']);
+  assert.equal(view.calls.authorized, 0); assert.equal(view.calls.linked, 0);
+});
+
 class ApiError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
 function load(git = {}) {
   const exports = {};

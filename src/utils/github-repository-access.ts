@@ -5,6 +5,8 @@ import type { GitCredential, GitGrantPage, GitHubConnection, GitInstallation, Gi
 // Official generic fallback for missing/invalid provider-supplied URLs.
 // Never synthesize /settings/installations/{id}, organization URLs or query parameters.
 export const githubInstallationSettingsUrl = 'https://github.com/settings/installations';
+// Production GitHub App 5844813. Installation is separate from user authorization.
+export const githubAppInstallationUrl = 'https://github.com/apps/uninet-contribution/installations/new';
 export function githubInstallationConfiguration(installation: GitInstallation) {
   try {
     const url = new URL(installation.configurationUrl ?? '');
