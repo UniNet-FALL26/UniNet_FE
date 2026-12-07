@@ -4,7 +4,7 @@ import type { GitCredential, GitInstallationRepository } from '@/types/project-g
 import { projectGitService as git } from '@/services/project-github.service';
 import { gitError } from '@/utils/project-github';
 import { beginGitHubAppAuthorization, openGitHubAppAuthorization } from '@/utils/github-oauth';
-import { githubInstallationConfiguration, readGitHubLinkOptions, type GitHubLinkChoice, type GitHubLinkOptions } from '@/utils/github-repository-access';
+import { githubAppInstallationUrl, githubInstallationConfiguration, readGitHubLinkOptions, type GitHubLinkChoice, type GitHubLinkOptions } from '@/utils/github-repository-access';
 import { useGitHubRevalidation } from '@/hooks/useGitHubRevalidation';
 import { ApiError } from '@/services/api';
 import { HubAction, HubModal, hubColors as c } from '../hub/ProjectHubUI';
@@ -21,6 +21,8 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
   const [actionError, setActionError] = useState(''); const lock = useRef(false), baseline = useRef('');
   const data = result?.scope === scope ? result.value : null;
   const error = problem?.scope === scope ? problem.message : '';
+  const needsInstallation = !error && !!data?.credential && data.installations?.page === 1 &&
+    !data.installations.hasMore && data.installations.items.length === 0;
   const read = async (signal: AbortSignal): Promise<boolean> => {
     if (!choice) return false;
     try {
@@ -43,8 +45,15 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
   const canLink = !!repository?.eligible && !!data?.credential && !!data.installation && !data.linkedIds.includes(repository.repositoryId) && !error && !busy && !saving;
   const retry = () => { baseline.current = data ? signature(data) : ''; refresh.wait(); void refresh.check(); };
   function waitForGitHub() { setSelected(null); baseline.current = data ? signature(data) : ''; refresh.wait(); }
+  async function install() {
+    if (!needsInstallation || lock.current) return;
+    lock.current = true; setSaving(true); setFallback(null); setActionError(''); waitForGitHub();
+    try { await Linking.openURL(githubAppInstallationUrl); }
+    catch (cause) { refresh.stopWaiting(); setActionError(gitError(cause)); }
+    finally { lock.current = false; setSaving(false); }
+  }
   async function authorize() {
-    if (!choice || lock.current) return; lock.current = true; waitForGitHub(); setSaving(true); setActionError('');
+    if (!choice || lock.current) return; lock.current = true; waitForGitHub(); setSaving(true); setFallback(null); setActionError('');
     try {
       const flow = await beginGitHubAppAuthorization(projectId, choice.account.id);
       if (!flow.opened) setFallback({ url: flow.authorizationUrl, expiresAt: flow.expiresAt });
@@ -75,16 +84,19 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
       {(error || actionError || refresh.state === 'timeout') && <View style={s.alert}><Text accessibilityRole="alert" style={s.error}>{error || actionError || 'Chưa xác nhận được thay đổi quyền trong thời gian chờ. Kiểm tra App, chủ sở hữu và repository trên GitHub rồi thử lại.'}</Text><HubAction compact title="Kiểm tra lại" disabled={busy || saving} onPress={retry} /></View>}
       {(refresh.state === 'waiting' || (busy && data)) && <Text accessibilityLiveRegion="polite" style={s.copy}>{busy ? 'Đang kiểm tra quyền…' : 'Đang chờ thay đổi quyền. Khi quay lại từ GitHub, danh sách sẽ tự cập nhật.'}</Text>}
       {data && !data.credential && data.credentials.filter(x => !x.requiresReauthorization).length > 1 && <View style={{ gap: 10 }}><Text style={s.heading}>Chọn tài khoản đã cấp quyền</Text>{data.credentials.filter(x => !x.requiresReauthorization).map(x => <HubAction key={x.credentialId} title={`Tài khoản @${x.login}`} onPress={() => { setChoice(old => old ? { ...old, credentialId: x.credentialId } : old); setSelected(null); }} />)}</View>}
-      {choice && problem?.code !== 'FORBIDDEN' && ((!!data && (!data.credential || data.installations?.items.length === 0) && !busy) || !!error) && <View style={s.access}>
-        <Text style={s.heading}>Cấp quyền truy cập repository</Text><Text style={s.copy}>Cho phép GitHub App truy cập những repository bạn chọn. Không cần cấp quyền cho toàn bộ tài khoản.</Text>
-        <HubAction title="Tiếp tục trên GitHub" variant="primary" busy={saving} onPress={() => void authorize()} />
+      {choice && problem?.code !== 'FORBIDDEN' && ((!!data && (!data.credential || needsInstallation) && !busy) || !!error) && <View style={s.access}>
+        <Text style={s.heading}>{needsInstallation ? 'Cài GitHub App cho repository' : 'Cấp quyền GitHub App'}</Text>
+        <Text style={s.copy}>{needsInstallation
+          ? 'Bạn đã cấp quyền tài khoản nhưng chưa có installation khả dụng. Cài uninet-contribution trên đúng tài khoản hoặc tổ chức sở hữu repository, chọn Only select repositories rồi quay lại UniNet.'
+          : 'Cấp quyền người dùng cho GitHub App bằng tài khoản đã xác minh. Bước này không tự cài App hoặc cấp quyền repository.'}</Text>
+        <HubAction title={needsInstallation ? 'Cài GitHub App và chọn repository' : 'Cấp quyền GitHub App'} variant="primary" busy={saving} disabled={busy} onPress={() => void (needsInstallation ? install() : authorize())} />
       </View>}
       {fallback && <View style={s.alert}><Text style={s.copy}>Trình duyệt chưa mở được tab GitHub. Nhấn nút dưới đây để tiếp tục, sau đó quay lại UniNet.</Text><HubAction title="Mở GitHub" onPress={() => {
         if (Date.parse(fallback.expiresAt) <= Date.now()) { setActionError('Yêu cầu hết hạn. Hãy bắt đầu cấp quyền lại.'); return; }
         waitForGitHub(); void openGitHubAppAuthorization(fallback.url).catch(cause => setActionError(gitError(cause)));
       }} /></View>}
       {data?.installations && (!data.installation || chooseInstallation) && <View style={{ gap: 10 }}><Text style={s.heading}>Chọn nơi lưu repository</Text>
-        {!data.installations.items.length && <Text style={s.copy}>Chưa tìm thấy installation. Cài đặt hoặc cấp quyền cho App trên đúng tài khoản/tổ chức GitHub rồi quay lại UniNet.</Text>}
+        {!data.installations.items.length && <Text style={s.copy}>{needsInstallation ? 'Chưa có installation khả dụng. Nếu App đã cài cho tổ chức, hãy kiểm tra tài khoản, quyền truy cập và phê duyệt của chủ tổ chức trên GitHub.' : 'Trang này chưa có installation. Kiểm tra các trang khác hoặc tải lại danh sách.'}</Text>}
         {data.installations.items.map(item => <HubAction key={item.installationId} title={`${item.ownerLogin} · ${item.status === 'Active' ? 'Hoạt động' : 'Không khả dụng'}`} disabled={item.status !== 'Active' || saving} onPress={() => { setChoice(old => old ? { ...old, installationId: item.installationId, repositoryPage: 1 } : old); setChooseInstallation(false); setSelected(null); }} />)}
         {(data.installations.hasMore || data.installations.page > 1) && <View style={s.row}><HubAction compact title="Trang trước" disabled={data.installations.page <= 1 || busy} onPress={() => setChoice(old => old ? { ...old, installationId: undefined, installationPage: old.installationPage - 1 } : old)} /><HubAction compact title="Trang tiếp" disabled={!data.installations.hasMore || busy} onPress={() => setChoice(old => old ? { ...old, installationId: undefined, installationPage: old.installationPage + 1 } : old)} /></View>}
       </View>}
