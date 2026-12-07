@@ -7,11 +7,15 @@ function isVerifiedProject(project: PortfolioProject) {
   return !!project.projectId && (status === 1 || status === 'Verified');
 }
 
+export function PortfolioProjectVerificationBadge({ project }: { project: PortfolioProject }) {
+  return isVerifiedProject(project) ? <Text style={styles.verified}>Đạt thẩm định</Text> : null;
+}
+
 export function PortfolioProjectTitle({ project, style, ...props }: Omit<TextProps, 'children'> & { project: PortfolioProject }) {
   if (!isVerifiedProject(project)) return <Text {...props} style={style}>{project.title}</Text>;
   return <View style={styles.titleRow}>
     <Text {...props} style={[style, styles.title]}>{project.title}</Text>
-    <Text style={styles.verified}>Đạt thẩm định</Text>
+    <PortfolioProjectVerificationBadge project={project} />
   </View>;
 }
 
@@ -40,6 +44,6 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   verified: {
     color: '#166534', backgroundColor: colors.projectCompletedBackground, borderRadius: 5,
-    paddingHorizontal: 6, paddingVertical: 2, fontSize: 14, lineHeight: 19, fontWeight: '700',
+    alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, fontSize: 14, lineHeight: 19, fontWeight: '700',
   },
 });
