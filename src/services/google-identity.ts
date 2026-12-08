@@ -44,7 +44,17 @@ export async function renderGoogleButton(element: HTMLElement, onCredential: (to
     initialized = true;
   }
   receiveCredential = onCredential;
-  identity.renderButton(element, { type: 'standard', theme: 'outline', size: 'large', shape: 'rectangular',
-    text: signup ? 'signup_with' : 'signin_with', locale: 'vi', width: Math.max(200, Math.min(400, element.clientWidth || 320)), click_listener: onClick });
-  return () => { if (receiveCredential === onCredential) receiveCredential = undefined; element.replaceChildren(); };
+  let renderedWidth = 0;
+  const render = () => {
+    const width = Math.min(400, element.clientWidth);
+    if (width <= 0 || width === renderedWidth) return;
+    renderedWidth = width;
+    element.replaceChildren();
+    identity.renderButton(element, { type: 'standard', theme: 'outline', size: 'large', shape: 'rectangular',
+      text: signup ? 'signup_with' : 'signin_with', locale: 'vi', width, click_listener: onClick });
+  };
+  const observer = new ResizeObserver(render);
+  observer.observe(element);
+  render();
+  return () => { observer.disconnect(); if (receiveCredential === onCredential) receiveCredential = undefined; element.replaceChildren(); };
 }

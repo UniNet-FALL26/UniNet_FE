@@ -27,7 +27,7 @@ export function GoogleLoginButton({ disabled, signup, onSignIn }: GoogleLoginBut
     return () => { active = false; dispose?.(); };
   }, [attempt, signup]);
   return <View style={styles.container}>
-    <div ref={host} inert={disabled ? true : undefined} aria-busy={!ready && !error} style={{ display: error ? 'none' : 'flex', justifyContent: 'center', width: '100%', minHeight: error ? 0 : 44, opacity: disabled ? 0.55 : 1, pointerEvents: disabled ? 'none' : 'auto' }} />
+    <div ref={host} inert={disabled ? true : undefined} aria-busy={!ready && !error} style={{ display: error ? 'none' : 'flex', justifyContent: 'center', width: '100%', minWidth: 0, minHeight: error ? 0 : 44, opacity: disabled ? 0.55 : 1, pointerEvents: disabled ? 'none' : 'auto' }} />
     {!ready && !error && <ActivityIndicator color={colors.primary} accessibilityLabel="Đang tải đăng nhập Google" />}
     {!!error && <>
       <Button title="Thử lại đăng nhập Google" leadingIcon={<GoogleMark />} variant="outline" disabled={disabled} onPress={() => { setReady(false); setError(null); setAttempt(value => value + 1); }} />
@@ -35,4 +35,4 @@ export function GoogleLoginButton({ disabled, signup, onSignIn }: GoogleLoginBut
     </>}
   </View>;
 }
-const styles = StyleSheet.create({ container: { gap: 8, alignItems: 'stretch' }, error: { color: colors.error, fontSize: 13, lineHeight: 20, textAlign: 'center' } });
+const styles = StyleSheet.create({ container: { gap: 8, alignItems: 'stretch', minWidth: 0 }, error: { color: colors.error, fontSize: 13, lineHeight: 20, textAlign: 'center' } });
