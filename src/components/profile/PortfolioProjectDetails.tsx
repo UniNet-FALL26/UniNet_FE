@@ -2,13 +2,14 @@ import { StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
 import type { PortfolioProject } from '@/types/portfolio';
 
-function isVerifiedProject(project: PortfolioProject) {
+export function isVerifiedProject(project: PortfolioProject) {
   const status = project.verification?.status;
   return !!project.projectId && (status === 1 || status === 'Verified');
 }
 
-export function PortfolioProjectVerificationBadge({ project }: { project: PortfolioProject }) {
-  return isVerifiedProject(project) ? <Text style={styles.verified}>Đạt thẩm định</Text> : null;
+export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
+  if (isVerifiedProject(project)) return <Text style={styles.verified}>Đạt thẩm định</Text>;
+  return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
 }
 
 export function PortfolioProjectTitle({ project, style, ...props }: Omit<TextProps, 'children'> & { project: PortfolioProject }) {
@@ -44,6 +45,7 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   verified: {
     color: '#166534', backgroundColor: colors.projectCompletedBackground, borderRadius: 5,
-    alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, fontSize: 14, lineHeight: 19, fontWeight: '700',
+    alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, minHeight: 23, fontSize: 14, lineHeight: 19, fontWeight: '700',
   },
+  verifiedPlaceholder: { height: 23 },
 });

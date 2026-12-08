@@ -9,7 +9,9 @@ import { PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
 import { isSampleLink, profileMedia } from './profile-media';
 import { PortfolioLink } from './templates/developer-modern/PortfolioPrimitives';
 
-export function PortfolioProjectCard({ project, width, theme, thumbnail, testID, onNavigate }: { project: PortfolioProject; width: DimensionValue; theme: ProfileTheme; thumbnail?: boolean; testID?: string; onNavigate?: () => void }) {
+export function PortfolioProjectCard({ project, width, theme, thumbnail, testID, onNavigate, reserveVerificationSpace }: {
+  project: PortfolioProject; width: DimensionValue; theme: ProfileTheme; thumbnail?: boolean; testID?: string; onNavigate?: () => void; reserveVerificationSpace?: boolean;
+}) {
   const editing = useProfileEditing();
   const source = profileMedia(project.coverUrl);
   const role = typeof project.role === 'string' ? project.role.trim() : '';
@@ -20,7 +22,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     footer={<>
-      <PortfolioProjectVerificationBadge project={project} />
+      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       {(!!role || date) && <View style={styles.meta}>
         {!!role && <View style={styles.item}><HubIcon name="person" size={15} color={c.ink} /><Text style={styles.text}>{role}</Text></View>}
         {date && <View style={styles.item}><HubIcon name="calendar" size={15} color={c.ink} /><Text style={styles.text}>{date}</Text></View>}
