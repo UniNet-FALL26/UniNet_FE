@@ -1,12 +1,12 @@
-import { apiRequest } from '@/services/api';
-import { accountProfile } from '@/utils/role-navigation';
-import { ActionFeedback } from '@/components/ui/ActionFeedback';
-import { ToastHost } from '@/components/ui/ToastHost';
+import { ActionFeedback } from "@/components/ui/ActionFeedback";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { colors } from "@/constants/colors";
-import { communityService } from "@/services/community.service";
+import { apiRequest } from "@/services/api";
+import { communityService, PostResponse } from "@/services/community.service";
 import { portfolioService } from "@/services/portfolio.service";
 import { useAuthStore } from "@/store/auth.store";
 import { pickProfileImage } from "@/utils/profile-image-picker";
+import { accountProfile } from "@/utils/role-navigation";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
@@ -20,11 +20,15 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
   useWindowDimensions,
+  View,
 } from "react-native";
 
-export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
+export function CommunityComposer({
+  onCreated,
+}: {
+  onCreated: (newPost?: PostResponse) => void;
+}) {
   const { account } = useAuthStore();
   const { width } = useWindowDimensions();
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -52,10 +56,21 @@ export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
     const request = new AbortController();
     setAvatar(null);
     if (account?.id) {
-      const loadAvatar = account.role === 0
-        ? portfolioService.getMine(request.signal).then(data => data.isOwner ? data.profile.avatarUrl : null)
-        : apiRequest<{ profile: { avatarUrl?: string | null } | null }>('/profile/me', { signal: request.signal, feedback: false }).then(data => data.profile?.avatarUrl);
-      loadAvatar.then(url => { if (!request.signal.aborted) setAvatar(url && url !== "string" ? url : null); }).catch(() => {});
+      const loadAvatar =
+        account.role === 0
+          ? portfolioService
+              .getMine(request.signal)
+              .then((data) => (data.isOwner ? data.profile.avatarUrl : null))
+          : apiRequest<{ profile: { avatarUrl?: string | null } | null }>(
+              "/profile/me",
+              { signal: request.signal, feedback: false },
+            ).then((data) => data.profile?.avatarUrl);
+      loadAvatar
+        .then((url) => {
+          if (!request.signal.aborted)
+            setAvatar(url && url !== "string" ? url : null);
+        })
+        .catch(() => {});
     }
     return () => {
       request.abort();
@@ -125,8 +140,34 @@ export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
         }
       });
 
-      await communityService.createPost(formData, controller.current.signal);
-      onCreated();
+      const res: any = await communityService.createPost(
+        formData,
+        controller.current.signal,
+      );
+
+      // Bóc tách object thật nếu API bọc trong { data: ... } hoặc { post: ... }
+      const raw = res?.data ?? res?.post ?? res;
+
+      // Chuẩn hóa lại object PostResponse đầy đủ để render không bao giờ bị trống/Invalid Date
+      const normalizedPost: PostResponse = {
+        ...raw,
+        id: String(raw?.id ?? raw?.postId ?? `temp-${Date.now()}`),
+        authorUserId: account?.id ?? "",
+        authorName: raw?.authorName || authorName,
+        authorAvatarUrl: raw?.authorAvatarUrl || avatar || null,
+        description: raw?.description ?? description.trim(),
+        mediaUrls:
+          Array.isArray(raw?.mediaUrls) && raw.mediaUrls.length > 0
+            ? raw.mediaUrls
+            : selectedFiles.map((f) => f.uri),
+        createdAt: raw?.createdAt || new Date().toISOString(),
+        favoriteCount: raw?.favoriteCount ?? 0,
+        commentCount: raw?.commentCount ?? 0,
+        isFavorited: Boolean(raw?.isFavorited),
+        isSaved: Boolean(raw?.isSaved),
+      };
+
+      onCreated(normalizedPost);
 
       setDescription("");
       setSelectedFiles([]);
@@ -186,7 +227,9 @@ export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Mở hồ sơ cá nhân"
-          onPress={() => router.navigate(accountProfile(account?.role) as never)}
+          onPress={() =>
+            router.navigate(accountProfile(account?.role) as never)
+          }
           style={s.avatarPlaceholder}
         >
           {avatar ? (
@@ -258,8 +301,13 @@ export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
           style={s.overlay}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-          {open && <ToastHost modal />}<View accessibilityViewIsModal style={s.dialog}>
+          <Pressable
+            accessible={false}
+            style={StyleSheet.absoluteFill}
+            onPress={close}
+          />
+          {open && <ToastHost modal />}
+          <View accessibilityViewIsModal style={s.dialog}>
             <View style={s.dialogHeader}>
               <View style={{ width: 36 }} />
               <Text role="heading" aria-level={2} style={s.title}>
@@ -356,9 +404,7 @@ export function CommunityComposer({ onCreated }: { onCreated: () => void }) {
                 <Text style={s.attachMediaText}>Thêm ảnh hoặc video</Text>
               </Pressable>
 
-              {!!error && (
-                <ActionFeedback type="error" message={error} />
-              )}
+              {!!error && <ActionFeedback type="error" message={error} />}
 
               <Pressable
                 style={[

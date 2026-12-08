@@ -17,7 +17,7 @@ import {
 } from "@/services/community.service";
 import { useAuthStore } from "@/store/auth.store";
 import { shareCommunityPost } from "@/utils/share-community-post";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -304,15 +304,13 @@ export default function CommunityScreen() {
     totalPosts: posts.length,
     fetchFeed,
   };
-  useFocusEffect(
-    useCallback(() => {
-      fetchFeed(1);
-      return () => {
-        feedRequest.current?.abort();
-        feedRequest.current = null;
-      };
-    }, [fetchFeed]),
-  );
+  useEffect(() => {
+    fetchFeed(1);
+    return () => {
+      feedRequest.current?.abort();
+      feedRequest.current = null;
+    };
+  }, [fetchFeed]);
 
   const handleConfirmDeletePost = async () => {
     if (!deleteConfirmPostId) return;
@@ -576,7 +574,20 @@ export default function CommunityScreen() {
               ListHeaderComponent={
                 <View style={styles.feedHeader}>
                   {isAuthenticated && (
-                    <CommunityComposer onCreated={() => fetchFeed(1, true)} />
+                    <CommunityComposer
+                      onCreated={(newPost) => {
+                        if (newPost) {
+                          // Chèn thẳng bài mới lên đầu feed hiện tại, không fetch lại để tránh bị random
+                          setPosts((prev) => [
+                            newPost,
+                            ...prev.filter((p) => p.id !== newPost.id),
+                          ]);
+                        } else {
+                          // Fallback nếu API createPost không trả về object bài viết
+                          fetchFeed(1, true);
+                        }
+                      }}
+                    />
                   )}
                   {showOpportunities && !phone && !wideFeed && (
                     <CommunityOpportunitiesCard key={account.id} />
