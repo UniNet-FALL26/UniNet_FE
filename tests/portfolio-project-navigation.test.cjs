@@ -67,3 +67,44 @@ test('project popup closes before detail navigation', () => {
   assert.equal(closed, true);
   assert.equal(navigations.length, 1);
 });
+
+test('verification badge reserves height only when requested for unverified cards', () => {
+  const details = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
+  const unverified = { projectId: 'p1', title: 'Unverified', technologies: [] };
+  assert.equal(details.PortfolioProjectVerificationBadge({ project: unverified }), null);
+  const placeholder = details.PortfolioProjectVerificationBadge({ project: unverified, reserveSpace: true });
+  assert.equal(placeholder.type, 'View');
+  assert.equal(placeholder.props['aria-hidden'], true);
+  assert.equal(placeholder.props.style.height, 23);
+  const verified = { projectId: 'p2', title: 'Verified', technologies: [], verification: { status: 1 } };
+  const badge = details.PortfolioProjectVerificationBadge({ project: verified, reserveSpace: true });
+  assert.equal(badge.type, 'Text');
+  assert.equal(badge.props.children, 'Đạt thẩm định');
+});
+
+test('gallery reserves verification space across multi-column rows containing a verified project', () => {
+  const details = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
+  const gallery = loadComponent('ProfileProjectsGallery', name => {
+    if (name === 'react') return { useState: initial => [initial, () => {}] };
+    if (name === './PortfolioProjectCard') return { PortfolioProjectCard: 'PortfolioProjectCard' };
+    if (name === './PortfolioProjectDetails') return details;
+    if (name === './ProfileEditContext') return { useProfileEditing: () => null };
+    if (name.endsWith('/ProjectHubUI')) return { HubModal: 'HubModal' };
+    return {};
+  });
+  const projects = [
+    { projectId: 'p1', title: 'Verified', technologies: [], featured: false, verification: { status: 1 } },
+    { projectId: 'p2', title: 'Unverified row 1', technologies: [], featured: false },
+    { projectId: 'p3', title: 'Unverified row 2', technologies: [], featured: false },
+  ];
+  const findCards = node => {
+    if (!node || typeof node !== 'object') return [];
+    if (Array.isArray(node)) return node.flatMap(findCards);
+    if (node.type === 'PortfolioProjectCard') return [node];
+    return findCards(node.props?.children);
+  };
+  const twoColCards = findCards(gallery.ProfileProjectsGallery({ projects, theme: {}, width: 700, heading: () => null }));
+  assert.deepEqual([...twoColCards.map(c => c.props.reserveVerificationSpace)], [true, true, false]);
+  const oneColCards = findCards(gallery.ProfileProjectsGallery({ projects, theme: {}, width: 400, heading: () => null }));
+  assert.deepEqual([...oneColCards.map(c => c.props.reserveVerificationSpace)], [false, false, false]);
+});
