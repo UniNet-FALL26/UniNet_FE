@@ -3,11 +3,11 @@ import type { DeveloperModernTemplateProps } from '../developer-modern/Developer
 import { PortfolioLink, ui } from '../developer-modern/PortfolioPrimitives';
 import { isSampleLink } from '@/components/profile/profile-media';
 import { ShowcaseHero } from './ShowcaseHero';
-import { ShowcaseArticles, ShowcaseCertificates, ShowcaseJourney, ShowcaseProjects, ShowcaseSkills } from './ShowcaseSections';
+import { ShowcaseCertificates, ShowcaseJourney, ShowcaseProjects, ShowcaseSkills } from './ShowcaseSections';
 import { SectionAdd, useProfileEditing } from '@/components/profile/ProfileEditContext';
 import { ProfileInterests } from '@/components/profile/ProfileInterests';
 
-const defaultOrder = ['skills', 'journey', 'certificates', 'interests', 'articles', 'other-projects'];
+const defaultOrder = ['skills', 'journey', 'certificates', 'interests', 'other-projects'];
 export function DeveloperShowcaseTemplate(props: DeveloperModernTemplateProps) {
   const editing = useProfileEditing();
   const { data, theme, width, thumbnail, onSectionLayout } = props;
@@ -21,7 +21,6 @@ export function DeveloperShowcaseTemplate(props: DeveloperModernTemplateProps) {
     skills: editing || data.portfolio.skills.length > 0 ? <ShowcaseSkills {...shared} /> : null,
     journey: editing || data.portfolio.education.length + data.portfolio.experience.length > 0 ? <ShowcaseJourney {...shared} /> : null,
     certificates: editing || data.portfolio.certificates.length > 0 ? <ShowcaseCertificates {...shared} /> : null,
-    articles: editing || data.portfolio.articles.length > 0 ? <ShowcaseArticles {...shared} /> : null,
     'other-projects': visible('projects') && (editing || data.portfolio.projects.length > 0) ? <ShowcaseProjects projects={data.portfolio.projects} {...shared} /> : null,
   };
   const order = [...new Set([...(editing ? defaultOrder : appearance?.sectionOrder ?? []), ...defaultOrder])].filter(id => sections[id] && visible(id));
