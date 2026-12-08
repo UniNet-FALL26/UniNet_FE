@@ -288,7 +288,7 @@ export function SettingsPanel({
                     disabled
                     badge="Sắp có"
                   />
-                  <SettingsRow
+                  {/* <SettingsRow
                     title="Lịch sử giao dịch"
                     description="Xem chi tiết các giao dịch và thanh toán."
                     name={{
@@ -298,7 +298,7 @@ export function SettingsPanel({
                     }}
                     disabled={busy}
                     onPress={() => router.push("/transaction-history" as Href)}
-                  />
+                  /> */}
                 </View>
               </View>
               {partner && (

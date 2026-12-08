@@ -396,15 +396,24 @@ export default function CompanyAdvertisementScreen() {
       }
 
       if (editFile) {
+        const fallbackExt =
+          editFile.mimeType === "image/png"
+            ? "png"
+            : editFile.mimeType === "image/webp"
+              ? "webp"
+              : "jpg";
+        const safeFileName =
+          editFile.fileName ||
+          editFile.file?.name ||
+          `banner_${Date.now()}.${fallbackExt}`;
+
         if (Platform.OS === "web" && editFile.file) {
-          formData.append("mediaFile", editFile.file);
+          // Truyền tham số thứ 3 (safeFileName) để đảm bảo luôn có đuôi file (.jpg/.png/.webp)
+          formData.append("mediaFile", editFile.file, safeFileName);
         } else {
           formData.append("mediaFile", {
             uri: editFile.uri,
-            name:
-              editFile.fileName ||
-              editFile.uri.split("/").pop() ||
-              `upload_${Date.now()}.jpg`,
+            name: safeFileName,
             type: editFile.mimeType || "image/jpeg",
           } as any);
         }
@@ -493,28 +502,34 @@ export default function CompanyAdvertisementScreen() {
       setRefundModal({ visible: false, campaign: null });
       await fetchData(true);
     } catch (cause: any) {
-      // Lấy object JSON lỗi từ các thuộc tính phổ biến mà apiRequest gắn vào Error
+      let cleanMessage = "Không thể gửi yêu cầu hoàn tiền.";
+
+      // Nếu cause.message bị stringify thành JSON thì parse ra để lấy đúng field message
+      if (typeof cause?.message === "string") {
+        try {
+          const parsed = JSON.parse(cause.message);
+          cleanMessage = parsed?.message || cause.message;
+        } catch {
+          cleanMessage = cause.message;
+        }
+      }
+
       const rawError =
         cause?.data ??
         cause?.details ??
         cause?.payload ??
         cause?.response?.data;
+      if (rawError?.message) {
+        cleanMessage = rawError.message;
+      }
 
-      const errorResponse = {
-        code: rawError?.code ?? cause?.code ?? "UNKNOWN_ERROR",
-        message:
-          rawError?.message ??
-          cause?.message ??
-          "Không thể gửi yêu cầu hoàn tiền.",
-        statusCode:
-          rawError?.statusCode ?? cause?.status ?? cause?.statusCode ?? 500,
-      };
-
-      // Log ra đúng cấu trúc { code, message, statusCode }
-      console.error("Lỗi yêu cầu hoàn tiền:", errorResponse);
-
-      // Hiển thị thông báo từ Backend lên Toast (bỏ reportApiFailure nếu hàm đó cũng tự gọi toast)
-      toast.error(errorResponse.message);
+      // Dùng console.warn thay vì console.error để không bật RedBox/Overlay dev trên Expo
+      console.warn(
+        "Lỗi yêu cầu hoàn tiền:",
+        rawError?.code || cause?.code,
+        cleanMessage,
+      );
+      toast.error(cleanMessage);
     } finally {
       setSubmittingRefund(false);
     }
@@ -680,7 +695,42 @@ export default function CompanyAdvertisementScreen() {
     const diffTime = Math.abs(end.getTime() - now.getTime());
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   };
+  const getRefundEligibility = (item: AdCampaign) => {
+    const status = Number(item.status);
+    // Bị từ chối -> được hoàn tiền ngay
+    if (status === CampaignStatus.Rejected) {
+      return { canRefund: true, unlockTimeText: null };
+    }
 
+    // Đang chờ duyệt -> kiểm tra mốc 24 giờ
+    if (status === CampaignStatus.PendingModeration) {
+      const baseTimeStr =
+        (item as any).submittedAt || item.updatedAt || item.createdAt;
+      if (!baseTimeStr)
+        return {
+          canRefund: false,
+          unlockTimeText: "sau 24 giờ kể từ lúc gửi duyệt",
+        };
+
+      const unlockTime = new Date(
+        new Date(baseTimeStr).getTime() + 24 * 60 * 60 * 1000,
+      );
+      if (new Date() >= unlockTime) {
+        return { canRefund: true, unlockTimeText: null };
+      }
+
+      const formatted = unlockTime.toLocaleString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+      return { canRefund: false, unlockTimeText: formatted };
+    }
+
+    return { canRefund: false, unlockTimeText: null };
+  };
   const renderCampaignCard = ({ item }: { item: AdCampaign }) => {
     const statusConfig = getStatusConfig(item.status);
     const remainingDays = getRemainingDays(item.startedAt, item.expiredAt);
@@ -777,8 +827,58 @@ export default function CompanyAdvertisementScreen() {
           </View>
         )}
 
-        {(Number(item.status) === CampaignStatus.Rejected ||
-          Number(item.status) === CampaignStatus.PendingModeration) && (
+        {/* 1. Khi CHỜ DUYỆT (PendingModeration): Chỉ hiện nút Hoàn tiền (mở khóa sau 24h), KHÔNG hiện nút Sửa */}
+        {Number(item.status) === CampaignStatus.PendingModeration &&
+          (() => {
+            const { canRefund, unlockTimeText } = getRefundEligibility(item);
+            return (
+              <View style={{ marginTop: 12, gap: 6 }}>
+                <Pressable
+                  style={[
+                    styles.refundBtn,
+                    !canRefund && {
+                      backgroundColor: "#F3F4F6",
+                      borderColor: "#E5E7EB",
+                    },
+                  ]}
+                  onPress={() => {
+                    if (!canRefund) {
+                      toast.error(
+                        `Ban quản trị đang duyệt thủ công. Bạn có thể yêu cầu hoàn tiền nếu bị từ chối hoặc sau ${unlockTimeText}.`,
+                      );
+                      return;
+                    }
+                    handleOpenRefundModal(item);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.refundBtnText,
+                      !canRefund && { color: "#9CA3AF" },
+                    ]}
+                  >
+                    Yêu cầu hoàn tiền
+                  </Text>
+                </Pressable>
+
+                {!canRefund && unlockTimeText && (
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      color: "#6B7280",
+                      fontStyle: "italic",
+                    }}
+                  >
+                    * Đang trong thời gian duyệt thủ công (tối đa 24h). Có thể
+                    hoàn tiền sau {unlockTimeText}.
+                  </Text>
+                )}
+              </View>
+            );
+          })()}
+
+        {/* 2. Khi BỊ TỪ CHỐI (Rejected): Mới hiện cả nút Yêu cầu hoàn tiền VÀ nút Sửa và duyệt lại */}
+        {Number(item.status) === CampaignStatus.Rejected && (
           <View style={styles.rejectedActionsRow}>
             <Pressable
               style={styles.refundBtn}
