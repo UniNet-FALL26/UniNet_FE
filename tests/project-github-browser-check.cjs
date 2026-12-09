@@ -30,8 +30,8 @@ fs.mkdirSync(artifacts, { recursive: true });
       if (endpoint.endsWith('/auth/login')) return ok({ account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false });
       if (endpoint.endsWith('/auth/me')) return ok(account);
       if (endpoint.endsWith('/profile/portfolio/me')) return ok({ ...sample, profile: account.profile });
-      if (endpoint.endsWith('/project-hub/' + project.id)) return ok(project);
-      if (endpoint.endsWith('/project-hub/another-project')) return ok({ ...project, id: 'another-project', title: 'Dự án khác' });
+      if (endpoint.endsWith('/project-hubs/' + project.id)) return ok(project);
+      if (endpoint.endsWith('/project-hubs/another-project')) return ok({ ...project, id: 'another-project', title: 'Dự án khác' });
       if (endpoint.endsWith('/github/connections')) return ok([{ id: 'a', providerAccountId: '11', login: 'member-a', status: 0 }, { id: 'other', providerAccountId: '33', login: 'another-account', status: 0 }, { id: 'fresh', providerAccountId: '44', login: 'fresh-account', status: 0 }]);
       if (endpoint.endsWith('/github/oauth/complete')) { writes.push({ endpoint, body: req.postDataJSON() }); return ok({ id: 'a', providerAccountId: '11', login: 'member-a', status: 0 }); }
       if (endpoint.endsWith('/git/app/authorization/start')) { writes.push({ endpoint, body: req.postDataJSON() }); return ok({ flowId: 'app-flow', authorizationUrl: 'https://github.com/login/oauth/authorize?state=fixture', expiresAt: new Date(Date.now() + 600000).toISOString() }); }

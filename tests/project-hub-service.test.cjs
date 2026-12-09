@@ -19,7 +19,7 @@ test('project-hub endpoint prefix supports API base URLs with and without /api',
   for (const base of ['http://localhost:5239', 'http://localhost:5239/api']) {
     const { api, calls } = service(base);
     await api.get('a/b');
-    assert.equal(calls[0].path, `${base.endsWith('/api') ? '' : '/api'}/project-hub/a%2Fb`);
+    assert.equal(calls[0].path, `${base.endsWith('/api') ? '' : '/api'}/project-hubs/a%2Fb`);
   }
 });
 test('changing the project image patches only its URL', async () => {
@@ -52,8 +52,8 @@ test('membership decisions and personal reviews use separate endpoints with expl
   const { api, calls } = service();
   await api.decide('request-1', 'accept');
   await api.saveReview('project-1', { lessonsLearned: 'Kiểm thử sớm' });
-  assert.equal(calls[0].path, '/project-hub/requests/request-1/decision');
+  assert.equal(calls[0].path, '/project-hubs/requests/request-1/decision');
   assert.deepEqual(JSON.parse(calls[0].options.body), { decision: 'accept' });
-  assert.equal(calls[1].path, '/project-hub/project-1/review');
+  assert.equal(calls[1].path, '/project-hubs/project-1/review');
   assert.equal(calls[1].options.method, 'PUT');
 });

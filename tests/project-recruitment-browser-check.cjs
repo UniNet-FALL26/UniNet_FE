@@ -26,17 +26,17 @@ const origin = process.env.PROJECT_RECRUITMENT_TEST_ORIGIN || 'http://localhost:
         if (catalogFails) { catalogFails = false; return route.fulfill({ status: 503, json: { message: 'Catalog unavailable' } }); }
         return ok(['C#', 'PostgreSQL', 'Git', 'REST API', 'Docker'].map(name => ({ id: name, name, iconUrl: null, category: 'Backend' })));
       }
-      if (path.endsWith('/project-hub/' + project.id + '/requests')) return ok({ items: [
+      if (path.endsWith('/project-hubs/' + project.id + '/requests')) return ok({ items: [
         { id: 'applicant', fullName: 'Nguyễn Minh Anh', avatarUrl: null, role: 'Backend Developer', requestType: 0, status: 0, message: 'Mình có kinh nghiệm và muốn cùng nhóm phát triển dự án.' },
         { id: 'invited', fullName: 'Trần Ngọc Linh', avatarUrl: null, role: 'UI Designer', requestType: 1, status: 0, message: '' },
       ] });
-      if (path.endsWith('/project-hub/' + project.id + '/recruitment')) {
+      if (path.endsWith('/project-hubs/' + project.id + '/recruitment')) {
         assert.equal(method, 'PUT');
         const body = route.request().postDataJSON(); writes.push(body);
         project.recruitment = { ...project.recruitment, ...body };
         return ok(project);
       }
-      if (path.endsWith('/project-hub/' + project.id)) return ok(project);
+      if (path.endsWith('/project-hubs/' + project.id)) return ok(project);
       if (path.endsWith('/notifications')) return ok({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 20 });
       if (path.endsWith('/notifications/unread-count')) return ok({ count: 0 });
       return ok([]);

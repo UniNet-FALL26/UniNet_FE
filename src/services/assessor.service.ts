@@ -1,11 +1,19 @@
 import type { DraftData } from '@/types/external-project-draft';
-import type { ProjectLeader } from '@/types/project';
+import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
+import type { HubDetails, HubRecruitment } from '@/types/project-hub';
 import { apiRequest } from '@/services/api';
 export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null }
 export interface AssignmentUser { userId: string; fullName: string | null; avatarUrl: string | null; nickname: string | null }
 export interface AssignmentProjectMember extends AssignmentUser { role: string | null; status: number; joinedAt: string | null }
 export interface AssignmentProjectSkill { skillId: string; skillName: string; category: string | null; iconUrl: string | null; minLevel: number | null }
-export interface AssessorProject { imageUrl?: string | null; id: string; title: string; projectField: string; description: string; status: number; leaderId: string | null; skills?: AssignmentProjectSkill[]; members?: AssignmentProjectMember[]; leader?: ProjectLeader | null; ownerUserId?: string | null; externalDetails?: DraftData | null }
+export interface AssessorProject {
+  id: string; title: string; projectField: string; description: string; status: number;
+  leaderId: string | null; leader?: ProjectLeader | null; ownerUserId?: string | null;
+  skills?: AssignmentProjectSkill[]; members?: AssignmentProjectMember[];
+  imageUrl?: string | null; logoUrl?: string | null; specialization?: ProjectSpecialization | null;
+  technologies?: string[] | null; recruitment?: HubRecruitment | null;
+  details?: Partial<HubDetails> | null; externalDetails?: DraftData | null;
+}
 export interface AssessmentRubric { code: string; version: string; passingScore: number; criteria: { code: string; name: string; weight: number }[]; conditions: { code: string; description: string }[] }
 export interface AssessmentInput { rubricVersion: string; scores: { code: string; score: number | null; reason: string; evidence: string | null }[]; conditions: { code: string; passed: boolean | null; reason: string }[] }
 export interface AssessmentResult extends Omit<AssessmentInput, 'rubricVersion'> { rubric: AssessmentRubric; totalScore: number | null; outcome: number }

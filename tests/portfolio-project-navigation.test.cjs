@@ -11,7 +11,7 @@ function loadComponent(filename, resolve) {
   }).outputText;
   vm.runInNewContext(code, { exports, require: name => {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-    if (name === 'react-native') return { StyleSheet: { create: value => value }, Text: 'Text', View: 'View' };
+    if (name === 'react-native') return { StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Pressable' };
     return resolve(name);
   } });
   return exports;
@@ -32,19 +32,38 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
   return { card, navigations };
 }
 
-test('profile cards show the verification badge only for verified linked projects', () => {
+test('profile cards display the supplied verification outcome in Vietnamese', () => {
   for (const [projectId, status, expected] of [
-    ['project-id', 1, true],
-    ['project-id', 'Verified', true],
-    ['project-id', 'Rejected', false],
-    ['project-id', undefined, false],
-    [null, 1, false],
+    ['project-id', 1, 'Đạt chuẩn'],
+    ['project-id', 'Verified', 'Đạt chuẩn'],
+    ['project-id', 'Pending', 'Chờ thẩm định'],
+    ['project-id', 'Failed', 'Không đạt'],
+    ['project-id', 'InsufficientEvidence', 'Chưa đủ cơ sở đánh giá'],
+    ['project-id', 'Cancelled', 'Đã hủy'],
+    ['project-id', undefined, undefined],
+    [null, 1, undefined],
   ]) {
     const verification = status === undefined ? undefined : { status };
     const { card } = renderCard({ projectId, verification });
     const badge = card.props.footer.props.children[0];
-    assert.equal(badge.type(badge.props)?.props.children, expected ? 'Đạt thẩm định' : undefined);
+    assert.equal(badge.type(badge.props)?.props.children, expected);
   }
+});
+
+test('assessor link opens the assessor user ID without opening the project card', () => {
+  const verification = { status: 'Verified', assessor: { userId: 'assessor-id', fullName: 'Nguyễn An' } };
+  const { card, navigations } = renderCard({ verification });
+  const assessor = card.props.footer.props.children[1];
+  const link = assessor.type(assessor.props);
+  let stopped = false;
+  link.props.onPress({ stopPropagation: () => { stopped = true; } });
+  assert.ok(stopped);
+  assert.deepEqual(JSON.parse(JSON.stringify(navigations)), [
+    { pathname: '/profile/view/[id]', params: { id: 'assessor-id', source: 'portfolio-assessor' } },
+  ]);
+
+  const missing = renderCard({ verification: { status: 'Verified' } }).card.props.footer.props.children[1];
+  assert.equal(missing.type(missing.props), null);
 });
 
 test('any profile viewer can open a linked project using its identity', () => {
@@ -79,7 +98,7 @@ test('verification badge reserves height only when requested for unverified card
   const verified = { projectId: 'p2', title: 'Verified', technologies: [], verification: { status: 1 } };
   const badge = details.PortfolioProjectVerificationBadge({ project: verified, reserveSpace: true });
   assert.equal(badge.type, 'Text');
-  assert.equal(badge.props.children, 'Đạt thẩm định');
+  assert.equal(badge.props.children, 'Đạt chuẩn');
 });
 
 test('gallery reserves verification space across multi-column rows containing a verified project', () => {

@@ -32,7 +32,7 @@ for (const suffix of ['', '/', '\n', '\r\n', ' \t', '///\n']) {
     await notificationsService.list();
     await projectHubService.discover();
     assert.equal(urls[0], base + '/notifications?page=1&pageSize=20&unreadOnly=false');
-    assert.equal(urls[1], base + '/project-hub/discover?page=1&pageSize=12&q=');
+    assert.equal(urls[1], base + '/project-hubs/discover?page=1&pageSize=12&q=');
     assert.equal(config.API_ORIGIN, 'https://backend.example');
   });
 }

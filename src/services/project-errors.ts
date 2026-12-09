@@ -12,6 +12,13 @@ const messages: Record<string, string> = {
   PROFILE_NOT_FOUND: 'Không tìm thấy hồ sơ người dùng.',
   PROJECT_LIMIT_REACHED: 'Bạn đã đạt giới hạn số dự án có thể đồng thời làm trưởng nhóm.',
   PROJECT_NOT_FOUND: 'Không tìm thấy dự án.',
+  SPECIALIZATION_REQUIRED: 'Vui lòng chọn chuyên ngành cho dự án.',
+  INVALID_SPECIALIZATION: 'Vui lòng chọn một chuyên ngành đang hoạt động.',
+  SPECIALIZATION_INACTIVE: 'Vui lòng chọn một chuyên ngành đang hoạt động.',
+  SPECIALIZATION_LOCKED: 'Không thể đổi chuyên ngành sau khi dự án đã có yêu cầu thẩm định.',
+  SPECIALIZATION_CONFLICT: 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.',
+  CONCURRENT_MODIFICATION: 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.',
+  PROJECT_CONFLICT: 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.',
   MODERATION_IN_PROGRESS: 'Dự án đang được kiểm duyệt. Vui lòng thử lại sau.',
   MODERATION_ALREADY_EXISTS: 'Dự án đã có lần kiểm duyệt đầu tiên.',
   INVALID_RECRUITMENT_STATUS: 'Trạng thái tuyển thành viên không hợp lệ.',
@@ -68,6 +75,19 @@ export function localizeProjectError(path: string, method: string, status: numbe
       JITSI_NOT_CONFIGURED: 'Dịch vụ phòng họp chưa sẵn sàng. Vui lòng thử lại sau.',
     };
     return (code && meetingMessages[code]) || (/[À-ỹĐđ]/.test(message) ? message : 'Không thể truy cập phòng họp. Vui lòng thử lại.');
+  }
+  const assignment = /^\/assignments\/[^/]+$/.test(route);
+  if (assignment || /^\/(?:project-hubs|admin\/projects)(?:\/|$)/.test(route)) {
+    if (assignment && (code === 'ASSIGNMENT_NOT_FOUND' || status === 404 && route !== '/assignments/me')) {
+      return 'Không tìm thấy lượt phân công này hoặc bạn không còn được phân công thẩm định dự án.';
+    }
+    if (code === 'UNAUTHORIZED' || status === 401) return 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.';
+    if (code === 'FORBIDDEN' || status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+    if (code && Object.hasOwn(messages, code)) return messages[code];
+    if (status === 404 && !assignment) return messages.PROJECT_NOT_FOUND;
+    if (status === 409) return messages.PROJECT_CONFLICT;
+    if (method === 'GET') return 'Không tải được dữ liệu. Vui lòng thử lại.';
+    return /[À-ỹĐđ]/.test(message) ? message : 'Không thể cập nhật dự án. Vui lòng thử lại.';
   }
   if (!/^\/(?:moderator\/)?projects(?:\/|$)/.test(route)) return message;
   if (status === 401) return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.';

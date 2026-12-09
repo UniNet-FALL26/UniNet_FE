@@ -5,7 +5,7 @@ import { ProjectCard } from '@/components/projects/hub/ProjectCard';
 import { FullProjectImage } from '@/components/projects/hub/FullProjectImage';
 import { HubIcon, hubColors as c } from '@/components/projects/hub/ProjectHubUI';
 import { EditPhoto, useProfileEditing } from './ProfileEditContext';
-import { PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
+import { PortfolioProjectAssessor, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
 import { isSampleLink, profileMedia } from './profile-media';
 import { PortfolioLink } from './templates/developer-modern/PortfolioPrimitives';
 
@@ -23,6 +23,10 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     footer={<>
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
+      <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
+        onNavigate?.();
+        router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } });
+      }} />
       {(!!role || date) && <View style={styles.meta}>
         {!!role && <View style={styles.item}><HubIcon name="person" size={15} color={c.ink} /><Text style={styles.text}>{role}</Text></View>}
         {date && <View style={styles.item}><HubIcon name="calendar" size={15} color={c.ink} /><Text style={styles.text}>{date}</Text></View>}

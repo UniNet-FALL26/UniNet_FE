@@ -51,9 +51,8 @@ async function fetchResponse(
     throw new ApiError("Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.");
   }
 }
-async function responseError(response: Response, path: string, method = "GET") {
-  const body: unknown = await response.json().catch(() => null);
-  const message = apiErrorMessage(path, response.status, body);
+function apiFailure(path: string, method: string, status: number, body: unknown) {
+  const message = apiErrorMessage(path, status, body);
   const code =
     body &&
     typeof body === "object" &&
@@ -68,22 +67,23 @@ async function responseError(response: Response, path: string, method = "GET") {
     typeof body.message === "string"
       ? body.message
       : message;
-  const projectMessage = /^\/(?:api\/)?(?:moderator\/)?projects(?:\/|$)/.test(
+  const projectMessage = localizeProjectError(
     path,
-  )
-    ? localizeProjectError(
-        path,
-        method.toUpperCase(),
-        response.status,
-        code,
-        originalMessage,
-      )
-    : null;
+    method.toUpperCase(),
+    status,
+    code,
+    originalMessage,
+  );
   return new ApiError(
-    readableApiMessage(projectMessage) || message,
-    response.status,
+    (projectMessage !== originalMessage && readableApiMessage(projectMessage)) || message,
+    status,
     code,
   );
+}
+
+async function responseError(response: Response, path: string, method = "GET") {
+  const body: unknown = await response.json().catch(() => null);
+  return apiFailure(path, method, response.status, body);
 }
 
 // An expired GitHub authorization is independent from the UniNet JWT. Preserve
@@ -327,11 +327,7 @@ async function withFeedback<T>(
       (("success" in result && result.success === false) ||
         ("isSuccess" in result && result.isSuccess === false))
     ) {
-      const code =
-        "code" in result && typeof result.code === "string"
-          ? result.code
-          : undefined;
-      throw new ApiError(apiErrorMessage(path, 400, result), 400, code);
+      throw apiFailure(path, method, 400, result);
     }
     if (
       feedback !== false &&

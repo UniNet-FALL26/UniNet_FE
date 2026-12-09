@@ -35,16 +35,16 @@ const origin = process.env.FIND_TEAMMATES_TEST_ORIGIN || 'http://localhost:8095'
       if (path.endsWith('/auth/me')) return ok(account);
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
       if (path.endsWith('/profile/skills')) return ok(['React', 'C#', 'Git', 'Figma'].map(name => ({ id: name, name, iconUrl: logoUrl(name), category: 'Backend' })));
-      if (path.endsWith('/project-hub/mine')) return ok({ items: [], total: 0, page: 1, pageSize: 12 });
-      if (path.endsWith('/project-hub/discover')) {
+      if (path.endsWith('/project-hubs/mine')) return ok({ items: [], total: 0, page: 1, pageSize: 12 });
+      if (path.endsWith('/project-hubs/discover')) {
         queries.push(url.searchParams.toString());
         if (failDiscover) { failDiscover = false; return route.fulfill({ status: 503, json: { message: 'Không tải được bài tuyển.' } }); }
         const number = Number(url.searchParams.get('page') || 1), q = url.searchParams.get('q') || '';
         const items = q === 'không có' ? [] : q ? posts.filter(p => p.title.toLowerCase().includes(q.toLowerCase())) : number === 1 ? posts : [project('last-post', 'Dự án trang hai')];
         return ok({ items, total: q ? items.length : 13, page: number, pageSize: 12 });
       }
-      if (path.endsWith('/project-hub/requests/mine')) return ok({ items: applications.filter(item => item.projectId === url.searchParams.get('projectId')) });
-      const match = path.match(/\/project-hub\/([^/]+)(\/requests)?$/);
+      if (path.endsWith('/project-hubs/requests/mine')) return ok({ items: applications.filter(item => item.projectId === url.searchParams.get('projectId')) });
+      const match = path.match(/\/project-hubs\/([^/]+)(\/requests)?$/);
       if (match) {
         const p = posts.find(p => p.id === match[1]) || project(match[1], 'Dự án trang hai');
         if (match[2] && method === 'POST') {

@@ -32,11 +32,11 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
       if (path.endsWith('/auth/login')) return ok({ account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false });
       if (path.endsWith('/auth/me')) return ok(account);
-      if (path.endsWith('/project-hub/requests/mine')) return ok({ items: [] });
+      if (path.endsWith('/project-hubs/requests/mine')) return ok({ items: [] });
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
       if (path.endsWith('/friendships') || path.endsWith('/friendships/people')) return ok({ items: [{ accountId: 'new-account', profileId: 'new-invitee', fullName: 'New invited person', nickname: 'new', avatarUrl: null, role: 0, relationship: 'friends', friendshipId: 'friend-fixture', friendshipVersion: 1 }], page: 1, pageSize: 20, total: 1 });
-      if (path.endsWith('/project-hub/people')) return ok({ items: [{ id: 'new-invitee', fullName: 'New invited person', avatarUrl: null }] });
-      if (path.endsWith('/project-hub/' + project.id + '/requests')) {
+      if (path.endsWith('/project-hubs/people')) return ok({ items: [{ id: 'new-invitee', fullName: 'New invited person', avatarUrl: null }] });
+      if (path.endsWith('/project-hubs/' + project.id + '/requests')) {
         if (route.request().method() === 'POST') {
           const body = route.request().postDataJSON();
           assert.equal(body.requestType, 1);
@@ -47,7 +47,7 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
         }
         return ok({ items: requests });
       }
-      const decision = requests.find(item => path.endsWith('/project-hub/requests/' + item.id + '/decision'));
+      const decision = requests.find(item => path.endsWith('/project-hubs/requests/' + item.id + '/decision'));
       if (decision) {
         const action = route.request().postDataJSON().decision;
         decision.status = action === 'accept' ? 1 : action === 'reject' ? 2 : 3;
@@ -59,7 +59,7 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
         return ok({ verifications: [], page: 1, pageSize: 1, totalPages: 0, totalItems: 0 });
       }
       if (path.endsWith('/packages')) return ok({ packages: [], totalPages: 1 });
-      if (path.endsWith('/project-hub/' + project.id)) {
+      if (path.endsWith('/project-hubs/' + project.id)) {
         if (route.request().method() === 'PATCH') {
           const payload = route.request().postDataJSON();
           if (payload.timeline) {
