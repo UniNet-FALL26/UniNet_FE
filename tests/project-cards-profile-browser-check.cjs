@@ -37,8 +37,8 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
         const document = route.request().postDataBuffer().includes(Buffer.from('notes.pdf'));
         return ok({ imageUrl: `https://res.cloudinary.com/test/${document ? 'raw' : 'image'}/upload/${document ? 'notes.pdf' : 'media.png'}`, publicId: 'resource-fixture', resourceType: document ? 'raw' : 'image', fileName: document ? 'notes.pdf' : 'media.png', format: document ? 'pdf' : 'png' });
       }
-      if (path.endsWith('/project-hub/mine')) return ok({ items, total: items.length, page: 1, pageSize: 12 });
-      const reviewProject = items.find(item => path.endsWith('/project-hub/' + item.id + '/review'));
+      if (path.endsWith('/project-hubs/mine')) return ok({ items, total: items.length, page: 1, pageSize: 12 });
+      const reviewProject = items.find(item => path.endsWith('/project-hubs/' + item.id + '/review'));
       if (reviewProject) {
         assert.equal(route.request().method(), 'PUT');
         const payload = route.request().postDataJSON();
@@ -48,7 +48,7 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
         reviewProject.myReview = payload;
         return ok(reviewProject);
       }
-      const project = items.find(item => path.endsWith('/project-hub/' + item.id));
+      const project = items.find(item => path.endsWith('/project-hubs/' + item.id));
       if (project) {
         if (route.request().method() === 'PATCH') {
           const payload = route.request().postDataJSON();

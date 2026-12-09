@@ -34,7 +34,7 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
       if (path.endsWith('/profile/public/' + data.profile.id)) return ok({ ...data.profile, role: 0, websites: [] });
       if (path.endsWith('/profile/portfolio/' + data.profile.id)) return ok({ ...data, isOwner: false });
-      const project = items.find(item => path.endsWith('/project-hub/' + item.id));
+      const project = items.find(item => path.endsWith('/project-hubs/' + item.id));
       if (project) { assert.equal(route.request().method(), 'GET'); return ok(project); }
       if (path.endsWith('/notifications')) return ok({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 12 });
       if (path.endsWith('/notifications/unread-count')) return ok({ count: 0 });

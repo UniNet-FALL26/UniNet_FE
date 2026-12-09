@@ -37,10 +37,10 @@ export function specializationSaveError(cause: unknown): {
 } {
   if (cause instanceof ApiError) {
     const code = cause.code;
-    if (
-      cause.status === 400 &&
-      (code === 'SPECIALIZATION_REQUIRED' || code === 'INVALID_SPECIALIZATION')
-    ) {
+    if (code === 'SPECIALIZATION_REQUIRED') {
+      return { message: 'Vui lòng chọn chuyên ngành cho dự án.', reloadCurrent: false };
+    }
+    if (code === 'INVALID_SPECIALIZATION' || code === 'SPECIALIZATION_INACTIVE') {
       return {
         message: 'Vui lòng chọn một chuyên ngành đang hoạt động.',
         reloadCurrent: false,
@@ -65,14 +65,7 @@ export function specializationSaveError(cause: unknown): {
         reloadCurrent: false,
       };
     }
-    if (code === 'SPECIALIZATION_CONFLICT') {
-      return {
-        message:
-          'Dữ liệu chuyên ngành vừa thay đổi. Đã tải lại chuyên ngành hiện tại để bạn kiểm tra và thử lại.',
-        reloadCurrent: true,
-      };
-    }
-    if (cause.status === 409) {
+    if (cause.status === 409 || code === 'SPECIALIZATION_CONFLICT' || code === 'CONCURRENT_MODIFICATION' || code === 'PROJECT_CONFLICT') {
       return {
         message:
           'Dữ liệu chuyên ngành vừa thay đổi. Đã tải lại chuyên ngành hiện tại để bạn kiểm tra và thử lại.',

@@ -1,5 +1,6 @@
 import { API_URL } from '@/constants/config';
 import { apiRequest } from '@/services/api';
+import { projectHubService } from '@/services/project-hub.service';
 import type { ProjectSpecialization } from '@/types/project';
 
 export type Specialization = ProjectSpecialization;
@@ -39,14 +40,8 @@ export const specializationService = {
     projectId: string,
     signal?: AbortSignal,
   ): Promise<Specialization | null> {
-    const response = await apiRequest<{ specialization?: unknown }>(
-      `${apiRoot()}/projects/${requiredId(projectId, 'mã dự án')}`,
-      {
-        method: 'GET',
-        signal,
-        feedback: false,
-      },
-    );
+    if (!projectId.trim()) throw new Error('Không tìm thấy mã dự án.');
+    const response = await projectHubService.get(projectId, signal);
     if (!response || typeof response !== 'object') {
       throw new Error('Phản hồi thông tin chuyên ngành dự án không hợp lệ.');
     }

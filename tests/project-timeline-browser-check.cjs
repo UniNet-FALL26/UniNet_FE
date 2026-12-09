@@ -24,8 +24,8 @@ const origin = process.env.PROJECT_TIMELINE_TEST_ORIGIN || 'http://localhost:808
       if (path.endsWith('/auth/login')) return ok({ account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false });
       if (path.endsWith('/auth/me')) return ok(account);
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
-      if (path.endsWith('/project-hub/' + project.id + '/requests')) return ok({ items: [] });
-      if (path.endsWith('/project-hub/' + project.id)) {
+      if (path.endsWith('/project-hubs/' + project.id + '/requests')) return ok({ items: [] });
+      if (path.endsWith('/project-hubs/' + project.id)) {
         if (method === 'PATCH') {
           const body = route.request().postDataJSON(); writes.push(body);
           if (failNext) { failNext = false; return route.fulfill({ status: 400, json: { message: 'Không thể cập nhật thời gian.' } }); }

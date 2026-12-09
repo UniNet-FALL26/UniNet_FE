@@ -22,12 +22,12 @@ const origin = process.env.PROJECT_CREATE_TEST_ORIGIN || 'http://localhost:8088'
         if (failCatalog) { failCatalog = false; return route.fulfill({ status: 500, json: { message: 'Catalog unavailable' } }); }
         return ok(catalog);
       }
-      if (path.endsWith('/project-hub/mine')) return ok({ items: projects, total: projects.length, page: 1, pageSize: 12 });
-      if (path.endsWith('/project-hub/created-project')) return ok(projects[0]);
+      if (path.endsWith('/project-hubs/mine')) return ok({ items: projects, total: projects.length, page: 1, pageSize: 12 });
+      if (path.endsWith('/project-hubs/created-project')) return ok(projects[0]);
       if (path.endsWith('/projects/created-project')) return ok({ ...projects[0], isCreator: true, roleRequirements: [], skills: [] });
       if (path.endsWith('/projects/created-project/verifications')) return ok({ verifications: [], page: 1, pageSize: 1, totalPages: 0, totalItems: 0 });
       if (path.endsWith('/packages')) return ok({ packages: [], totalPages: 0 });
-      if (path.endsWith('/project-hub') && method === 'POST') {
+      if (path.endsWith('/project-hubs') && method === 'POST') {
         const body = route.request().postDataJSON(); writes.push(body);
         assert.equal(Object.hasOwn(body, 'origin'), false); assert.equal(Object.hasOwn(body, 'mode'), false);
         assert.equal(body.status, 1);

@@ -12,11 +12,12 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/assessor/A
 });
 const base = () => ({ project: { id: 'project-id', title: 'Project', projectField: ' ', description: ' ' }, assignment: { id: 'assignment-id', status: 3 }, report: null, evidenceModeration: null });
 const text = node => Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.props?.children) : node == null || node === false ? '' : String(node);
-test('absent data hides result, evidence, history, schedule and project description sections', () => {
+test('absent data shows the attachment empty state and hides unavailable project sections', () => {
   const data = base();
   assert.equal(out.detailTabs(data, false, false).map(t => t.key).join(','), 'info');
   const rendered = text(out.ProjectInformation({ data, onLinkError: () => {} }));
-  for (const label of ['Giới thiệu dự án', 'Tài liệu đính kèm', 'Lĩnh vực', 'Hạn báo cáo', 'Ngày phân công']) assert.equal(rendered.includes(label), false);
+  for (const label of ['Giới thiệu dự án', 'Lĩnh vực', 'Hạn báo cáo', 'Ngày phân công']) assert.equal(rendered.includes(label), false);
+  assert.ok(rendered.includes('Chưa có tài liệu đính kèm'));
   assert.equal(out.AssessmentResults({ data }), null);
   assert.equal(out.AssignmentHistory({ data }), null);
 });
@@ -26,13 +27,23 @@ test('zero scores and failed conditions remain visible; blank report fields stay
   for (const label of ['Tổng điểm', '0/10', 'Không đạt', 'Có demo']) assert.ok(rendered.includes(label), label);
   assert.equal(rendered.includes('Kết luận & Khuyến nghị'), false);
 });
-test('evidence-only records enable evidence tab and duplicate attachments appear once', () => {
-  const data = base(), file = { taskEvidenceId: 'file', fileUrl: 'https://example.com/file.pdf', fileName: 'Demo.pdf' };
-  data.evidenceModeration = { source: { tasks: [{ reports: [{ content: '', evidence: [file, file] }] }] } };
-  assert.ok(out.detailTabs(data, false, false).some(tab => tab.key === 'evidence'));
+test('assignment details display project resources and preserve calendar dates', () => {
+  const data = base();
+  data.project.technologies = ['React'];
+  data.project.specialization = { name: 'Kỹ thuật phần mềm' };
+  data.project.details = {
+    description: 'Mô tả chi tiết từ Project Hub',
+    startDate: '2026-12-09',
+    features: ['Lập lịch'],
+    results: { achievements: ['Đã bàn giao bản demo'] },
+    documents: [{ name: 'Demo.pdf', url: 'https://example.com/file.pdf' }],
+    media: [{ name: 'Hình minh họa', url: 'https://example.com/photo.png' }],
+    links: [{ label: 'Tài liệu dự án', url: 'https://example.com/docs' }],
+  };
   const rendered = text(out.ProjectInformation({ data, onLinkError: () => {} }));
-  assert.ok(rendered.includes('Tài liệu đính kèm (1)'));
-  assert.equal(rendered.split('Demo.pdf').length - 1, 1);
+  for (const label of ['React', 'Kỹ thuật phần mềm', '09/12/2026', 'Lập lịch', 'Đã bàn giao bản demo', 'Demo.pdf', 'Hình minh họa', 'Tài liệu dự án']) {
+    assert.ok(rendered.includes(label), label);
+  }
 });
 test('document links reject executable schemes and credentials and open valid files', async () => {
   const errors = [];

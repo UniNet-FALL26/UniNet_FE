@@ -36,7 +36,7 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
         if (failUpload) { failUpload = false; return route.fulfill({ status: 500, json: { message: 'Image upload fixture failure' } }); }
         return ok({ imageUrl: `https://res.cloudinary.com/project-test/image/upload/cover-${uploads}.png`, publicId: `cover-${uploads}`, resourceType: 'image', fileName: 'project.png', format: 'png' });
       }
-      if (path.endsWith('/project-hub/image-project')) {
+      if (path.endsWith('/project-hubs/image-project')) {
         if (request.method() === 'PATCH') {
           saves++; writes.push('patch');
           const payload = request.postDataJSON();
@@ -46,7 +46,7 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
         }
         return ok(project);
       }
-      if (path.endsWith('/project-hub/mine')) return ok({ items: [project], total: 1, page: 1, pageSize: 12 });
+      if (path.endsWith('/project-hubs/mine')) return ok({ items: [project], total: 1, page: 1, pageSize: 12 });
       if (path.endsWith('/profile/portfolio/me')) return ok({ ...data, portfolio: { ...data.portfolio, projects: [{ title: project.title, description: project.description, coverUrl: project.logoUrl, technologies: ['React'], featured: false }] } });
       if (path.endsWith('/notifications')) return ok({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 12 });
       if (path.endsWith('/notifications/unread-count')) return ok({ count: 0 });
@@ -95,10 +95,10 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8082';
     await confirmWithResponse('/images', 500);
     assert.equal(saves, 0); assert.equal(project.logoUrl, null);
     await page.getByRole('alert').last().waitFor();
-    await confirmWithResponse('/project-hub/image-project', 500);
+    await confirmWithResponse('/project-hubs/image-project', 500);
     assert.equal(uploads, 2); assert.equal(saves, 1); assert.equal(project.logoUrl, null);
     await page.getByRole('alert').last().waitFor();
-    await confirmWithResponse('/project-hub/image-project', 200);
+    await confirmWithResponse('/project-hubs/image-project', 200);
     await page.getByTestId('project-image-confirm').waitFor({ state: 'hidden' });
     assert.deepEqual(writes, ['upload', 'upload', 'patch', 'patch']);
     assert.equal(uploads, 2); assert.equal(saves, 2);

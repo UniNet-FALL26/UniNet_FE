@@ -2,7 +2,7 @@ import { API_URL } from '@/constants/config';
 import { apiRequest } from '@/services/api';
 import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest } from '@/types/project-hub';
 
-const root = () => `${API_URL.endsWith('/api') ? '' : '/api'}/project-hub`;
+const root = () => `${API_URL.endsWith('/api') ? '' : '/api'}/project-hubs`;
 const id = (value: string) => encodeURIComponent(value);
 const json = (method: string, body?: unknown) => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 

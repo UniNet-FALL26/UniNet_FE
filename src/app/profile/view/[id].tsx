@@ -17,12 +17,14 @@ import { CommunityProfilePosts } from '@/components/community/CommunityProfilePo
 import CompanyProfile from '@/app/(company)/profile';
 import type { CompanyProfile as CompanyProfileData } from '@/services/company.service';
 import { accountHome, accountProfile } from '@/utils/role-navigation';
+import { ApiError } from '@/services/api';
 
 type LoadedProfile = { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse };
 
 export default function RoleProfileViewer() {
   const safeAreaEdges = useScreenSafeAreaEdges();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
+  const fromAssessment = source === 'portfolio-assessor';
   const { account, isAuthenticated, isLoading } = useAuthStore();
   const viewerKey = isAuthenticated ? account?.id : 'anonymous';
   const [loaded, setLoaded] = useState<{ id: string; viewerKey: string | undefined; data: LoadedProfile } | null>(null);
@@ -30,7 +32,7 @@ export default function RoleProfileViewer() {
   const { width } = useWindowDimensions();
   useFocusEffect(useCallback(() => { setAttempt(value => value + 1); }, []));
   useEffect(() => {
-    if (isLoading || !id) return;
+    if (isLoading || !id || (fromAssessment && !isAuthenticated)) return;
     const controller = new AbortController(); setLoaded(null); setError('');
     void (async () => {
       try {
@@ -38,16 +40,18 @@ export default function RoleProfileViewer() {
         const studentPortfolio = publicProfile.role === 0 ? await portfolioService.getById(id, controller.signal) : undefined;
         if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { publicProfile, studentPortfolio } });
       } catch (cause) {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Không thể xem hồ sơ này.');
+        if (controller.signal.aborted) return;
+        const missingAssessor = fromAssessment && cause instanceof ApiError && (cause.status === 404 || cause.code === 'PROFILE_NOT_FOUND');
+        setError(missingAssessor ? 'Không tìm thấy hồ sơ thẩm định viên.' : cause instanceof Error ? cause.message : 'Không thể xem hồ sơ này.');
       }
     })();
     return () => controller.abort();
-  }, [id, attempt, viewerKey, isLoading]);
+  }, [id, attempt, viewerKey, isLoading, fromAssessment, isAuthenticated]);
 
   const data = loaded?.id === id && loaded.viewerKey === viewerKey ? loaded.data : null;
   const profile = data?.publicProfile;
   const viewedRole = profile?.role ?? (account?.profile?.id === id ? account.role : null);
-  const title = viewedRole === 0 ? 'Hồ sơ sinh viên' : viewedRole === 1 ? 'Hồ sơ đối tác' : viewedRole === null ? 'Hồ sơ' : 'Hồ sơ thành viên';
+  const title = fromAssessment ? 'Hồ sơ thẩm định viên' : viewedRole === 0 ? 'Hồ sơ sinh viên' : viewedRole === 1 ? 'Hồ sơ đối tác' : viewedRole === null ? 'Hồ sơ' : 'Hồ sơ thành viên';
   const isOwnPartner = profile?.role === 1 && account?.role === 1 && account.profile?.id === id;
   const partnerProfile: CompanyProfileData | null = profile?.role === 1 ? {
     id: profile.id, companyName: profile.organizationName || profile.fullName, partnerType: profile.partnerType ?? 4,
@@ -57,7 +61,7 @@ export default function RoleProfileViewer() {
     updatedAt: '', openJobs: [], introduction: profile.introduction,
   } : null;
 
-  if (profile?.role === 2) return <Redirect href={account?.profile?.id === id ? accountProfile(account.role) : accountHome(account?.role)} />;
+  if (profile?.role === 2 && !fromAssessment) return <Redirect href={account?.profile?.id === id ? accountProfile(account.role) : accountHome(account?.role)} />;
   if (isOwnPartner) return <SafeAreaView style={s.safe} edges={safeAreaEdges}>
     <DetailNavigation title="Hồ sơ đối tác" role={1} onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/community')} />
     <CompanyProfile />
@@ -69,7 +73,8 @@ export default function RoleProfileViewer() {
 
   return <SafeAreaView style={s.safe} edges={safeAreaEdges}>
     <DetailNavigation title={title} role={viewedRole ?? 0} onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/community')} />
-    {error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
+    {fromAssessment && !isLoading && !isAuthenticated ? <View style={s.state}><Text>Vui lòng đăng nhập để xem hồ sơ thẩm định viên.</Text><Button title="Đăng nhập" onPress={() => router.push('/(auth)/login')} /></View>
+      : error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data ? <View style={s.state}><ActivityIndicator accessibilityLabel="Đang tải hồ sơ" color={colors.primary} /></View>
       : profile?.role === 0 && data.studentPortfolio ? <StudentPortfolioView id={id} portfolio={data.studentPortfolio} isAuthenticated={isAuthenticated} viewerKey={viewerKey} width={width} frameWidth={frameWidth} setFrameWidth={setFrameWidth} />
       : profile ? <ScrollView contentContainerStyle={s.readOnlyContent}>
@@ -79,7 +84,7 @@ export default function RoleProfileViewer() {
             <View style={s.avatar}>{profile.avatarUrl ? <Image accessibilityLabel={`Ảnh đại diện của ${profile.fullName}`} source={{ uri: profile.avatarUrl }} style={s.avatarImage} /> : <Text style={s.avatarText}>{profile.fullName.slice(0, 1).toUpperCase()}</Text>}</View>
             <View style={s.personText}><Text accessibilityRole="header" style={s.name}>{profile.organizationName || profile.fullName}</Text>
               {!!profile.isVerified && <Text style={s.verified}>Đã xác minh</Text>}
-              <Text style={s.role}>Thành viên UniNet</Text>
+              <Text style={s.role}>{profile.role === 2 ? 'Thẩm định viên' : 'Thành viên UniNet'}</Text>
             </View>
           </View>
           {!!profile.bio && <Text style={s.bio}>{profile.bio}</Text>}

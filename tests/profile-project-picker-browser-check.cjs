@@ -24,7 +24,7 @@ let data = { profile: account.profile, isOwner: true, skillCatalog: [], portfoli
    const projects = body.portfolio.projects.map(p => p.projectId ? { ...eligible.find(item => item.projectId === p.projectId), ...p } : p);
    data = { ...data, portfolio: { ...body.portfolio, projects }, profile: { ...data.profile, ...body.profile } }; return route.fulfill({ json: data });
   }
-  if (path.endsWith('/project-hub') && req.method() === 'POST') { creates++; return failCreate ? route.fulfill({ status: 400, json: { message: 'Không tạo được dự án kiểm thử' } }) : route.fulfill({ json: { id: 'new-project', ...req.postDataJSON(), isOwner: true } }); }
+  if (path.endsWith('/project-hubs') && req.method() === 'POST') { creates++; return failCreate ? route.fulfill({ status: 400, json: { message: 'Không tạo được dự án kiểm thử' } }) : route.fulfill({ json: { id: 'new-project', ...req.postDataJSON(), isOwner: true } }); }
   if (path.startsWith('/api/')) return route.fulfill({ json: [] });
   return route.continue();
  });

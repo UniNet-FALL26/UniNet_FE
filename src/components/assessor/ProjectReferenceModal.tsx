@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWind
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AssignmentDetail } from '@/services/assessor.service';
 import { colors } from '@/constants/colors';
-import { AssignmentHistory, DetailSection, ProjectInformation, openEvidence } from './AssignmentDetailContent';
+import { AssignmentHistory, ProjectInformation } from './AssignmentDetailContent';
 
 /** Quick-reference bottom sheet (mobile) or side panel (desktop) for reviewing project details while authoring a report. */
 export function ProjectReferenceModal({
@@ -20,12 +20,6 @@ export function ProjectReferenceModal({
   const insets = useSafeAreaInsets();
   const narrow = width < 700;
   const [linkError, setLinkError] = useState('');
-  const external = data.project.externalDetails;
-  const links = [
-    external?.repositoryUrl ? { label: 'Mã nguồn (Repository)', url: external.repositoryUrl } : null,
-    external?.demoUrl ? { label: 'Sản phẩm minh họa (Demo)', url: external.demoUrl } : null,
-  ].filter((item): item is { label: string; url: string } => item !== null);
-
   const handleClose = () => {
     setLinkError('');
     onClose();
@@ -93,43 +87,6 @@ export function ProjectReferenceModal({
               <Text accessibilityRole="alert" style={styles.errorText}>
                 {linkError}
               </Text>
-            )}
-            {!!links.length && (
-              <DetailSection title="Liên kết & tài liệu đính kèm">
-                {links.map(item => (
-                  <Pressable
-                    key={item.label}
-                    accessibilityRole="link"
-                    onPress={() => {
-                      setLinkError('');
-                      void openEvidence(item.url, setLinkError);
-                    }}
-                    style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
-                  >
-                    <SymbolView
-                      name={{ ios: 'link', android: 'link', web: 'link' }}
-                      size={16}
-                      tintColor={colors.primary}
-                    />
-                    <View style={styles.linkCopy}>
-                      <Text style={styles.linkLabel}>{item.label}</Text>
-                      <Text numberOfLines={1} style={styles.linkUrl}>
-                        {item.url}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))}
-              </DetailSection>
-            )}
-            {!!external?.features?.length && (
-              <DetailSection title="Tính năng chính được khai báo">
-                {external.features.map((feature, idx) => (
-                  <View key={`${idx}-${feature}`} style={styles.featureRow}>
-                    <Text style={styles.featureBullet}>•</Text>
-                    <Text style={styles.featureText}>{feature}</Text>
-                  </View>
-                ))}
-              </DetailSection>
             )}
             <ProjectInformation data={data} onLinkError={setLinkError} />
             <AssignmentHistory data={data} />
@@ -235,47 +192,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
   },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: '#FAFCFF',
-  },
-  linkCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  linkLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  linkUrl: {
-    fontSize: 11,
-    color: colors.primary,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-  },
-  featureBullet: {
-    fontSize: 12,
-    lineHeight: 19,
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  featureText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 19,
-    color: colors.textPrimary,
-  },
+
 });
 

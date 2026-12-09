@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import type { AssignmentDetail, AssignmentUser } from '@/services/assessor.service';
+import type { AssignmentDetail, AssignmentUser, AssessorProject } from '@/services/assessor.service';
 import { AssignmentStatus, assessorDate } from './assessor-ui';
 import { colors } from '@/constants/colors';
 
@@ -20,6 +20,7 @@ export function DetailHeader({ data, tab, onTab, active, canReport }: { data: As
   const narrow = useWindowDimensions().width < 700;
   const [imageFailed, setImageFailed] = useState(false);
   const { project, assignment, report } = data;
+  const logoUrl = project.logoUrl?.trim() || project.imageUrl;
   const steps = [
     { title: 'Xem xét', value: assignment.assignedAt, done: !!assignment.assignedAt },
     { title: 'Thẩm định', value: assignment.meetingEndAt || assignment.meetingStartAt, done: !!assignment.meetingEndAt },
@@ -27,7 +28,7 @@ export function DetailHeader({ data, tab, onTab, active, canReport }: { data: As
   ];
   return <>
     <View role="region" accessibilityLabel="Chi tiết thẩm định" style={[styles.hero, narrow && styles.mobileHero]}>
-      <View style={styles.heroMain}>{hasText(project.imageUrl) && !imageFailed && <Image source={{ uri: project.imageUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text><View style={styles.heroMeta}>{hasText(project.projectField) && <Text style={styles.heroSubtitle}>{project.projectField}</Text>}</View></View></View>
+      <View style={styles.heroMain}>{hasText(logoUrl) && !imageFailed && <Image source={{ uri: logoUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text><View style={styles.heroMeta}>{hasText(project.projectField) && <Text style={styles.heroSubtitle}>{project.projectField}</Text>}</View></View></View>
       <View style={styles.heroStatus}><AssignmentStatus status={assignment.status} compact />{report?.submittedAt && <><Text style={styles.heroSubtitle}>Đã gửi báo cáo chính thức</Text><Text style={styles.heroSubtitle}>{assessorDate(report.submittedAt)}</Text></>}</View>
     </View>
     <View style={styles.steps}>{steps.map((step, i) => <View key={step.title} style={[styles.step, narrow && styles.mobileStep]}><View style={[styles.stepMark, step.done && (i === 2 ? styles.greenMark : styles.blueMark)]}><Text style={[styles.stepNumber, step.done && styles.white]}>{step.done ? '✓' : i + 1}</Text></View><View style={[styles.progressStepCopy, narrow && styles.mobileStepCopy]}><Text style={styles.stepTitle}>{step.title}</Text>{step.value && <Text style={styles.small}>{assessorDate(step.value)}</Text>}</View></View>)}</View>
@@ -70,12 +71,132 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
   const wide = useWindowDimensions().width >= 1000;
   const { project, assignment } = data;
   const external = project.externalDetails;
-  const info = [['Lĩnh vực', project.projectField], ['Ngày phân công', assignment.assignedAt ? assessorDate(assignment.assignedAt) : null], ['Hạn báo cáo', assignment.reportDueAt ? assessorDate(assignment.reportDueAt) : null]].filter(([, value]) => hasText(value));
-  return <View style={[styles.infoLayout, wide && styles.wideInfo]}><View style={styles.infoMain}>{external && <DetailSection title="Thông tin thực hiện"><Text style={styles.body}>{external.startDate} → {external.endDate}</Text><Text style={styles.body}>Vai trò người nộp: {external.submitterRole}</Text><Text style={styles.body}>{external.submitterContribution}</Text></DetailSection>}{hasText(project.description) && <DetailSection title="Giới thiệu dự án"><Text style={styles.body}>{project.description}</Text></DetailSection>}<DetailSection title="Kỹ năng dự án">{project.skills?.length ? <View style={styles.skillList}>{project.skills.map(skill => <View key={skill.skillId} style={styles.skillChip}>{hasText(skill.iconUrl) && <Image source={{ uri: skill.iconUrl! }} style={styles.skillIcon} accessibilityLabel={skill.skillName} />}<View style={styles.personCopy}><Text style={styles.bold}>{skill.skillName}</Text>{hasText(skill.category) && <Text style={styles.small}>{skill.category}</Text>}{skill.minLevel != null && <Text style={styles.small}>Cấp độ tối thiểu: {skill.minLevel}</Text>}</View></View>)}</View> : <Text style={styles.small}>Chưa có thông tin kỹ năng.</Text>}</DetailSection><DetailSection title="Trưởng nhóm">{project.leader ? <PersonIdentity person={project.leader} role={project.leader.role} /> : <Text style={styles.small}>Chưa có thông tin trưởng nhóm.</Text>}</DetailSection>{external && <DetailSection title="Thành viên được khai báo">{external.members.map((member, index) => <View key={index}><Text style={styles.bold}>{member.name}</Text><Text style={styles.small}>{member.role}</Text></View>)}</DetailSection>}<DetailSection title={external ? "Thành viên trên nền tảng" : "Thành viên"}>{project.members?.length ? project.members.map(member => <PersonIdentity key={member.userId} person={member} role={member.role} />) : <Text style={styles.small}>Chưa có thông tin thành viên.</Text>}</DetailSection></View><View style={[styles.sidebar, wide && styles.wideSidebar]}>{!!info.length && <DetailSection title="Thông tin chung">{info.map(([label, value]) => <View key={label} style={styles.infoRow}><Text style={styles.small}>{label}</Text><Text selectable style={styles.infoValue}>{value}</Text></View>)}</DetailSection>}</View></View>;
+  const summary = project.description?.trim() || external?.description;
+  const externalDates = [projectDate(external?.startDate), projectDate(external?.endDate)].filter(Boolean);
+  const info = [
+    ['Lĩnh vực', project.projectField?.trim() || external?.projectField],
+    ['Chuyên ngành', project.specialization?.name],
+    ['Ngày phân công', assignment.assignedAt && assessorDate(assignment.assignedAt)],
+    ['Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
+  ].filter(([, value]) => hasText(value));
+
+  return <View style={[styles.infoLayout, wide && styles.wideInfo]}>
+    <View style={styles.infoMain}>
+      {hasText(summary) && <DetailSection title="Giới thiệu dự án"><Text style={styles.body}>{summary}</Text></DetailSection>}
+      {external && (externalDates.length > 0 || hasText(external.submitterRole) || hasText(external.submitterContribution)) &&
+        <DetailSection title="Thông tin thực hiện">
+          {!!externalDates.length && <Text style={styles.body}>{externalDates.join(' → ')}</Text>}
+          {hasText(external.submitterRole) && <Text style={styles.body}>Vai trò người nộp: {external.submitterRole}</Text>}
+          {hasText(external.submitterContribution) && <Text style={styles.body}>{external.submitterContribution}</Text>}
+        </DetailSection>}
+      <ProjectDossier project={project} onLinkError={onLinkError} />
+      <DetailSection title="Kỹ năng dự án">
+        {project.skills?.length ? <View style={styles.skillList}>{project.skills.map(skill => (
+          <View key={skill.skillId} style={styles.skillChip}>
+            {hasText(skill.iconUrl) && <Image source={{ uri: skill.iconUrl! }} style={styles.skillIcon} accessibilityLabel={skill.skillName} />}
+            <View style={styles.personCopy}>
+              <Text style={styles.bold}>{skill.skillName}</Text>
+              {hasText(skill.category) && <Text style={styles.small}>{skill.category}</Text>}
+              {skill.minLevel != null && <Text style={styles.small}>Cấp độ tối thiểu: {skill.minLevel}</Text>}
+            </View>
+          </View>
+        ))}</View> : <Text style={styles.small}>Chưa có thông tin kỹ năng.</Text>}
+      </DetailSection>
+      <DetailSection title="Trưởng nhóm">
+        {project.leader ? <PersonIdentity person={project.leader} role={project.leader.role} />
+          : <Text style={styles.body}>{external?.leaderName?.trim() || 'Chưa có thông tin trưởng nhóm.'}</Text>}
+      </DetailSection>
+      {!!external?.members?.length && <DetailSection title="Thành viên được khai báo">
+        {external.members.map((member, index) => <View key={index}>
+          <Text style={styles.bold}>{member.name}</Text><Text style={styles.small}>{member.role}</Text>
+        </View>)}
+      </DetailSection>}
+      <DetailSection title={external ? 'Thành viên trên nền tảng' : 'Thành viên'}>
+        {project.members?.length ? project.members.map(member => <PersonIdentity key={member.userId} person={member} role={member.role} />)
+          : <Text style={styles.small}>Chưa có thông tin thành viên.</Text>}
+      </DetailSection>
+    </View>
+    <View style={[styles.sidebar, wide && styles.wideSidebar]}>
+      {!!info.length && <DetailSection title="Thông tin chung">{info.map(([label, value]) => (
+        <View key={label} style={styles.infoRow}><Text style={styles.small}>{label}</Text><Text selectable style={styles.infoValue}>{value}</Text></View>
+      ))}</DetailSection>}
+    </View>
+  </View>;
 }
+function projectDate(value?: string | null) {
+  if (!value) return null;
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
+}
+
+function ProjectDossier({ project, onLinkError }: { project: AssessorProject; onLinkError: (message: string) => void }) {
+  const details = project.details;
+  const external = project.externalDetails;
+  const results = details?.results;
+  const fields = [
+    { label: 'Vấn đề', values: [results?.problem] },
+    { label: 'Giải pháp', values: [results?.solution] },
+    { label: 'Mục tiêu', values: results?.objectives ?? [] },
+    { label: 'Sản phẩm dự kiến', values: [results?.expectedProduct] },
+    { label: 'Giá trị dự kiến', values: [results?.expectedValue] },
+    { label: 'Hướng phát triển', values: [results?.expectedGrowth] },
+    { label: 'Kết quả đạt được', values: results?.achievements ?? [] },
+  ].map(field => ({ ...field, values: field.values.filter(hasText) })).filter(field => field.values.length);
+  const dates = [
+    ['Ngày bắt đầu', projectDate(details?.startDate)],
+    ['Ngày kết thúc thực tế', projectDate(details?.actualEndDate)],
+    ['Ngày hoàn thành', projectDate(details?.completedAt)],
+  ].filter(([, value]) => value);
+  const features = [...new Set([...(details?.features ?? []), ...(external?.features ?? [])])].filter(hasText);
+  const documents = details?.documents ?? [];
+  const media = details?.media ?? [];
+  const links = [...(details?.links ?? [])];
+  if (external?.repositoryUrl) links.push({ label: 'Mã nguồn', url: external.repositoryUrl });
+  if (external?.demoUrl) links.push({ label: 'Sản phẩm minh họa', url: external.demoUrl });
+  const recruitment = project.recruitment;
+
+  const resource = (label: string, url: string, key: string) => (
+    <Pressable key={key} accessibilityRole="link" style={styles.resource} onPress={() => {
+      onLinkError('');
+      void openEvidence(url, onLinkError);
+    }}><Text style={styles.resourceLabel}>{label || url}</Text></Pressable>
+  );
+
+  return <>
+    {hasText(details?.description) && details?.description !== project.description && <DetailSection title="Mô tả chi tiết"><Text style={styles.body}>{details?.description}</Text></DetailSection>}
+    {!!project.technologies?.length && <DetailSection title="Công nghệ"><Text style={styles.body}>{project.technologies.join(', ')}</Text></DetailSection>}
+    {!!features.length && <DetailSection title="Tính năng chính">{features.map(feature => <Text key={feature} style={styles.body}>{feature}</Text>)}</DetailSection>}
+    {!!fields.length && <DetailSection title="Kết quả dự án">{fields.map(field => <View key={field.label}>
+      <Text style={styles.bold}>{field.label}</Text>
+      {field.values.map((value, index) => <Text key={index} style={styles.body}>{value}</Text>)}
+    </View>)}</DetailSection>}
+    {!!dates.length && <DetailSection title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
+      <Text style={styles.small}>{label}</Text><Text style={styles.infoValue}>{value}</Text>
+    </View>)}</DetailSection>}
+    <DetailSection title="Tài liệu đính kèm">{documents.length
+      ? documents.map((file, index) => resource(file.name, file.url, String(index)))
+      : <Text style={styles.small}>Chưa có tài liệu đính kèm</Text>}
+    </DetailSection>
+    {!!media.length && <DetailSection title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index)))}</DetailSection>}
+    {!!links.length && <DetailSection title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
+    {recruitment && <DetailSection title="Tuyển thành viên">
+      <Text style={styles.bold}>{['Bản nháp', 'Đang tuyển', 'Đã đóng'][recruitment.status]}</Text>
+      {!!recruitment.description && <Text style={styles.body}>{recruitment.description}</Text>}
+      {!!recruitment.deadline && <Text style={styles.body}>Hạn tuyển: {projectDate(recruitment.deadline)}</Text>}
+      {(recruitment.positions ?? []).map(position => <View key={position.id}>
+        <Text style={styles.bold}>{position.name} · {position.quantity} người</Text>
+        {!!position.jobDescription && <Text style={styles.body}>{position.jobDescription}</Text>}
+        {!!position.technologies?.length && <Text style={styles.body}>Công nghệ: {position.technologies.join(', ')}</Text>}
+        {!!position.skills?.length && <Text style={styles.body}>Kỹ năng: {position.skills.join(', ')}</Text>}
+        {!!position.requirements?.length && <Text style={styles.body}>Yêu cầu: {position.requirements.join(', ')}</Text>}
+        {!!position.benefits?.length && <Text style={styles.body}>Quyền lợi: {position.benefits.join(', ')}</Text>}
+      </View>)}
+    </DetailSection>}
+  </>;
+}
+
 export async function openEvidence(value: string, onError: (message: string) => void) {
   try { const url = new URL(value); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error(); await Linking.openURL(url.href); }
-  catch { onError('Không thể mở đường dẫn minh chứng.'); }
+  catch { onError('Không mở được tệp hoặc liên kết. Vui lòng thử lại.'); }
 }
 export function AssignmentHistory({ data }: { data: AssignmentDetail }) {
   const a = data.assignment;
@@ -97,6 +218,8 @@ const styles = StyleSheet.create({
   tabScroll: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: colors.border }, tabs: { gap: 8, flexDirection: 'row' },
   tab: { minHeight: 36, paddingHorizontal: 12, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' }, activeTab: { borderBottomColor: colors.primary },
   tabText: { fontSize: 12, fontWeight: '500', color: colors.textSecondary }, activeTabText: { color: colors.primary, fontWeight: '600' }, white: { color: 'white' },
+  resource: { minHeight: 36, justifyContent: 'center' },
+  resourceLabel: { color: colors.primary, fontSize: 12, textDecorationLine: 'underline' },
   stack: { gap: 12 }, section: { backgroundColor: 'white', borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 10 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center' }, sectionTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary, flex: 1 },
   resultBanner: { padding: 12, borderRadius: 6, backgroundColor: '#F7F9FC', flexDirection: 'row', alignItems: 'center', gap: 20 }, neutralBanner: { backgroundColor: '#F7F9FC' },

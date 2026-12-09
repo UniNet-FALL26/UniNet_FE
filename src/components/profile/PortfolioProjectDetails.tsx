@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, type TextProps } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
 import type { PortfolioProject } from '@/types/portfolio';
 
@@ -8,8 +8,30 @@ export function isVerifiedProject(project: PortfolioProject) {
 }
 
 export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
-  if (isVerifiedProject(project)) return <Text style={styles.verified}>Đạt thẩm định</Text>;
+  const status = project.verification?.status;
+  if (project.verification) {
+    const label = isVerifiedProject(project) ? 'Đạt chuẩn'
+      : status === 0 || status === 'Pending' ? 'Chờ thẩm định'
+      : status === 2 || status === 'Failed' || status === 'Rejected' ? 'Không đạt'
+      : status === 3 || status === 'Cancelled' || status === 'Canceled' ? 'Đã hủy'
+      : status === 4 || status === 'InsufficientEvidence' ? 'Chưa đủ cơ sở đánh giá'
+      : null;
+    if (label) return <Text style={[styles.verified, !isVerifiedProject(project) && styles.neutral]}>{label}</Text>;
+  }
   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
+}
+
+export function PortfolioProjectAssessor({ project, onOpen }: { project: PortfolioProject; onOpen?: (userId: string) => void }) {
+  const assessor = project.verification?.assessor;
+  const userId = assessor?.userId?.trim();
+  if (!userId) return null;
+  const name = assessor?.fullName?.trim() || assessor?.nickname?.trim() || 'Thẩm định viên';
+  const label = `Thẩm định viên: ${name}`;
+  if (!onOpen) return <Text style={styles.assessor}>{label}</Text>;
+  return <Pressable accessibilityRole="link" accessibilityLabel={`Xem hồ sơ ${name}`} onPress={event => {
+    event.stopPropagation();
+    onOpen(userId);
+  }}><Text style={[styles.assessor, styles.assessorLink]}>{label}</Text></Pressable>;
 }
 
 export function PortfolioProjectTitle({ project, style, ...props }: Omit<TextProps, 'children'> & { project: PortfolioProject }) {
@@ -22,11 +44,6 @@ export function PortfolioProjectTitle({ project, style, ...props }: Omit<TextPro
 
 export function PortfolioProjectDetails({ project, color }: { project: PortfolioProject; color: string }) {
   if (!project.projectId) return null;
-  const status = project.verification?.status;
-  const verificationLabel = status === 2 || status === 'Failed' || status === 'Rejected' ? 'Không đạt thẩm định'
-    : status === 4 || status === 'InsufficientEvidence' ? 'Chưa đủ cơ sở'
-    : status === 3 || status === 'Cancelled' || status === 'Canceled' ? 'Hồ sơ thẩm định đã hủy'
-    : 'Đã có kết quả thẩm định';
   const completedDate = project.completedAt?.slice(0, 10);
   const date = completedDate && /^\d{4}-\d{2}-\d{2}$/.test(completedDate) ? completedDate.split('-').reverse().join('/') : null;
   const style = { color, fontSize: 12, lineHeight: 18 };
@@ -36,7 +53,7 @@ export function PortfolioProjectDetails({ project, color }: { project: Portfolio
     {typeof project.role === 'string' && !!project.role && <Text style={style}>Vai trò: {project.role}</Text>}
     {!!date && <Text style={style}>Hoàn thành: {date}</Text>}
     {!!project.personalContribution && <Text style={style}>Đóng góp: {project.personalContribution}</Text>}
-    {!!project.verification && !isVerifiedProject(project) && <Text style={style}>{verificationLabel}</Text>}
+    {!isVerifiedProject(project) && <PortfolioProjectVerificationBadge project={project} />}
   </View>;
 }
 
@@ -48,4 +65,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, minHeight: 23, fontSize: 14, lineHeight: 19, fontWeight: '700',
   },
   verifiedPlaceholder: { height: 23 },
+  neutral: { color: colors.textSecondary, backgroundColor: '#F0F3F7' },
+  assessor: { color: colors.textSecondary, fontSize: 12, lineHeight: 18 },
+  assessorLink: { color: colors.primary, textDecorationLine: 'underline' },
 });

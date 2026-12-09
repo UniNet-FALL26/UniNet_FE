@@ -47,7 +47,7 @@ const origin = process.env.FRIEND_TEST_ORIGIN || 'http://localhost:8084';
         const currentPage = Number(url.searchParams.get('page') || 1);
         return ok({ items: items.slice((currentPage - 1) * 20, currentPage * 20), page: currentPage, pageSize: 20, total: items.length });
       }
-      if (path.endsWith('/project-hub/' + project.id + '/requests')) {
+      if (path.endsWith('/project-hubs/' + project.id + '/requests')) {
         if (method === 'POST') {
           const body = route.request().postDataJSON();
           assert.equal(body.requestType, 1); assert.equal(body.role, 'UX researcher'); assert.equal(body.positionId, undefined);
@@ -56,8 +56,8 @@ const origin = process.env.FRIEND_TEST_ORIGIN || 'http://localhost:8084';
         }
         return ok({ items: projectRequests });
       }
-      if (path.endsWith('/project-hub/requests/mine')) return ok({ items: projectRequests.filter(r => r.userId === data.profile.id) });
-      const decision = projectRequests.find(r => path.endsWith('/project-hub/requests/' + r.id + '/decision'));
+      if (path.endsWith('/project-hubs/requests/mine')) return ok({ items: projectRequests.filter(r => r.userId === data.profile.id) });
+      const decision = projectRequests.find(r => path.endsWith('/project-hubs/requests/' + r.id + '/decision'));
       if (decision) {
         const action = route.request().postDataJSON().decision;
         assert.equal(decision.userId, data.profile.id);
@@ -68,7 +68,7 @@ const origin = process.env.FRIEND_TEST_ORIGIN || 'http://localhost:8084';
         }
         return ok(decision);
       }
-      if (path.endsWith('/project-hub/' + project.id)) return ok(project);
+      if (path.endsWith('/project-hubs/' + project.id)) return ok(project);
       if (path.endsWith('/notifications')) return ok({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 20 });
       if (path.endsWith('/notifications/unread-count')) return ok({ count: 0 });
       return ok([]);

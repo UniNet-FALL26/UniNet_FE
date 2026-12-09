@@ -23,8 +23,8 @@ const origin='http://localhost:8081',artifacts=path.join(require('node:os').tmpd
   await page.route('**/api/**',async route=>{
    const q=route.request(),url=new URL(q.url()),p=url.pathname,m=q.method();assert.equal(url.origin,'http://localhost:5239');const ok=value=>route.fulfill({json:value}),fail=(code,status=409)=>route.fulfill({status,json:{code}});if(m==='OPTIONS')return route.fulfill({status:204});reads.push({viewer,p,m});
    if(p.endsWith('/auth/login'))return ok({account,accessToken:'fixture-token',refreshToken:'fixture-refresh',requiresProfileCompletion:false});if(p.endsWith('/auth/me'))return ok(account);if(p.endsWith('/profile/portfolio/me'))return ok({...sample,profile:account.profile});
-   if(viewer<0&&p.includes('/project-hub/'))return fail('UNAUTHORIZED',401);
-   if(/^\/api\/project-hub\/(contribution-fixture|contribution-other)$/.test(p))return ok(project(p.split('/').at(-1)));
+   if(viewer<0&&p.includes('/project-hubs/'))return fail('UNAUTHORIZED',401);
+   if(/^\/api\/project-hubs\/(contribution-fixture|contribution-other)$/.test(p))return ok(project(p.split('/').at(-1)));
    if(p.includes('/contribution-other/contribution/v2/'))return fail('FORBIDDEN',403);
    if(p.endsWith('/git/repositories'))return ok(pageOf([repo(1),repo(2)]));if(p.endsWith('/git/sync-status'))return ok({items:[1,2].map(n=>({projectGitRepositoryId:'assoc-'+n,latestJob:{status:2},syncPaused:false}))});
    if(viewer===3&&p.endsWith('/git/identities'))throw Error('Outsider identity read forbidden');

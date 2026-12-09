@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { colors } from '@/constants/colors';
-import { projectService } from '@/services/project.service';
+import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService as service } from '@/services/project-verification.service';
 import { ApiError } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -71,8 +71,8 @@ export function VerificationBookingScreen() {
     const current = ++generation.current;
     setLoading(true); setError(null); setSelectedSlot(null);
     async function load() {
-      const project = await projectService.getProjectById(id ?? '', controller.signal);
-      if (!project.isCreator || project.status !== ApiProjectStatus.Completed) throw new Error('Chỉ người tạo dự án đã hoàn thành có thể đăng ký thẩm định.');
+      const project = await projectHubService.get(id ?? '', controller.signal);
+      if (!project.isOwner || project.status !== ApiProjectStatus.Completed) throw new Error('Chỉ người tạo dự án đã hoàn thành có thể đăng ký thẩm định.');
       const pending = await service.list(project.id, true, controller.signal);
       const resumed = pending.verifications[0] ? await service.detail(pending.verifications[0].id, controller.signal) : null;
       if (controller.signal.aborted) return;

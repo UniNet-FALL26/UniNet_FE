@@ -83,7 +83,7 @@ test('specialization helpers handle filtering, preselection, and Save button sta
   assert.equal(canSaveSpecialization({ selectedId: se.id, current: null, loading: false, hasLoadError: false, busy: false }), true);
 
   assert.deepEqual(specializationSaveError(new MockApiError('err', 400, 'SPECIALIZATION_REQUIRED')), {
-    message: 'Vui lòng chọn một chuyên ngành đang hoạt động.',
+    message: 'Vui lòng chọn chuyên ngành cho dự án.',
     reloadCurrent: false,
   });
   assert.deepEqual(specializationSaveError(new MockApiError('err', 400, 'INVALID_SPECIALIZATION')), {
@@ -112,6 +112,10 @@ test('specializationService calls expected GET and PUT endpoints', async () => {
   const calls = [];
   const { specializationService } = load('src/services/specialization.service.ts', {
     '@/constants/config': { API_URL: 'https://example.test/api' },
+    '@/services/project-hub.service': { projectHubService: { get: async id => {
+      calls.push({ url: '/project-hubs/' + id });
+      return { id, specialization: null };
+    } } },
     '@/services/api': {
       apiRequest: async (url, options) => {
         calls.push({ url, options });
@@ -129,7 +133,7 @@ test('specializationService calls expected GET and PUT endpoints', async () => {
 
   const current = await specializationService.getProjectSpecialization('proj-1');
   assert.equal(current, null);
-  assert.equal(calls.at(-1).url, '/projects/proj-1');
+  assert.equal(calls.at(-1).url, '/project-hubs/proj-1');
 
   const saved = await specializationService.updateProjectSpecialization('proj-1', se.id);
   assert.deepEqual(saved, se);

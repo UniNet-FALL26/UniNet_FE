@@ -30,16 +30,16 @@ const origin = process.env.PROJECT_DOCUMENTS_TEST_ORIGIN || 'http://localhost:80
       if (path.endsWith('/auth/me')) return ok(account);
       if (path.endsWith('/profile/portfolio/me')) return ok({ ...sample, isOwner: true });
       if (path.endsWith('/images')) return ok(mediaDetails ? { imageUrl: 'https://files.example.test/upload.png', publicId: 'upload.png', resourceType: 'image', fileName: 'Upload.png', format: 'png' } : { imageUrl: 'https://files.example.test/upload.xlsx', publicId: 'upload.xlsx', resourceType: 'raw', fileName: 'Bo_sung.xlsx', format: 'xlsx' });
-      if (path.endsWith('/project-hub/' + project.id + '/resources/documents') && method === 'POST') {
+      if (path.endsWith('/project-hubs/' + project.id + '/resources/documents') && method === 'POST') {
         project.details.documents.push({ ...route.request().postDataJSON(), ...uploadMetadata, sizeBytes: 1024 });
         return ok(project);
       }
-      if (path.endsWith('/project-hub/' + project.id + '/resources/media') && method === 'POST') {
+      if (path.endsWith('/project-hubs/' + project.id + '/resources/media') && method === 'POST') {
         project.details.media.push({ ...route.request().postDataJSON(), ...uploadMetadata });
         return ok(project);
       }
-      if (path.endsWith('/project-hub/' + project.id + '/requests')) return ok({ items: [] });
-      if (path.endsWith('/project-hub/' + project.id)) {
+      if (path.endsWith('/project-hubs/' + project.id + '/requests')) return ok({ items: [] });
+      if (path.endsWith('/project-hubs/' + project.id)) {
         if (method === 'PATCH') {
           const body = route.request().postDataJSON(); writes.push(body);
           assert.deepEqual(Object.keys(body), ['details']);

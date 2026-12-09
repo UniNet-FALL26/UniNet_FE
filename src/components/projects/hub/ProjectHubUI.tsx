@@ -48,7 +48,7 @@ export function HubTags({ values, compact = false }: { values: string[]; compact
   return <View style={ui.tags}>{values.map((value, i) => <View key={`${value}-${i}`} style={[ui.tag, compact && { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 }]}><Text style={[ui.tagText, compact && { fontSize: 12 }]}>{value}</Text></View>)}</View>;
 }
 export function HubStatus({ status, compact = false }: { status: number; compact?: boolean }) {
-  const label = ['Chờ duyệt', 'Đang thực hiện', 'Hoàn thành', 'Bị từ chối'][status] ?? 'Chưa xác định';
+  const label = ['Đang chờ', 'Đang thực hiện', 'Hoàn thành', 'Đã bị từ chối'][status] ?? 'Chưa xác định';
   const done = status === 1 || status === 2;
   return <View style={[ui.status, compact && { paddingHorizontal: 8, paddingVertical: 4 }, { backgroundColor: done ? '#E6F7EC' : '#F0F3F8' }]}><HubIcon name={status === 2 ? 'check' : status === 1 ? 'play' : 'clock'} size={compact ? 14 : 16} color={done ? '#198046' : colors.textSecondary} /><Text style={{ fontSize: compact ? 11 : 12, fontWeight: '600', color: done ? '#198046' : colors.textSecondary }}>{label}</Text></View>;
 }
