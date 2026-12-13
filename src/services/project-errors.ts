@@ -77,13 +77,14 @@ export function localizeProjectError(path: string, method: string, status: numbe
     return (code && meetingMessages[code]) || (/[À-ỹĐđ]/.test(message) ? message : 'Không thể truy cập phòng họp. Vui lòng thử lại.');
   }
   const assignment = /^\/assignments\/[^/]+$/.test(route);
-  if (assignment || /^\/(?:project-hubs|admin\/projects)(?:\/|$)/.test(route)) {
+  if (assignment || /^\/(?:project-hubs?|admin\/projects)(?:\/|$)/.test(route)) {
     if (assignment && (code === 'ASSIGNMENT_NOT_FOUND' || status === 404 && route !== '/assignments/me')) {
       return 'Không tìm thấy lượt phân công này hoặc bạn không còn được phân công thẩm định dự án.';
     }
     if (code === 'UNAUTHORIZED' || status === 401) return 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.';
     if (code === 'FORBIDDEN' || status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
     if (code && Object.hasOwn(messages, code)) return messages[code];
+    if (status === 404 && /^\/project-hubs?\/(mine|discover)$/.test(route)) return 'Không tìm thấy API danh sách dự án trên máy chủ.';
     if (status === 404 && !assignment) return messages.PROJECT_NOT_FOUND;
     if (status === 409) return messages.PROJECT_CONFLICT;
     if (method === 'GET') return 'Không tải được dữ liệu. Vui lòng thử lại.';

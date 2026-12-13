@@ -4,13 +4,17 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function service(base = 'http://localhost:5239/api') {
+class ApiError extends Error {
+  constructor(status, code) { super(`HTTP ${status}`); this.status = status; this.code = code; }
+}
+
+function service(base = 'http://localhost:5239/api', respond = () => ({ id: 'project-1' })) {
   const calls = [];
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync('src/services/project-hub.service.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   vm.runInNewContext(source, { exports, URLSearchParams, require: name => {
     if (name === '@/constants/config') return { API_URL: base };
-    if (name === '@/services/api') return { apiRequest: async (path, options) => { calls.push({ path, options }); return { id: 'project-1' }; } };
+    if (name === '@/services/api') return { ApiError, apiRequest: async (path, options) => { calls.push({ path, options }); return respond(path, options); } };
     throw new Error(`Unexpected import: ${name}`);
   } });
   return { api: exports.projectHubService, calls };
@@ -37,8 +41,32 @@ test('summary edits patch only title and short description', async () => {
 test('creation sends technology names and status without project classification', async () => {
   const { api, calls } = service();
   await api.create({ title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1 });
-  assert.deepEqual(JSON.parse(calls[0].options.body), { title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1 });
-  assert.equal(calls[0].options.method, 'POST');
+  assert.match(calls[0].path, /^\/project-hubs\/mine\?/);
+  assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1 });
+  assert.equal(calls[1].options.method, 'POST');
+});
+
+test('the student list falls back on route 404 and creation uses the confirmed route once', async () => {
+  const { api, calls } = service('https://api.example.test', path => {
+    if (path.startsWith('/api/project-hubs/')) throw new ApiError(404);
+    return { id: 'project-1', items: [] };
+  });
+  await api.create({ title: 'Project', description: 'Summary' });
+  await api.get('project-1');
+  assert.deepEqual(calls.map(({ path, options }) => [options.method ?? 'GET', path]), [
+    ['GET', '/api/project-hubs/mine?page=1&pageSize=12&q='],
+    ['GET', '/api/project-hub/mine?page=1&pageSize=12&q='],
+    ['POST', '/api/project-hub'],
+    ['GET', '/api/project-hub/project-1'],
+  ]);
+});
+
+test('permission errors and project-specific 404s do not switch routes', async () => {
+  for (const failure of [new ApiError(403), new ApiError(404, 'PROJECT_NOT_FOUND')]) {
+    const { api, calls } = service(undefined, () => { throw failure; });
+    await assert.rejects(api.get('missing'), error => error === failure);
+    assert.equal(calls.length, 1);
+  }
 });
 test('search and pagination preserve the abort signal and encode Vietnamese query text', async () => {
   const { api, calls } = service(); const signal = { aborted: false };
