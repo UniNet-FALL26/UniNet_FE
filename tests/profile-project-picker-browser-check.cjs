@@ -16,6 +16,7 @@ let data = { profile: account.profile, isOwner: true, skillCatalog: [], portfoli
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' } });
   if (path.endsWith('/auth/login')) return route.fulfill({ json: { account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false } });
   if (path.endsWith('/auth/me') || path.endsWith('/profile/me')) return route.fulfill({ json: account });
+  if (path.endsWith('/project-hubs/mine')) return route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 12 } });
   if (path.endsWith('/profile/portfolio/me/eligible-projects')) return route.fulfill({ json: eligible });
   if (path.endsWith('/profile/portfolio/me')) return route.fulfill({ json: data });
   if (path.endsWith('/profile/portfolio/editor/me')) {
