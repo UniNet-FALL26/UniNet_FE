@@ -10,15 +10,20 @@ export function isVerifiedProject(project: PortfolioProject) {
 export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
   const status = project.verification?.status;
   if (project.verification) {
-    const label = isVerifiedProject(project) ? 'Đạt chuẩn'
+    const label = isVerifiedProject(project) ? 'Đạt thẩm định'
       : status === 0 || status === 'Pending' ? 'Chờ thẩm định'
       : status === 2 || status === 'Failed' || status === 'Rejected' ? 'Không đạt'
       : status === 3 || status === 'Cancelled' || status === 'Canceled' ? 'Đã hủy'
-      : status === 4 || status === 'InsufficientEvidence' ? 'Chưa đủ cơ sở đánh giá'
       : null;
     if (label) return <Text style={[styles.verified, !isVerifiedProject(project) && styles.neutral]}>{label}</Text>;
   }
   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
+}
+
+export function PortfolioProjectScore({ project }: { project: PortfolioProject }) {
+  const score = project.verification?.totalScore;
+  if (typeof score !== 'number' || !Number.isFinite(score)) return null;
+  return <Text style={styles.assessor}>Điểm thẩm định: {score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
 }
 
 export function PortfolioProjectAssessor({ project, onOpen }: { project: PortfolioProject; onOpen?: (userId: string) => void }) {

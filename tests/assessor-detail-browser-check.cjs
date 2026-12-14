@@ -33,12 +33,22 @@ const server = http.createServer((req, res) => {
     }
     await page.addInitScript(() => sessionStorage.setItem('uninet.session.v1', JSON.stringify({ accessToken: 'fixture', refreshToken: 'fixture', expiresAt: '2099-01-01T00:00:00Z' })));
     await page.routeWebSocket('**/hubs/notifications**', socket => socket.onMessage(v => { if (String(v).includes('protocol')) socket.send('{}\x1e'); }));
+    let draft = null;
+    let submitted = null;
     await page.route('**/api/**', async route => {
       const pathname = new URL(route.request().url()).pathname;
       let json = [];
       if (pathname.endsWith('/auth/me')) json = account;
       else if (pathname.endsWith('/assignments/fixture')) json = data;
-      else if (pathname.endsWith('/meeting')) json = { assignmentId: 'fixture', meetingStartAt: data.assignment.meetingStartAt, meetingEndAt: data.assignment.meetingEndAt };
+      else if (pathname.endsWith('/reports/assignments/fixture/draft')) {
+        if (route.request().method() === 'PUT') draft = route.request().postDataJSON();
+        if (!draft) return route.fulfill({ status: 404, json: { code: 'REPORT_DRAFT_NOT_FOUND' } });
+        json = { draft };
+      } else if (pathname.endsWith('/reports') && route.request().method() === 'POST') {
+        submitted = route.request().postDataJSON();
+        data.report = { ...submitted, id: 'report', submittedAt: '2026-11-04T08:36:00Z', outcome: 2, assessment: { ...submitted.assessment, rubric, totalScore: 80, outcome: 2 } };
+        json = data.report;
+      } else if (pathname.endsWith('/meeting')) json = { assignmentId: 'fixture', meetingStartAt: data.assignment.meetingStartAt, meetingEndAt: data.assignment.meetingEndAt };
       else if (pathname.endsWith('/unread-count')) json = { count: 0 };
       await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } });
     });
@@ -93,6 +103,33 @@ const server = http.createServer((req, res) => {
       assert.ok((await button.boundingBox()).height <= (width < 700 ? 44 : 36));
       await page.screenshot({ path: path.join(output, `report-${width}.png`), fullPage: false });
     }
+    await page.getByRole('button', { name: 'Lưu bản nháp', exact: true }).click();
+    await page.getByText('Đã lưu bản nháp.', { exact: true }).waitFor();
+    assert.equal(draft.assessment.scores[0].score, null);
+    assert.equal(draft.assessment.conditions[0].passed, null);
+    await page.reload();
+    await page.getByRole('tab', { name: 'Lập báo cáo', exact: true }).click();
+    assert.equal(await page.getByRole('textbox', { name: 'Tóm tắt thẩm định', exact: true }).inputValue(), draft.summary);
+    await page.getByRole('textbox', { name: 'Kết quả kiểm tra', exact: true }).fill('Đã kiểm tra.');
+    await page.getByRole('textbox', { name: 'Khuyến nghị', exact: true }).fill('Bổ sung bản chạy thử.');
+    for (const criterion of rubric.criteria) {
+      await page.getByRole('textbox', { name: 'Điểm ' + criterion.name, exact: true }).fill('80');
+      await page.getByRole('textbox', { name: 'Lý do ' + criterion.name, exact: true }).fill('Đã đánh giá.');
+    }
+    for (const [index, condition] of rubric.conditions.entries()) {
+      await page.getByRole('radiogroup', { name: condition.description, exact: true }).getByRole('radio', { name: index === 0 ? 'Không đạt' : 'Đạt', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Lý do ' + condition.description, exact: true }).fill('Đã xác minh.');
+    }
+    await page.getByRole('button', { name: 'Gửi báo cáo', exact: true }).click();
+    const confirmation = page.getByRole('button', { name: 'Xác nhận gửi báo cáo', exact: true });
+    try { await confirmation.waitFor({ timeout: 3000 }); } catch (cause) {
+      throw new Error('Expected report confirmation. Alerts: ' + (await page.getByRole('alert').allTextContents()).join(' | '), { cause });
+    }
+    await confirmation.click();
+    await page.getByRole('heading', { name: 'Tổng quan kết quả', exact: true }).waitFor();
+    assert.equal(submitted.assessment.conditions[0].passed, false);
+    assert.equal('outcome' in submitted, false);
+    assert.ok(submitted.assessment.scores.every(score => !('evidence' in score)));
     assert.deepEqual(errors, []); console.log('PASS: detail tabs, expanding criteria, missing fields, and responsive layouts at 1440/1024/768/390/320px');
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });

@@ -1,39 +1,46 @@
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { AssessmentInput, AssessmentRubric } from '@/services/assessor.service';
 import { AutoGrowingTextInput } from '@/components/ui/AutoGrowingTextInput';
 import { assessorDetailStyles as s } from './assessor-ui';
 import { colors } from '@/constants/colors';
 
 export function emptyAssessment(rubric: AssessmentRubric): AssessmentInput {
-  return { rubricVersion: rubric.version, scores: rubric.criteria.map(c => ({ code: c.code, score: null, reason: '', evidence: null })), conditions: rubric.conditions.map(c => ({ code: c.code, passed: null, reason: '' })) };
+  return { rubricVersion: rubric.version, scores: rubric.criteria.map(c => ({ code: c.code, score: null, reason: '' })), conditions: rubric.conditions.map(c => ({ code: c.code, passed: null, reason: '' })) };
 }
+function validScore(score: unknown): score is number {
+  return typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100
+    && Math.abs(score * 100 - Math.round(score * 100)) < 0.000001;
+}
+
+export function parseCriterionScore(text: string): number | null {
+  const normalized = text.trim().replace(',', '.');
+  const parsed = Number(normalized);
+  return /^(?:[0-9]+(?:[.][0-9]{0,2})?|[.][0-9]{1,2})$/.test(normalized) && validScore(parsed) ? parsed : null;
+}
+
 export function assessmentError(rubric: AssessmentRubric, value: AssessmentInput): string {
   if (value.rubricVersion !== rubric.version || value.scores.length !== rubric.criteria.length || value.conditions.length !== rubric.conditions.length) return 'Rubric đã thay đổi. Vui lòng tải lại hồ sơ.';
   for (const c of rubric.criteria) {
     const matches = value.scores.filter(s => s.code === c.code), row = matches[0];
     if (matches.length !== 1 || !row.reason.trim() || row.reason.trim().length > 4000) return `Bổ sung lý do đánh giá cho ${c.name} (tối đa 4.000 ký tự).`;
-    if (row.score !== null && (!Number.isFinite(row.score) || row.score < 0 || row.score > 100 || Math.abs(row.score * 100 - Math.round(row.score * 100)) > 0.000001)) return `Điểm ${c.name} phải từ 0–100, tối đa 2 số thập phân.`;
-    if (row.score !== null && !row.evidence?.trim()) return `Bổ sung minh chứng cho ${c.name}.`;
+    if (row.score === null) return 'Vui lòng nhập điểm cho tất cả tiêu chí.';
+    if (!validScore(row.score)) return `Điểm ${c.name} phải từ 0–100, tối đa 2 số thập phân.`;
   }
   for (const c of rubric.conditions) {
     const matches = value.conditions.filter(s => s.code === c.code);
+    if (matches.length === 1 && typeof matches[0].passed !== 'boolean') return 'Vui lòng chọn Đạt hoặc Không đạt cho tất cả điều kiện bắt buộc.';
     if (matches.length !== 1 || !matches[0].reason.trim() || matches[0].reason.trim().length > 4000) return `Bổ sung lý do cho điều kiện: ${c.description}.`;
   }
   return '';
 }
-// API scores stay on the published 0–100 scale; the UI selects 0–10.
-export function scoreFromTen(score: number): number {
-  if (!Number.isInteger(score) || score < 0 || score > 10) throw new Error('Điểm phải là số nguyên từ 0 đến 10.');
-  return score * 10;
-}
 export function assessmentPreview(rubric: AssessmentRubric, value: AssessmentInput) {
   const complete = rubric.criteria.every(c => {
     const score = value.scores.find(row => row.code === c.code)?.score;
-    return typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100;
+    return validScore(score);
   }) && rubric.conditions.every(c => typeof value.conditions.find(row => row.code === c.code)?.passed === 'boolean');
-  if (!complete) return { total: null, outcome: 4 };
+  if (!complete) return { total: null, outcome: null };
   const total = rubric.criteria.reduce((sum, c) => sum + Math.round(value.scores.find(row => row.code === c.code)!.score! * 100) * c.weight, 0) / 10000;
   return { total, outcome: total >= rubric.passingScore && rubric.conditions.every(c => value.conditions.find(row => row.code === c.code)?.passed === true) ? 1 : 2 };
 }
@@ -43,12 +50,12 @@ function isCriterionComplete(row: AssessmentInput['scores'][number] | undefined)
   if (!row) return false;
   const reasonValid = row.reason.trim().length > 0 && row.reason.trim().length <= 4000;
   if (!reasonValid) return false;
-  return row.score === null || !!row.evidence?.trim();
+  return validScore(row.score);
 }
 
 function isConditionComplete(row: AssessmentInput['conditions'][number] | undefined): boolean {
   if (!row) return false;
-  return row.reason.trim().length > 0 && row.reason.trim().length <= 4000;
+  return typeof row.passed === 'boolean' && row.reason.trim().length > 0 && row.reason.trim().length <= 4000;
 }
 
 /** Pinned score summary bar rendered above the report ScrollView. */
@@ -69,7 +76,7 @@ export function AssessmentScoreSummaryBar({
   const preview = assessmentPreview(rubric, value);
   const scoredRows = rubric.criteria.filter(c => {
     const score = value.scores.find(row => row.code === c.code)?.score;
-    return typeof score === 'number' && Number.isFinite(score);
+    return validScore(score);
   });
   const partialTotal = scoredRows.reduce((sum, c) => {
     const score = value.scores.find(row => row.code === c.code)!.score!;
@@ -89,7 +96,7 @@ export function AssessmentScoreSummaryBar({
     ? 'Đạt'
     : preview.outcome === 2
       ? 'Không đạt'
-      : 'Chưa đủ cơ sở / Chưa hoàn tất';
+      : 'Chưa hoàn tất';
   const badgeBoxStyle = preview.outcome === 1
     ? s.stickyOutcomeBadgePass
     : preview.outcome === 2
@@ -208,12 +215,12 @@ export function AssessmentForm({
       )}
     </View>
     <Text style={s.muted}>
-      {rubric.code} · Phiên bản {rubric.version} · Điểm đạt {rubric.passingScore}/100. Chọn điểm 0–10 cho từng tiêu chí (điểm quy đổi = điểm ÷ 10 × trọng số). Chọn “Chưa đủ minh chứng” khi chưa thể chấm; không dùng điểm 0 thay thế.
+      {rubric.code} · Phiên bản {rubric.version} · Điểm đạt {rubric.passingScore}/100. Nhập điểm từ 0 đến 100, tối đa hai chữ số thập phân.
     </Text>
     {(disabled || showInlineSummary) && (
       <View style={[s.input, { gap: 6, backgroundColor: colors.background }]}>
-        <Text style={s.label}>{disabled ? 'Tổng điểm theo trọng số' : 'Tổng điểm dự kiến'}: {preview.total === null ? 'Chưa đủ minh chứng' : displayPoints(preview.total) + '/100'}</Text>
-        <Text style={s.body}>Kết quả{disabled ? '' : ' dự kiến'}: {preview.outcome === 4 ? 'Chưa đủ minh chứng' : preview.outcome === 1 ? 'Đạt yêu cầu' : 'Không đạt'}</Text>
+        <Text style={s.label}>{disabled ? 'Tổng điểm theo trọng số' : 'Tổng điểm dự kiến'}: {preview.total === null ? 'Chưa chấm' : displayPoints(preview.total) + '/100'}</Text>
+        <Text style={s.body}>Kết quả{disabled ? '' : ' dự kiến'}: {preview.outcome === null ? 'Chưa chấm' : preview.outcome === 1 ? 'Đạt yêu cầu' : 'Không đạt'}</Text>
       </View>
     )}
     {rubric.criteria.map((c, index) => {
@@ -221,7 +228,7 @@ export function AssessmentForm({
       const isCollapsed = !!collapsedCodes[c.code];
       const complete = isCriterionComplete(row);
       const change = (patch: Partial<typeof row>) => onChange?.({ ...value, scores: value.scores.map(r => r.code === c.code ? { ...r, ...patch } : r) });
-      const scoreBadgeLabel = row.score === null ? 'Chưa đủ MC' : `${displayPoints(row.score / 10)}/10`;
+      const scoreBadgeLabel = row.score === null ? 'Chưa chấm' : `${displayPoints(row.score)}/100`;
 
       return (
         <View key={c.code} style={s.criterionCard}>
@@ -277,7 +284,7 @@ export function AssessmentForm({
           {!isCollapsed && (
             <View style={s.criterionBody}>
               <ScoreInput name={c.name} score={row.score} disabled={disabled || !onChange} onChange={score => change({ score })} />
-              <Text style={s.muted}>Điểm quy đổi: {row.score === null ? 'Chưa đủ minh chứng' : displayPoints(row.score * c.weight / 100) + ' / ' + c.weight + ' điểm'}</Text>
+              <Text style={s.muted}>Điểm quy đổi: {row.score === null ? 'Chưa chấm' : displayPoints(row.score * c.weight / 100) + ' / ' + c.weight + ' điểm'}</Text>
               <Text style={s.label}>Lý do đánh giá *</Text>
               <AutoGrowingTextInput
                 accessibilityLabel={`Lý do ${c.name}`}
@@ -291,19 +298,6 @@ export function AssessmentForm({
                 onChangeText={reason => change({ reason })}
                 style={s.input}
               />
-              <Text style={s.label}>Minh chứng{row.score === null ? ' (nếu có)' : ' *'}</Text>
-              <AutoGrowingTextInput
-                accessibilityLabel={`Minh chứng ${c.name}`}
-                placeholder="Tài liệu, đường dẫn hoặc vị trí minh chứng"
-                multiline
-                minHeight={68}
-                textAlignVertical="top"
-                maxLength={4000}
-                value={row.evidence ?? ''}
-                editable={!disabled && !!onChange}
-                onChangeText={evidence => change({ evidence })}
-                style={s.input}
-              />
             </View>
           )}
         </View>
@@ -311,14 +305,13 @@ export function AssessmentForm({
     })}
 
     <Text style={s.sectionTitle}>Điều kiện bắt buộc</Text>
-    <Text style={s.muted}>Các điều kiện không cộng điểm. Một điều kiện không đạt khiến kết quả không đạt; chưa đủ cơ sở thì kết quả là chưa đủ minh chứng.</Text>
+    <Text style={s.muted}>Các điều kiện không cộng điểm. Tất cả điều kiện bắt buộc phải đạt để dự án đạt thẩm định.</Text>
     {rubric.conditions.map(c => {
       const row = value.conditions.find(r => r.code === c.code); if (!row) return null;
       const change = (patch: Partial<typeof row>) => onChange?.({ ...value, conditions: value.conditions.map(r => r.code === c.code ? { ...r, ...patch } : r) });
       const options = [
         { label: 'Đạt', passed: true as boolean | null, activeStyle: s.segmentedButtonPassActive, activeText: s.segmentedTextPassActive },
-        { label: 'Không Đạt', passed: false as boolean | null, activeStyle: s.segmentedButtonFailActive, activeText: s.segmentedTextFailActive },
-        { label: 'Chưa đủ cơ sở', passed: null as boolean | null, activeStyle: s.segmentedButtonUnknownActive, activeText: s.segmentedTextUnknownActive },
+        { label: 'Không đạt', passed: false as boolean | null, activeStyle: s.segmentedButtonFailActive, activeText: s.segmentedTextFailActive },
       ];
       return (
         <View key={c.code} style={s.detailCriterion}>
@@ -364,56 +357,16 @@ export function AssessmentForm({
 }
 
 function ScoreInput({ name, score, disabled, onChange }: { name: string; score: number | null; disabled: boolean; onChange: (score: number | null) => void }) {
-  const narrow = useWindowDimensions().width < 700;
-  if (disabled) return <Text style={s.body}>Điểm: {score === null ? 'Chưa đủ minh chứng' : displayPoints(score / 10) + '/10'}</Text>;
-  return (
-    <View style={{ gap: 8 }}>
-      <Text style={s.label}>Điểm {name}: {score === null ? 'Chưa đủ minh chứng' : displayPoints(score / 10) + '/10'}</Text>
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel={'Điểm ' + name + ' (0–10)'}
-        style={[s.scoreSelectorContainer, narrow && s.scoreSelectorContainerNarrow]}
-      >
-        <View style={s.scoreNumberGroup}>
-          {Array.from({ length: 11 }, (_, point) => {
-            const active = score === point * 10;
-            return (
-              <Pressable
-                hitSlop={6}
-                key={point}
-                accessibilityRole="radio"
-                accessibilityLabel={name + ': ' + point + '/10'}
-                accessibilityState={{ checked: active }}
-                onPress={() => onChange(scoreFromTen(point))}
-                style={({ pressed }) => [
-                  s.scoreNumberButton,
-                  active && s.scoreNumberButtonActive,
-                  pressed && { opacity: 0.78 },
-                ]}
-              >
-                <Text style={[s.scoreNumberText, active && s.scoreNumberTextActive]}>{point}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable
-          hitSlop={6}
-          accessibilityRole="radio"
-          accessibilityLabel={name + ': Chưa đủ minh chứng'}
-          accessibilityState={{ checked: score === null }}
-          onPress={() => onChange(null)}
-          style={({ pressed }) => [
-            s.insufficientButton,
-            narrow && s.insufficientButtonNarrow,
-            score === null && s.insufficientButtonActive,
-            pressed && { opacity: 0.78 },
-          ]}
-        >
-          <Text style={[s.insufficientText, score === null && s.insufficientTextActive]}>
-            Chưa đủ minh chứng
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
+  const [entry, setEntry] = useState<{ raw: string; score: number | null } | null>(null);
+  const raw = entry && entry.score === score ? entry.raw : score == null ? '' : String(score);
+  return <View>
+    <Text style={s.label}>Điểm {name} (0–100)</Text>
+    <TextInput accessibilityLabel={'Điểm ' + name} inputMode="decimal" placeholder="Chưa chấm"
+      value={raw} editable={!disabled} style={s.input} onChangeText={text => {
+        const next = parseCriterionScore(text);
+        setEntry({ raw: text, score: next });
+        onChange(next);
+      }} />
+    {raw !== '' && score === null && <Text style={s.error}>Điểm phải từ 0 đến 100 và có tối đa hai chữ số thập phân.</Text>}
+  </View>;
 }

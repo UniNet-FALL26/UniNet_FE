@@ -45,9 +45,9 @@ test('meeting API start enables end action even if assignment timestamps are mis
 test('ended or inactive assignments do not offer end action', () => {
   for (const args of [['start', 'end'], ['start', null, 3]]) assert.equal(render(...args).nodes.some(n => n.props?.title === 'Kết thúc buổi thẩm định'), false);
 });
-test('report is available once an active meeting starts, until a report exists', () => {
+test('drafts are available on active assignments before and during meetings', () => {
   const canReport = (...args) => render(...args).nodes.find(n => n.type === 'DetailHeader').props.canReport;
-  assert.equal(canReport(null, null), false);
+  assert.equal(canReport(null, null), true);
   assert.equal(canReport('start', null), true);
   assert.equal(canReport('start', 'end'), true);
   assert.equal(canReport('start', null, 2), true);
@@ -61,4 +61,35 @@ test('end action posts to verificator meeting endpoint without a body', async ()
   assert.equal(calls[0][0], '/verificator/assignments/id%2Fencoded/meeting/end');
   assert.equal(calls[0][1].method, 'POST');
   assert.equal(calls[0][1].body, undefined);
+});
+
+test('report draft and final submission use their own API methods and payloads', async () => {
+  const calls = [];
+  let draft;
+  const { assessorService } = load('src/services/assessor.service.ts', { '@/services/api': {
+    apiRequest: async (path, options) => {
+      calls.push([path, options]);
+      if (options.method === 'PUT') draft = JSON.parse(options.body);
+      if (options.method === 'POST') return { outcome: 2, assessment: { totalScore: 0 } };
+      return { draft };
+    },
+  } });
+  const fields = { summary: 'Draft', findings: '', recommendations: '', assessment: {
+    rubricVersion: '1', scores: [{ code: 'quality', score: null, reason: '' }],
+    conditions: [{ code: 'core', passed: null, reason: '' }],
+  } };
+  await assessorService.saveDraft('id/encoded', fields);
+  const signal = new AbortController().signal;
+  assert.deepEqual((await assessorService.getDraft('id/encoded', signal)).draft, fields);
+  assert.equal(calls[0][0], '/reports/assignments/id%2Fencoded/draft');
+  assert.equal(calls[1][0], calls[0][0]);
+  assert.equal(calls[1][1].signal, signal);
+  fields.assessment.scores[0] = { code: 'quality', score: 0, reason: 'No working demo' };
+  fields.assessment.conditions[0] = { code: 'core', passed: false, reason: 'Core feature failed' };
+  const result = await assessorService.report('id/encoded', fields);
+  assert.equal(calls[2][0], '/reports');
+  assert.equal(calls[2][1].method, 'POST');
+  assert.deepEqual(JSON.parse(calls[2][1].body), { assignmentId: 'id/encoded', ...fields });
+  assert.equal(result.outcome, 2);
+  assert.equal(result.assessment.totalScore, 0);
 });

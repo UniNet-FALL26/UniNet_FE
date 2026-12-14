@@ -1,3 +1,16 @@
+const verificationMessages: Record<string, string> = {
+  CRITERION_SCORE_REQUIRED: 'Vui lòng nhập điểm cho tất cả tiêu chí.',
+  INVALID_CRITERION_SCORE: 'Điểm phải từ 0 đến 100 và có tối đa hai chữ số thập phân.',
+  INVALID_CRITERION_REASON: 'Vui lòng nhập nhận xét cho mỗi tiêu chí, tối đa 4.000 ký tự.',
+  CONDITION_DECISION_REQUIRED: 'Vui lòng chọn Đạt hoặc Không đạt cho tất cả điều kiện bắt buộc.',
+  INVALID_CONDITION_REASON: 'Vui lòng nhập lý do cho mỗi điều kiện bắt buộc, tối đa 4.000 ký tự.',
+  REPORT_OUTCOME_MISMATCH: 'Hệ thống tính kết quả dựa trên điểm và các điều kiện bắt buộc. Vui lòng tải lại biểu mẫu.',
+  AVAILABILITY_OVERLAP: 'Khoảng thời gian này trùng với lịch rảnh đã đăng ký.',
+  AVAILABILITY_IN_USE: 'Khoảng thời gian này đang có ca được giữ, đã xác nhận hoặc đã phân công.',
+  INVALID_MEETING_SLOT: 'Ca này không hợp lệ. Vui lòng chọn lại từ danh sách ca hiện có.',
+  MEETING_SLOT_UNAVAILABLE: 'Ca này đã hết chỗ hoặc trùng lịch. Vui lòng chọn ca khác.',
+};
+
 const messages: Record<string, string> = {
   INVALID_TITLE: 'Tên dự án phải có từ 1 đến 255 ký tự.',
   INVALID_FIELD: 'Lĩnh vực dự án phải có từ 1 đến 255 ký tự.',
@@ -58,6 +71,7 @@ const messages: Record<string, string> = {
 /** Only localize project errors; user content and AI moderation reasons are untouched. */
 export function localizeProjectError(path: string, method: string, status: number, code: string | undefined, message: string): string {
   const route = path.split('?')[0].replace(/^\/api(?=\/)/, '');
+  if (code && Object.hasOwn(verificationMessages, code)) return verificationMessages[code];
   if (/^\/(?:verificator\/)?assignments\/[^/]+\/meeting(?:\/|$)/.test(route)) {
     if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     if (status === 403) return 'Bạn không có quyền tham gia buổi thẩm định này.';

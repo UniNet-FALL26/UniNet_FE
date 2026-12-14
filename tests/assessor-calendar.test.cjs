@@ -46,7 +46,7 @@ test('calendar has 42 local dates starting Monday and handles year boundaries', 
 });
 test('selected day includes overnight slots and excludes slots ending at its midnight', () => {
   const { slotsOnDay } = load();
-  const iso = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+  const iso = (day, hour) => '2026-11-' + day + 'T' + String(hour).padStart(2, '0') + ':00:00+07:00';
   const rows = [
     { id: 'later', startAt: iso(24, 15), endAt: iso(24, 16) },
     { id: 'overnight', startAt: iso(23, 22), endAt: iso(24, 2) },
@@ -57,4 +57,13 @@ test('selected day includes overnight slots and excludes slots ending at its mid
   ];
   assert.equal(slotsOnDay(rows, new Date(2026, 10, 24)).map(r => r.id).join(','), 'overnight,earlier,later');
   assert.equal(rows[0].id, 'later', 'original API order remains unchanged');
+});
+
+test('Sunday evening stays on the Vietnam calendar and keeps the offset on save', () => {
+  const { slotsOnDay, vietnamDateTime, vietnamCalendarDay } = load();
+  const slot = { id: 'sunday', startAt: '2026-12-20T14:00:00Z', endAt: '2026-12-20T15:00:00Z' };
+  assert.equal(vietnamDateTime(slot.startAt), '2026-12-20T21:00:00.000+07:00');
+  assert.equal(vietnamDateTime(slot.endAt), '2026-12-20T22:00:00.000+07:00');
+  assert.equal(vietnamCalendarDay(slot.startAt).getDay(), 0);
+  assert.equal(slotsOnDay([slot], new Date(2026, 11, 20))[0]?.id, slot.id);
 });

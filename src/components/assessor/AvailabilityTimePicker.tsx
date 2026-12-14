@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '@/constants/colors';
 import { Button } from '@/components/ui/Button';
+import { AVAILABILITY_TIME_ZONE, vietnamDateTime } from '@/utils/assessor-calendar';
 import { TimeWheel } from './TimeWheel';
 
 const pad = (number: number) => String(number).padStart(2, '0');
 const hours = Array.from({ length: 24 }, (_, index) => index);
+const minutes = [0, 30];
 export function AvailabilityTimePicker({ label, value, disabled, onChange }: {
   label: string; value: string; disabled: boolean; onChange: (value: string) => void;
 }) {
@@ -14,18 +16,17 @@ export function AvailabilityTimePicker({ label, value, disabled, onChange }: {
   const [open, setOpen] = useState(false);
   const [hour, setHour] = useState('00'), [minute, setMinute] = useState('00');
   const validHour = hour !== '' && Number(hour) <= 23;
-  const validMinute = minute !== '' && Number(minute) <= 59;
+  const validMinute = minute !== '' && minutes.includes(Number(minute));
   const minuteNumber = validMinute ? Number(minute) : 0;
-  const minutes = useMemo(() => [...new Set([...Array.from({ length: 12 }, (_, index) => index * 5), minuteNumber])].sort((a, b) => a - b), [minuteNumber]);
   const close = () => setOpen(false);
   const confirm = () => {
     if (!validHour || !validMinute) return;
-    const next = new Date(value); next.setHours(Number(hour), Number(minute), 0, 0);
-    onChange(next.toISOString()); close();
+    onChange(vietnamDateTime(date).slice(0, 11) + hour.padStart(2, '0') + ':' + pad(Number(minute)) + ':00+07:00');
+    close();
   };
   return <View style={s.field}>
     <Text style={s.fieldLabel}>{label}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { setHour(pad(date.getHours())); setMinute(pad(date.getMinutes())); setOpen(true); }} style={({ hovered, pressed }) => [s.trigger, (hovered || pressed) && s.hover]}><Text style={s.triggerText}>{date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text><SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} size={17} tintColor={colors.textSecondary} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { const clock = vietnamDateTime(date); setHour(clock.slice(11, 13)); setMinute(clock.slice(14, 16)); setOpen(true); }} style={({ hovered, pressed }) => [s.trigger, (hovered || pressed) && s.hover]}><Text style={s.triggerText}>{date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: AVAILABILITY_TIME_ZONE })}</Text><SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} size={17} tintColor={colors.textSecondary} /></Pressable>
     {open && <Modal transparent visible animationType="none" onRequestClose={close}>
       <View style={s.overlay}><View role="dialog" aria-modal accessibilityViewIsModal accessibilityLabel={`Chọn ${label.toLowerCase()}`} style={s.dialog}>
         <View style={s.header}><Text style={s.title}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel="Đóng bộ chọn giờ" onPress={close} style={s.close}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={18} tintColor={colors.textSecondary} /></Pressable></View>

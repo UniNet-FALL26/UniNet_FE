@@ -33,7 +33,6 @@ const theme = {
 
 const errorMessage = (cause: unknown) => {
   const code = cause instanceof ApiError ? cause.code : '';
-  if (code === 'MEETING_SLOT_UNAVAILABLE') return 'Khung giờ vừa hết chỗ hoặc trùng lịch. Vui lòng chọn khung giờ khác.';
   if (code === 'PAYMENT_PENDING') return 'Giao dịch đang chờ xử lý. Chưa thể đổi hoặc giữ lại lịch.';
   if (code === 'BOOKING_ALREADY_PAID') return 'Hồ sơ đã thanh toán, không thể đổi lịch.';
   if (code === 'MEETING_CONFLICT' || code === 'VERIFICATION_CONFLICT') return 'Hồ sơ vừa thay đổi. Vui lòng kiểm tra trạng thái mới trước khi tiếp tục.';

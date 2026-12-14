@@ -72,23 +72,23 @@ test('project details find a final report behind pending or cancelled dossiers',
         return result;
       } },
     }).projectVerificationService;
-    const final = status === 1 || status === 2 || status === 4;
+    const final = status === 1 || status === 2;
     assert.equal(await api.latestFinalResult('project', signal), final ? result : null);
     assert.equal(calls.length, final ? 3 : 2);
   }
 });
-test('latestFinalResult selects newest status 4 dossier over older passed/failed dossiers', async () => {
+test('latestFinalResult selects newest failed dossier over older passed/failed dossiers', async () => {
   const signal = new AbortController().signal;
   const calls = [];
-  const newestResult = { status: 4, finalizedAt: '2026-11-28T10:00:00Z', reports: [{ id: 'r4', summary: 'Thiếu dữ liệu', findings: null, recommendations: null, submittedAt: '2026-11-28T10:00:00Z', assessment: { totalScore: null, outcome: 4, rubric: { code: 'r', version: '1', passingScore: 65, criteria: [], conditions: [] }, scores: [], conditions: [] } }] };
+  const newestResult = { status: 2, finalizedAt: '2026-11-28T10:00:00Z', reports: [{ id: 'r4', summary: 'Thiếu dữ liệu', findings: null, recommendations: null, submittedAt: '2026-11-28T10:00:00Z', assessment: { totalScore: null, outcome: 2, rubric: { code: 'r', version: '1', passingScore: 65, criteria: [], conditions: [] }, scores: [], conditions: [] } }] };
   const api = load('src/services/project-verification.service.ts', {
     '@/constants/config': { API_URL: 'https://test/api' },
     '@/services/api': { apiRequest: async url => {
       calls.push(url);
       if (url.endsWith('page=1&pageSize=20')) {
-        return { totalPages: 1, verifications: [{ id: 'newest-insufficient', status: 4 }, { id: 'older-passed', status: 1 }, { id: 'oldest-failed', status: 2 }] };
+        return { totalPages: 1, verifications: [{ id: 'newest-failed', status: 2 }, { id: 'older-passed', status: 1 }, { id: 'oldest-failed', status: 2 }] };
       }
-      assert.equal(url, '/projects/verifications/newest-insufficient/result');
+      assert.equal(url, '/projects/verifications/newest-failed/result');
       return newestResult;
     } },
   }).projectVerificationService;
@@ -114,20 +114,20 @@ function renderResult(snapshot) {
   });
   return renderToStaticMarkup(React.createElement(screen.VerificationResultScreen));
 }
-test('S09 separates failed, passed, insufficient-evidence, waiting and unavailable result reports', () => {
+test('S09 displays current outcomes and historical reports without scores', () => {
   const report = { id: 'r', summary: 'Tóm tắt thật', findings: 'Phát hiện thật', recommendations: 'Khuyến nghị thật', submittedAt: '2026-10-22' };
   const failed = renderResult({ detail: detail({ verification: { status: 2 } }), result: { status: 2, reports: [report], finalizedAt: '2026-10-22' } });
   for (const text of ['Không đạt thẩm định', 'Tóm tắt thật', 'Phát hiện thật', 'Khuyến nghị thật', 'hai trạng thái độc lập']) assert.ok(failed.includes(text));
-  const insufficient = renderResult({
-    detail: detail({ verification: { status: 4 } }),
+  const historical = renderResult({
+    detail: detail({ verification: { status: 2 } }),
     result: {
-      status: 4,
+      status: 2,
       finalizedAt: '2026-11-30T10:00:00Z',
       reports: [{
         ...report,
         assessment: {
           totalScore: null,
-          outcome: 4,
+          outcome: 2,
           rubric: { code: 'rubric', version: '1', passingScore: 65, criteria: [{ code: 'c1', name: 'Chất lượng mã nguồn', weight: 50 }], conditions: [{ code: 'cond1', description: 'Có tài liệu kiểm thử' }] },
           scores: [{ code: 'c1', score: null, reason: 'Chưa cung cấp link repository', evidence: null }],
           conditions: [{ code: 'cond1', passed: null, reason: 'Thiếu biên bản test' }],
@@ -135,11 +135,11 @@ test('S09 separates failed, passed, insufficient-evidence, waiting and unavailab
       }],
     },
   });
-  for (const text of ['Chưa đủ cơ sở', '2026-11-30T10:00:00Z', 'Chưa có tổng điểm', 'Chất lượng mã nguồn: Chưa cung cấp link repository', 'Có tài liệu kiểm thử: Thiếu biên bản test', 'Tóm tắt thật', 'Phát hiện thật', 'Khuyến nghị thật']) {
-    assert.ok(insufficient.includes(text), `missing: ${text}`);
+  for (const text of ['Không đạt thẩm định', '2026-11-30T10:00:00Z', 'Chưa có tổng điểm', 'Chất lượng mã nguồn: Chưa cung cấp link repository', 'Có tài liệu kiểm thử: Thiếu biên bản test', 'Tóm tắt thật', 'Phát hiện thật', 'Khuyến nghị thật']) {
+    assert.ok(historical.includes(text), `missing: ${text}`);
   }
-  assert.ok(!insufficient.includes('Đạt thẩm định'));
-  assert.ok(!insufficient.includes('0/100'));
+  assert.ok(!historical.includes('Đạt thẩm định'));
+  assert.ok(!historical.includes('0/100'));
   const waiting = renderResult({ detail: detail({ payments: [{ status: 1 }] }), result: null });
   assert.ok(waiting.includes('Đang chờ kết luận thẩm định'));
   assert.ok(!waiting.includes('✓ Đạt thẩm định'));
@@ -177,10 +177,7 @@ test('S07 resumes existing dossier, hides locked cancellation and exposes final 
   const final = render(detail({ verification: { status: 2 } }));
   assert.ok(final.includes('Không đạt thẩm định') && final.includes('Xem kết quả thẩm định'));
   assert.ok(!final.includes('Hủy hồ sơ') && !final.includes('Chọn lịch xác minh'));
-  const insufficient = render(detail({ verification: { status: 4 } }));
-  assert.ok(insufficient.includes('Chưa đủ cơ sở') && insufficient.includes('Xem kết quả thẩm định'));
-  assert.ok(!insufficient.includes('Đạt thẩm định') && !insufficient.includes('Hủy hồ sơ') && !insufficient.includes('Chọn lịch xác minh'));
-  assert.equal(helper.dossierSteps(detail({ verification: { status: 4 } }))[4].done, true);
+  assert.equal(helper.dossierSteps(detail({ verification: { status: 2 } }))[4].done, true);
 });
 
 test('dossier polling performs GET only, pauses in background and aborts on blur', async () => {
@@ -217,9 +214,9 @@ test('dossier polling performs GET only, pauses in background and aborts on blur
   assert.equal(timers.size, 0);
 });
 
-test('ProjectHub VerificationResultPanel and helpers support status 4 with null totalScore', () => {
+test('ProjectHub VerificationResultPanel and helpers support a historical failed report with null totalScore', () => {
   const levelHelpers = load('src/utils/project-verification.ts');
-  assert.equal(levelHelpers.level2Label(detail({ verification: { status: 4 } }), true), 'Chưa đủ cơ sở');
+  assert.equal(levelHelpers.level2Label(detail({ verification: { status: 2 } }), true), 'Không đạt thẩm định');
   const box = ({ children }) => React.createElement('div', null, children);
   const noop = new Proxy(() => null, { get: () => noop });
   const hub = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
@@ -241,6 +238,7 @@ test('ProjectHub VerificationResultPanel and helpers support status 4 with null 
     '@/utils/project-overview-content': { overviewGuides: {} },
     './ProjectReceivedInvitation': { ProjectReceivedInvitation: box },
     '../github/ProjectGitMemberRows': { ProjectGitMemberRows: box },
+    '../insights/ProjectGitInsightsPanel': { ProjectGitInsightsPanel: box },
     '../contribution/ProjectContributionPanel': { ProjectContributionPanel: box },
     './ProjectSettingsPanel': { ProjectSettingsPanel: box },
     './ProjectDocumentsPanel': { ProjectDocumentsPanel: box },
@@ -259,7 +257,7 @@ test('ProjectHub VerificationResultPanel and helpers support status 4 with null 
   });
   const html = renderToStaticMarkup(React.createElement(hub.VerificationResultPanel, {
     result: {
-      status: 4,
+      status: 2,
       finalizedAt: '2026-11-30T11:00:00Z',
       finalizedByUserId: null,
       reports: [{
@@ -271,7 +269,7 @@ test('ProjectHub VerificationResultPanel and helpers support status 4 with null 
         submittedAt: '2026-11-30T11:00:00Z',
         assessment: {
           totalScore: null,
-          outcome: 4,
+          outcome: 2,
           rubric: { code: 'r', version: '1', passingScore: 65, criteria: [{ code: 'deploy', name: 'Triển khai', weight: 30 }], conditions: [] },
           scores: [{ code: 'deploy', score: null, reason: 'Chưa có link bản chạy thử', evidence: null }],
           conditions: [],
@@ -279,7 +277,7 @@ test('ProjectHub VerificationResultPanel and helpers support status 4 with null 
       }],
     },
   }));
-  for (const text of ['Kết quả thẩm định', 'Chưa đủ cơ sở', '2026-11-30T11:00:00Z', 'Chưa có tổng điểm', 'Triển khai: Chưa có link bản chạy thử', 'Chưa đủ minh chứng vận hành', 'Thiếu log triển khai', 'Bổ sung video demo']) {
+  for (const text of ['Kết quả thẩm định', 'Không đạt thẩm định', '2026-11-30T11:00:00Z', 'Chưa có tổng điểm', 'Triển khai: Chưa có link bản chạy thử', 'Chưa đủ minh chứng vận hành', 'Thiếu log triển khai', 'Bổ sung video demo']) {
     assert.ok(html.includes(text), `missing: ${text}`);
   }
   assert.ok(!html.includes('Đạt thẩm định'));
