@@ -34,11 +34,11 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
 
 test('profile cards display the supplied verification outcome in Vietnamese', () => {
   for (const [projectId, status, expected] of [
-    ['project-id', 1, 'Đạt chuẩn'],
-    ['project-id', 'Verified', 'Đạt chuẩn'],
+    ['project-id', 1, 'Đạt thẩm định'],
+    ['project-id', 'Verified', 'Đạt thẩm định'],
     ['project-id', 'Pending', 'Chờ thẩm định'],
     ['project-id', 'Failed', 'Không đạt'],
-    ['project-id', 'InsufficientEvidence', 'Chưa đủ cơ sở đánh giá'],
+    ['project-id', 'InsufficientEvidence', undefined],
     ['project-id', 'Cancelled', 'Đã hủy'],
     ['project-id', undefined, undefined],
     [null, 1, undefined],
@@ -53,7 +53,7 @@ test('profile cards display the supplied verification outcome in Vietnamese', ()
 test('assessor link opens the assessor user ID without opening the project card', () => {
   const verification = { status: 'Verified', assessor: { userId: 'assessor-id', fullName: 'Nguyễn An' } };
   const { card, navigations } = renderCard({ verification });
-  const assessor = card.props.footer.props.children[1];
+  const assessor = card.props.footer.props.children.find(child => child?.type?.name === "PortfolioProjectAssessor");
   const link = assessor.type(assessor.props);
   let stopped = false;
   link.props.onPress({ stopPropagation: () => { stopped = true; } });
@@ -62,7 +62,7 @@ test('assessor link opens the assessor user ID without opening the project card'
     { pathname: '/profile/view/[id]', params: { id: 'assessor-id', source: 'portfolio-assessor' } },
   ]);
 
-  const missing = renderCard({ verification: { status: 'Verified' } }).card.props.footer.props.children[1];
+  const missing = renderCard({ verification: { status: 'Verified' } }).card.props.footer.props.children.find(child => child?.type?.name === "PortfolioProjectAssessor");
   assert.equal(missing.type(missing.props), null);
 });
 
@@ -98,7 +98,7 @@ test('verification badge reserves height only when requested for unverified card
   const verified = { projectId: 'p2', title: 'Verified', technologies: [], verification: { status: 1 } };
   const badge = details.PortfolioProjectVerificationBadge({ project: verified, reserveSpace: true });
   assert.equal(badge.type, 'Text');
-  assert.equal(badge.props.children, 'Đạt chuẩn');
+  assert.equal(badge.props.children, 'Đạt thẩm định');
 });
 
 test('gallery reserves verification space across multi-column rows containing a verified project', () => {
@@ -126,4 +126,18 @@ test('gallery reserves verification space across multi-column rows containing a 
   assert.deepEqual([...twoColCards.map(c => c.props.reserveVerificationSpace)], [true, true, false]);
   const oneColCards = findCards(gallery.ProfileProjectsGallery({ projects, theme: {}, width: 400, heading: () => null }));
   assert.deepEqual([...oneColCards.map(c => c.props.reserveVerificationSpace)], [false, false, false]);
+});
+
+test('portfolio cards display only the score supplied for that project, including zero', () => {
+  for (const [verification, expected] of [
+    [{ status: 'Verified', totalScore: 80 }, 'Điểm thẩm định: 80/100'],
+    [{ status: 'Failed', totalScore: 0 }, 'Điểm thẩm định: 0/100'],
+    [{ status: 'Failed', totalScore: null }, undefined],
+    [{ status: 'Verified' }, undefined],
+    [undefined, undefined],
+  ]) {
+    const { card } = renderCard({ verification });
+    const score = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectScore');
+    assert.equal(score.type(score.props)?.props.children.flat().join(''), expected);
+  }
 });

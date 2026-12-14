@@ -3,7 +3,7 @@ import { apiRequest } from '@/services/api';
 import type { ConcludedVerificationStatus, VerificationDetail, VerificationPage, VerificationPackage, MeetingSlots, MeetingSlot, VerificationFinalResult } from '@/types/project-verification';
 
 const isConcludedStatus = (status: number): status is ConcludedVerificationStatus =>
-  status === 1 || status === 2 || status === 4;
+  status === 1 || status === 2;
 
 const base = () => `${API_URL.endsWith('/api') ? '' : '/api'}/projects`;
 const id = (value: string) => {

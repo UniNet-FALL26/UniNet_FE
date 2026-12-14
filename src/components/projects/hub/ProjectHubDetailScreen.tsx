@@ -6,7 +6,7 @@ import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { VerificationFinalResult } from '@/types/project-verification';
 import { ds, verificationDate } from '@/components/projects/VerificationDossierUI';
-import { insufficientEvidenceReasons, verificationTotalScoreLabel } from '@/utils/project-verification';
+import { unassessedItemReasons, verificationTotalScoreLabel } from '@/utils/project-verification';
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
 import { projectDisplayMembers } from '@/utils/project-members';
 import { useAuthStore } from '@/store/auth.store';
@@ -241,14 +241,10 @@ function InfoRow({ label, icon, children }: { label: string; icon: HubIconName; 
 export function VerificationResultPanel({ result }: { result: VerificationFinalResult }) {
   const label = result.status === 1
     ? 'Đạt thẩm định'
-    : result.status === 4
-      ? 'Chưa đủ cơ sở'
-      : 'Không đạt thẩm định';
+    : 'Không đạt thẩm định';
   const badgeStyle = result.status === 1
     ? ds.resultSuccess
-    : result.status === 4
-      ? ds.resultWarning
-      : ds.resultFailed;
+    : ds.resultFailed;
   return <View style={{ gap: 14 }}>
     <HubPanel title="Kết quả thẩm định" icon="check">
       <Text style={[ds.resultBadge, badgeStyle]}>
@@ -258,7 +254,7 @@ export function VerificationResultPanel({ result }: { result: VerificationFinalR
     </HubPanel>
     {result.reports.map((report, index) => {
       const assessment = report.assessment;
-      const insufficientReasons = insufficientEvidenceReasons(assessment);
+      const unassessedReasons = unassessedItemReasons(assessment);
 
       return <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
         <Text style={ds.small}>Nộp lúc {verificationDate(report.submittedAt)}</Text>
@@ -268,10 +264,10 @@ export function VerificationResultPanel({ result }: { result: VerificationFinalR
             <Text selectable style={ds.body}>
               {verificationTotalScoreLabel(assessment.totalScore)}
             </Text>
-            {!!insufficientReasons.length && (
+            {!!unassessedReasons.length && (
               <View style={{ gap: 4, marginTop: 4 }}>
-                <Text style={ds.small}>Lý do chưa đủ cơ sở / thiếu minh chứng:</Text>
-                {insufficientReasons.map((item, idx) => (
+                <Text style={ds.small}>Nhận xét về các mục chưa đánh giá:</Text>
+                {unassessedReasons.map((item, idx) => (
                   <Text key={`${item.label}-${idx}`} selectable style={ds.body}>
                     • {item.label}: {item.reason}
                   </Text>

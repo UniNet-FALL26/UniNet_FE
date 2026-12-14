@@ -6,9 +6,9 @@ import { colors } from '@/constants/colors';
 import { assessorService, type AvailabilitySlot } from '@/services/assessor.service';
 import { ApiError } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
-import { calendarDays, loadCalendarAvailability, sameCalendarDay, slotsOnDay } from '@/utils/assessor-calendar';
+import { calendarDays, loadCalendarAvailability, sameCalendarDay, slotsOnDay, AVAILABILITY_TIME_ZONE, vietnamCalendarDay, vietnamDateTime, vietnamDayStart } from '@/utils/assessor-calendar';
 import { Button } from '@/components/ui/Button';
-import { AssessorState, assessorDate } from './assessor-ui';
+import { AssessorState } from './assessor-ui';
 import { AvailabilityEditorDialog } from './AvailabilityEditorDialog';
 import { WorkMonthCalendar } from './WorkMonthCalendar';
 import { workScheduleStyles as s } from './work-schedule.styles';
@@ -17,8 +17,8 @@ export function WorkScheduleScreen() {
   const { account } = useAuthStore();
   const width = useWindowDimensions().width, narrow = width < 700, stacked = width < 760;
   const [now, setNow] = useState(() => new Date());
-  const [selected, setSelected] = useState(() => new Date(new Date().setHours(0, 0, 0, 0)));
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [selected, setSelected] = useState(() => vietnamCalendarDay(new Date()));
+  const [month, setMonth] = useState(() => vietnamCalendarDay(new Date()));
   const [attempt, setAttempt] = useState(0), [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState<{ key: string; rows: AvailabilitySlot[] } | null>(null);
   const [error, setError] = useState(''), [actionError, setActionError] = useState(''), [notice, setNotice] = useState('');
@@ -28,7 +28,7 @@ export function WorkScheduleScreen() {
   useEffect(() => { identity.current = account?.id; return () => { identity.current = undefined; }; }, [account?.id]);
   const range = useMemo(() => {
     const days = calendarDays(month), last = days[days.length - 1];
-    return { from: days[0], to: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1) };
+    return { from: vietnamDayStart(days[0]), to: new Date(vietnamDayStart(last).getTime() + 86400000) };
   }, [month]);
   const key = `${account?.id}:${range.from.toISOString()}:${attempt}`;
   useFocusEffect(useCallback(() => {
@@ -56,10 +56,11 @@ export function WorkScheduleScreen() {
   const openEditor = (slot?: AvailabilitySlot) => {
     const current = new Date();
     setNow(current); setEditingId(slot?.id || null); setActionError(''); setNotice(''); setDeleting(null);
-    const from = new Date(selected);
-    from.setHours(sameCalendarDay(selected, current) ? Math.min(current.getHours() + 1, 23) : 9, 0, 0, 0);
-    setStart(slot?.startAt || from.toISOString());
-    setEnd(slot?.endAt || new Date(from.getTime() + 3600000).toISOString());
+    const earliest = vietnamDayStart(selected).getTime() + 8 * 3600000;
+    const nextHalfHour = (Math.floor(current.getTime() / 1800000) + 1) * 1800000;
+    const from = Math.max(earliest, nextHalfHour);
+    setStart(slot?.startAt || vietnamDateTime(new Date(from)));
+    setEnd(slot?.endAt || vietnamDateTime(new Date(from + 3600000)));
     setEditorOpen(true);
   };
   const save = () => {
@@ -72,44 +73,46 @@ export function WorkScheduleScreen() {
     if (to.getTime() - from.getTime() > 31 * 86400000) { setActionError('Khung giờ không được dài quá 31 ngày.'); return; }
     if (to.getTime() > Date.now() + 365 * 86400000) { setActionError('Chỉ được đăng ký khung giờ trong 365 ngày tới.'); return; }
     void mutate(async () => {
-      if (editingId) await assessorService.updateAvailability(editingId, from.toISOString(), to.toISOString());
-      else await assessorService.saveAvailability(from.toISOString(), to.toISOString());
+      if (editingId) await assessorService.updateAvailability(editingId, vietnamDateTime(from), vietnamDateTime(to));
+      else await assessorService.saveAvailability(vietnamDateTime(from), vietnamDateTime(to));
       if (identity.current === account?.id) {
         setEditorOpen(false); setEditingId(null);
-        const day = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+        const day = vietnamCalendarDay(from);
         setSelected(day);
         if (day.getMonth() !== month.getMonth() || day.getFullYear() !== month.getFullYear()) setMonth(new Date(day.getFullYear(), day.getMonth(), 1));
       }
     }, 'Đã lưu khung giờ làm việc.');
   };
-  const nextDay = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + 1);
-  const canAdd = nextDay > now && selected.getTime() < now.getTime() + 365 * 86400000;
-  const time = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const selectedStart = vietnamDayStart(selected).getTime();
+  const nextStart = (Math.floor(now.getTime() / 1800000) + 1) * 1800000;
+  const canAdd = nextStart < selectedStart + 86400000 && selectedStart < now.getTime() + 365 * 86400000;
+  const dateTime = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: AVAILABILITY_TIME_ZONE });
+  const time = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: AVAILABILITY_TIME_ZONE });
   return <View style={s.page}><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, narrow && s.mobileContent]}>
     <View style={s.heading}>
       <View style={s.headingIcon}><SymbolView name={{ ios: 'calendar', android: 'event', web: 'event' }} size={24} tintColor={colors.primary} /></View>
       <View style={s.headingCopy}><Text role="heading" aria-level={1} style={s.title}>Lịch làm việc của tôi</Text><Text style={s.muted}>Chọn ngày để xem và quản lý khung giờ nhận thẩm định.</Text></View>
-      <Button title="Hôm nay" variant="outline" disabled={busy} style={buttonStyle} textStyle={s.buttonText} onPress={() => { const today = new Date(); today.setHours(0, 0, 0, 0); selectDay(today); }} />
+      <Button title="Hôm nay" variant="outline" disabled={busy} style={buttonStyle} textStyle={s.buttonText} onPress={() => selectDay(vietnamCalendarDay(new Date()))} />
     </View>
     <View role="note" accessibilityLabel="Lưu ý đăng ký lịch thẩm định" style={s.guidelineBox}>
       <View style={s.guidelineIcon}><SymbolView name={{ ios: 'info.circle.fill', android: 'info', web: 'info' }} size={18} tintColor={colors.primary} /></View>
       <View style={s.guidelineCopy}>
         <Text style={s.guidelineTitle}>Lưu ý đăng ký lịch thẩm định</Text>
-        <Text style={s.guidelineText}>Để giúp việc thẩm định dự án diễn ra suôn sẻ, vui lòng đăng ký lịch thẩm định trong khoảng từ 8h sáng cho đến 5h chiều, từ thứ 2 đến thứ 7. Chủ nhật vẫn đăng ký được nhưng sẽ không chọn lịch được.</Text>
+        <Text style={s.guidelineText}>Vui lòng đăng ký lịch rảnh trong khung 08:00–22:00 (giờ Việt Nam), từ thứ Hai đến Chủ nhật. Sinh viên có thể chọn các ca còn trống trong khung giờ bạn đã đăng ký.</Text>
       </View>
     </View>
     <View style={[s.calendarLayout, stacked && s.stackedLayout]}>
-      <View style={stacked ? s.calendarFullWidth : s.calendarColumn}><WorkMonthCalendar month={month} selected={selected} today={now} rows={rows || []} disabled={busy} onSelect={selectDay} onMonthChange={direction => selectDay(new Date(month.getFullYear(), month.getMonth() + direction, 1))} /></View>
+      <View style={stacked ? s.calendarFullWidth : s.calendarColumn}><WorkMonthCalendar month={month} selected={selected} today={vietnamCalendarDay(now)} rows={rows || []} disabled={busy} onSelect={selectDay} onMonthChange={direction => selectDay(new Date(month.getFullYear(), month.getMonth() + direction, 1))} /></View>
       <View role="region" accessibilityLabel="Khung giờ trong ngày" style={[s.card, s.dayPanel]}>
-        <View style={s.heading}><SymbolView name={{ ios: 'calendar', android: 'event', web: 'event' }} size={19} tintColor={colors.primary} /><View style={s.headingCopy}><Text role="heading" aria-level={2} style={s.sectionTitle}>Lịch làm việc ngày {selected.toLocaleDateString('vi-VN')}</Text><Text style={s.small}>{rows && !error ? `${dayRows.length} khung giờ đã đăng ký` : 'Giờ hiển thị theo thiết bị của bạn'}</Text></View></View>
+        <View style={s.heading}><SymbolView name={{ ios: 'calendar', android: 'event', web: 'event' }} size={19} tintColor={colors.primary} /><View style={s.headingCopy}><Text role="heading" aria-level={2} style={s.sectionTitle}>Lịch làm việc ngày {selected.toLocaleDateString('vi-VN')}</Text><Text style={s.small}>{rows && !error ? `${dayRows.length} khung giờ đã đăng ký` : 'Giờ Việt Nam (UTC+07:00)'}</Text></View></View>
         {!!notice && <Text accessibilityRole="alert" style={s.link}>{notice}</Text>}
         {!!actionError && !editorOpen && <Text accessibilityRole="alert" style={s.error}>{actionError}</Text>}
         {error ? <AssessorState error={error} retry={() => setAttempt(value => value + 1)} /> : !rows ? <AssessorState loading /> : <>
           {!dayRows.length ? <View style={s.dayEmpty}><SymbolView name={{ ios: 'clock', android: 'schedule', web: 'schedule' }} size={25} tintColor={colors.textMuted} /><Text style={s.muted}>Chưa có khung giờ đăng ký trong ngày này.</Text></View> : dayRows.map(slot => {
-            const crossDay = !sameCalendarDay(new Date(slot.startAt), new Date(slot.endAt));
+            const crossDay = !sameCalendarDay(vietnamCalendarDay(slot.startAt), vietnamCalendarDay(slot.endAt));
             return <View key={slot.id} style={s.slotRow}>
               <SymbolView name={{ ios: 'clock', android: 'schedule', web: 'schedule' }} size={17} tintColor={colors.textSecondary} />
-              <View style={s.slotCopy}><Text style={s.date}>{time(slot.startAt)} – {time(slot.endAt)}</Text>{crossDay && <Text style={s.small}>{assessorDate(slot.startAt)} — {assessorDate(slot.endAt)}</Text>}</View>
+              <View style={s.slotCopy}><Text style={s.date}>{time(slot.startAt)} – {time(slot.endAt)}</Text>{crossDay && <Text style={s.small}>{dateTime(slot.startAt)} — {dateTime(slot.endAt)}</Text>}</View>
               <View style={s.slotActions}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Chỉnh sửa khung giờ ${time(slot.startAt)}`} disabled={busy} onPress={() => openEditor(slot)} style={({ pressed, hovered }) => [s.iconButton, (pressed || hovered) && s.editHover]}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={17} tintColor={colors.primary} /></Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Xóa khung giờ ${time(slot.startAt)}`} disabled={busy} onPress={() => { setDeleting(slot.id); setActionError(''); setEditorOpen(false); setEditingId(null); }} style={({ pressed, hovered }) => [s.iconButton, (pressed || hovered) && s.deleteHover]}><SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} size={17} tintColor={colors.error} /></Pressable>
@@ -118,7 +121,7 @@ export function WorkScheduleScreen() {
             </View>;
           })}
           <Button title="Thêm khung giờ cho ngày này" variant="outline" disabled={busy || !canAdd} onPress={() => openEditor()} style={{ ...buttonStyle, width: '100%' }} textStyle={{ ...s.buttonText, color: colors.primary }} leadingIcon={<SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} size={17} tintColor={colors.primary} />} />
-          {!canAdd && <Text style={s.small}>Chỉ đăng ký khung giờ trong 365 ngày tới.</Text>}
+          {!canAdd && <Text style={s.small}>Hãy chọn thời gian còn lại trong 365 ngày tới.</Text>}
         </>}
       </View>
     </View>

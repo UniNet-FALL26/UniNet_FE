@@ -1,10 +1,10 @@
 import type { AssessmentResult } from '@/services/assessor.service';
 
-export type VerificationStatus = 0 | 1 | 2 | 3 | 4;
-export type ConcludedVerificationStatus = 1 | 2 | 4;
-export const CONCLUDED_VERIFICATION_STATUSES = [1, 2, 4] as const;
+export type VerificationStatus = 0 | 1 | 2 | 3;
+export type ConcludedVerificationStatus = 1 | 2;
+export const CONCLUDED_VERIFICATION_STATUSES = [1, 2] as const;
 export function isConcludedVerificationStatus(status: number | null | undefined): status is ConcludedVerificationStatus {
-  return status === 1 || status === 2 || status === 4;
+  return status === 1 || status === 2;
 }
 
 export type ProjectEvidenceSnapshot = { content: string; documents: { id: string; uploadedFileId: string; fileUrl: string; publicId: string; resourceType: string; fileName: string; format: string; sizeBytes: number }[] };

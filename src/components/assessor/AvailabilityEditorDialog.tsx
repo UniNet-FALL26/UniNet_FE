@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { colors } from '@/constants/colors';
 import { Button } from '@/components/ui/Button';
 import { AvailabilityTimePicker } from './AvailabilityTimePicker';
-import { sameCalendarDay } from '@/utils/assessor-calendar';
+import { sameCalendarDay, vietnamCalendarDay, AVAILABILITY_TIME_ZONE } from '@/utils/assessor-calendar';
 import { workScheduleStyles as s } from './work-schedule.styles';
 
 export function AvailabilityEditorDialog({ editing, start, end, day, busy, error, onStartChange, onEndChange, onSave, onClose }: {
@@ -18,14 +18,14 @@ export function AvailabilityEditorDialog({ editing, start, end, day, busy, error
   return <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={local.overlay}>
       <View role="dialog" aria-modal accessibilityViewIsModal accessibilityLabel={title} style={local.dialog}>
-        <View style={local.header}><View style={s.headingCopy}><Text role="heading" aria-level={2} style={s.sectionTitle}>{title}</Text><Text style={s.small}>Giờ hiển thị theo thiết bị của bạn.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Đóng popup khung giờ" disabled={busy} onPress={close} style={({ pressed }) => [s.iconButton, pressed && s.pressed]}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={19} tintColor={colors.textSecondary} /></Pressable></View>
+        <View style={local.header}><View style={s.headingCopy}><Text role="heading" aria-level={2} style={s.sectionTitle}>{title}</Text><Text style={s.small}>Giờ Việt Nam (UTC+07:00). Chọn phút 00 hoặc 30.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Đóng popup khung giờ" disabled={busy} onPress={close} style={({ pressed }) => [s.iconButton, pressed && s.pressed]}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={19} tintColor={colors.textSecondary} /></Pressable></View>
         <ScrollView keyboardShouldPersistTaps="handled" style={local.scroll} contentContainerStyle={local.body}>
           <View style={local.selectedDay}><SymbolView name={{ ios: 'calendar', android: 'event', web: 'event' }} size={17} tintColor={colors.primary} /><Text style={s.body}>{day.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</Text></View>
           <View style={local.timeFields}>
           <AvailabilityTimePicker label="Giờ bắt đầu" value={start} onChange={onStartChange} disabled={busy} />
           <AvailabilityTimePicker label="Giờ kết thúc" value={end} onChange={onEndChange} disabled={busy} />
           </View>
-          {!sameCalendarDay(new Date(start), new Date(end)) && <Text style={s.small}>Khung giờ nhiều ngày: {new Date(start).toLocaleDateString('vi-VN')} – {new Date(end).toLocaleDateString('vi-VN')}. Thay đổi giờ giữ nguyên các ngày này.</Text>}
+          {!sameCalendarDay(vietnamCalendarDay(start), vietnamCalendarDay(end)) && <Text style={s.small}>Khung giờ nhiều ngày: {new Date(start).toLocaleDateString('vi-VN', { timeZone: AVAILABILITY_TIME_ZONE })} – {new Date(end).toLocaleDateString('vi-VN', { timeZone: AVAILABILITY_TIME_ZONE })}. Thay đổi giờ giữ nguyên các ngày này.</Text>}
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
         </ScrollView>
         <View style={local.footer}><Button title="Hủy" variant="outline" disabled={busy} style={buttonStyle} textStyle={s.buttonText} onPress={close} /><Button title={editing ? 'Lưu thay đổi' : 'Lưu khung giờ'} loading={busy} disabled={!start || !end} style={buttonStyle} textStyle={s.buttonText} onPress={onSave} /></View>
