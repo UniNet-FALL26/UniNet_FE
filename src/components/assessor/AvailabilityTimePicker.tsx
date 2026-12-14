@@ -8,7 +8,7 @@ import { TimeWheel } from './TimeWheel';
 
 const pad = (number: number) => String(number).padStart(2, '0');
 const hours = Array.from({ length: 24 }, (_, index) => index);
-const minutes = [0, 30];
+const minutes = Array.from({ length: 60 }, (_, index) => index);
 export function AvailabilityTimePicker({ label, value, disabled, onChange }: {
   label: string; value: string; disabled: boolean; onChange: (value: string) => void;
 }) {
