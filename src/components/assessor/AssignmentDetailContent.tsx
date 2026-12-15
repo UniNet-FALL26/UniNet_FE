@@ -29,7 +29,7 @@ export function DetailHeader({ data, tab, onTab, active, canReport }: { data: As
   ];
   return <>
     <View role="region" accessibilityLabel="Chi tiết thẩm định" style={[styles.hero, narrow && styles.mobileHero]}>
-      <View style={styles.heroMain}>{hasText(logoUrl) && !imageFailed && <Image source={{ uri: logoUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text><View style={styles.heroMeta}>{hasText(project.projectField) && <Text style={styles.heroSubtitle}>{project.projectField}</Text>}</View></View></View>
+      <View style={styles.heroMain}>{hasText(logoUrl) && !imageFailed && <Image source={{ uri: logoUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text></View></View>
       <View style={styles.heroStatus}><AssignmentStatus status={assignment.status} compact />{report?.submittedAt && <><Text style={styles.heroSubtitle}>Đã gửi báo cáo chính thức</Text><Text style={styles.heroSubtitle}>{assessorDate(report.submittedAt)}</Text></>}</View>
     </View>
     <View style={styles.steps}>{steps.map((step, i) => <View key={step.title} style={[styles.step, narrow && styles.mobileStep]}><View style={[styles.stepMark, step.done && (i === 2 ? styles.greenMark : styles.blueMark)]}><Text style={[styles.stepNumber, step.done && styles.white]}>{step.done ? '✓' : i + 1}</Text></View><View style={[styles.progressStepCopy, narrow && styles.mobileStepCopy]}><Text style={styles.stepTitle}>{step.title}</Text>{step.value && <Text style={styles.small}>{assessorDate(step.value)}</Text>}</View></View>)}</View>
@@ -93,7 +93,6 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
   const summary = project.description?.trim() || external?.description;
   const externalDates = [projectDate(external?.startDate), projectDate(external?.endDate)].filter(Boolean);
   const info = [
-    ['Lĩnh vực', project.projectField?.trim() || external?.projectField],
     ['Chuyên ngành', project.specialization?.name],
     ['Thời điểm lưu phiên bản', data.projectSnapshotCapturedAt && assessorDate(data.projectSnapshotCapturedAt)],
     ['Ngày phân công', assignment.assignedAt && assessorDate(assignment.assignedAt)],
@@ -110,18 +109,6 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
           {hasText(external.submitterContribution) && <Text style={styles.body}>{external.submitterContribution}</Text>}
         </DetailSection>}
       <ProjectDossier project={project} onLinkError={onLinkError} />
-      <DetailSection title="Kỹ năng dự án">
-        {project.skills?.length ? <View style={styles.skillList}>{project.skills.map(skill => (
-          <View key={skill.skillId} style={styles.skillChip}>
-            <ProfileSkillIcon name={skill.skillName} iconUrl={skill.iconUrl} bundledFallback style={styles.skillIcon} />
-            <View style={styles.personCopy}>
-              <Text style={styles.bold}>{skill.skillName}</Text>
-              {hasText(skill.category) && <Text style={styles.small}>{skill.category}</Text>}
-              {skill.minLevel != null && <Text style={styles.small}>Cấp độ tối thiểu: {skill.minLevel}</Text>}
-            </View>
-          </View>
-        ))}</View> : <Text style={styles.small}>Chưa có thông tin kỹ năng.</Text>}
-      </DetailSection>
       <DetailSection title="Trưởng nhóm">
         {project.leader ? <PersonIdentity person={project.leader} role={project.leader.role} />
           : <Text style={styles.body}>{external?.leaderName?.trim() || 'Chưa có thông tin trưởng nhóm.'}</Text>}
@@ -229,7 +216,7 @@ const styles = StyleSheet.create({
   heroMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 }, heroCopy: { flex: 1, gap: 4 },
   projectImage: { width: 44, height: 44, borderRadius: 6 }, eyebrow: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
   heroTitle: { color: colors.textPrimary, fontSize: 20, lineHeight: 27, fontWeight: '600' }, mobileHeroTitle: { fontSize: 18, lineHeight: 25 },
-  heroMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, heroSubtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 18 }, heroStatus: { alignItems: 'flex-start', gap: 4 },
+  heroSubtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 18 }, heroStatus: { alignItems: 'flex-start', gap: 4 },
   steps: { flexDirection: 'row', gap: 10, borderRadius: 8, padding: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border },
   step: { flex: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, mobileStep: { flexDirection: 'column', gap: 6 },
   progressStepCopy: { minWidth: 0, flexShrink: 1, gap: 2 }, mobileStepCopy: { alignItems: 'center' }, stepCopy: { flex: 1, gap: 3 },
