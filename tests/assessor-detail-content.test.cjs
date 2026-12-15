@@ -31,6 +31,8 @@ test('zero scores and failed conditions remain visible; blank report fields stay
 test('assignment details display project resources and preserve calendar dates', () => {
   const data = base();
   data.project.technologies = ['React'];
+  data.project.projectField = 'Công nghệ giáo dục';
+  data.project.skills = [{ skillId: 'react', skillName: 'React' }];
   data.project.specialization = { name: 'Kỹ thuật phần mềm' };
   data.project.details = {
     description: 'Mô tả chi tiết từ Project Hub',
@@ -42,6 +44,8 @@ test('assignment details display project resources and preserve calendar dates',
     links: [{ label: 'Tài liệu dự án', url: 'https://example.com/docs' }],
   };
   const rendered = text(out.ProjectInformation({ data, onLinkError: () => {} }));
+  assert.equal(rendered.match(/React/g)?.length, 1);
+  assert.doesNotMatch(rendered, /Kỹ năng dự án|Lĩnh vực|Công nghệ giáo dục/);
   for (const label of ['React', 'Kỹ thuật phần mềm', '09/12/2026', 'Lập lịch', 'Đã bàn giao bản demo', 'Demo.pdf', 'Hình minh họa', 'Tài liệu dự án']) {
     assert.ok(rendered.includes(label), label);
   }
