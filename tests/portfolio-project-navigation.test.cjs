@@ -17,7 +17,7 @@ function loadComponent(filename, resolve) {
   return exports;
 }
 
-function renderCard({ projectId = 'project / 123', thumbnail = false, editing = null, onNavigate, verification } = {}) {
+function renderCard({ projectId = 'project / 123', thumbnail = false, editing = null, onNavigate, verification, role, completedAt } = {}) {
   const navigations = [];
   const details = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
   const exports = loadComponent('PortfolioProjectCard', name => {
@@ -28,9 +28,19 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
     if (name.endsWith('/ProjectHubUI')) return { HubIcon: 'HubIcon', hubColors: {} };
     return {};
   });
-  const card = exports.PortfolioProjectCard({ project: { projectId, title: 'Profile project', technologies: [], verification }, width: 300, theme: {}, thumbnail, onNavigate });
+  const card = exports.PortfolioProjectCard({ project: { projectId, title: 'Profile project', technologies: [], verification, role, completedAt }, width: 300, theme: {}, thumbnail, onNavigate });
   return { card, navigations };
 }
+
+test('student role and completion date are last in the footer with or without verification', () => {
+  for (const verification of [undefined, { status: 'Verified', totalScore: 80 }]) {
+    const completedAt = '2026-12-14T12:00:00Z';
+    const { card } = renderCard({ verification, role: 'Developer', completedAt });
+    const metadata = card.props.footer.props.children.at(-1);
+    assert.equal(metadata.props.children[0].props.children[1].props.children, 'Developer');
+    assert.equal(metadata.props.children[1].props.children[1].props.children, new Date(completedAt).toLocaleDateString('vi-VN'));
+  }
+});
 
 test('profile cards display the supplied verification outcome in Vietnamese', () => {
   for (const [projectId, status, expected] of [
