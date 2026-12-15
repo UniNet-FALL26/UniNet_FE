@@ -21,19 +21,19 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     onOpen={project.projectId && !thumbnail && !editing ? () => { onNavigate?.(); router.push({ pathname: '/group/[id]', params: { id: project.projectId! } }); } : undefined}
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
-    independentFooter footer={<>
+    independentFooter footerStyle={styles.footer} footer={<>
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       <PortfolioProjectScore project={project} />
       <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
         onNavigate?.();
         router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } });
       }} />
-      {(!!role || date) && <View style={styles.meta}>
+      {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
+      <View style={styles.meta}>{!isSampleLink(project.url) && <PortfolioLink label="Xem chi tiết" url={project.url} theme={theme} thumbnail={thumbnail} subtle />}{!isSampleLink(project.githubUrl) && <PortfolioLink label="GitHub" url={project.githubUrl} theme={theme} thumbnail={thumbnail} subtle />}</View>
+      {(!!role || date) && <View style={[styles.meta, styles.bottomMeta]}>
         {!!role && <View style={styles.item}><HubIcon name="person" size={15} color={c.ink} /><Text style={styles.text}>{role}</Text></View>}
         {date && <View style={styles.item}><HubIcon name="calendar" size={15} color={c.ink} /><Text style={styles.text}>{date}</Text></View>}
       </View>}
-      {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
-      <View style={styles.meta}>{!isSampleLink(project.url) && <PortfolioLink label="Xem chi tiết" url={project.url} theme={theme} thumbnail={thumbnail} subtle />}{!isSampleLink(project.githubUrl) && <PortfolioLink label="GitHub" url={project.githubUrl} theme={theme} thumbnail={thumbnail} subtle />}</View>
     </>} />;
 }
-const styles = StyleSheet.create({ meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, item: { flexDirection: 'row', alignItems: 'center', gap: 6 }, text: { color: c.ink, fontSize: 11, lineHeight: 18 } });
+const styles = StyleSheet.create({ footer: { flexGrow: 1 }, bottomMeta: { marginTop: 'auto' }, meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, item: { flexDirection: 'row', alignItems: 'center', gap: 6 }, text: { color: c.ink, fontSize: 11, lineHeight: 18 } });
