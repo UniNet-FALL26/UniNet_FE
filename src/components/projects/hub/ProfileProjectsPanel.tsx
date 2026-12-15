@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useAuthStore } from '@/store/auth.store';
+import { projectVerificationService } from '@/services/project-verification.service';
+import type { Verification } from '@/types/project-verification';
 import { projectHubService } from '@/services/project-hub.service';
 import type { HubPage, HubProject } from '@/types/project-hub';
 import { CreateProjectModal } from './CreateProjectModal';
@@ -31,6 +33,38 @@ export function ProfileProjectsPanel({ initialCreate = false }: { initialCreate?
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
   }, [account?.id, page, attempt]));
+  const [reminders, setReminders] = useState<{ accountId: string; items: Verification[] }>();
+  useFocusEffect(useCallback(() => {
+    if (!account?.id) return;
+    const accountId = account.id;
+    let request: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      projectVerificationService.myMeetingReminders(controller.signal).then(items => {
+        if (!controller.signal.aborted) setReminders({ accountId, items });
+      }).catch(() => {
+        if (!controller.signal.aborted) setReminders(undefined);
+      }).finally(() => {
+        if (!controller.signal.aborted) timer = setTimeout(foreground, 30000);
+      });
+    };
+    const foreground = () => {
+      if (AppState.currentState === 'active' || Platform.OS === 'web' && document.visibilityState === 'visible') refresh();
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', foreground);
+    if (Platform.OS === 'web') document.addEventListener('visibilitychange', foreground);
+    return () => {
+      if (timer) clearTimeout(timer);
+      request?.abort();
+      subscription.remove();
+      if (Platform.OS === 'web') document.removeEventListener('visibilitychange', foreground);
+    };
+  }, [account?.id, attempt]));
   const data = result?.accountId === account?.id ? result?.page : null;
   const created = (project: HubProject) => {
     setCreating(false); setAttempt(value => value + 1); router.setParams({ new: undefined });
@@ -41,7 +75,8 @@ export function ProfileProjectsPanel({ initialCreate = false }: { initialCreate?
     {loading ? <View style={styles.state}><ActivityIndicator color={hubColors.primary} accessibilityLabel="Đang tải dự án" /><Text style={ui.muted}>Đang tải dự án của bạn…</Text></View>
       : error ? <View style={styles.state}><HubIcon name="warning" size={32} color={hubColors.error} /><Text accessibilityRole="alert" style={[ui.error, { textAlign: 'center' }]}>{error}</Text><HubAction title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data?.items.length ? <View style={styles.empty}><View style={styles.emptyIcon}><HubIcon name="folder" size={38} /></View><Text accessibilityRole="header" aria-level={2} style={styles.emptyTitle}>Mọi dự án đều bắt đầu từ một ý tưởng</Text><Text style={styles.emptyText}>Lưu lại dự án bạn đã thực hiện, hoặc bắt đầu một điều mới. Bạn có thể thêm chi tiết và mời mọi người cùng tham gia sau.</Text><HubAction title="Thêm dự án đầu tiên" icon="plus" variant="primary" onPress={() => setCreating(true)} /></View>
-      : <><View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>{data.items.map(project => <ProjectListCard key={project.id} project={project} width={cardWidth} />)}</View>{data.total > data.pageSize && <View style={styles.pagination}><HubAction title="Trang trước" icon="back" disabled={page <= 1} onPress={() => setPage(value => value - 1)} /><Text style={ui.muted}>{page} / {Math.ceil(data.total / data.pageSize)}</Text><HubAction title="Trang sau" icon="next" disabled={page * data.pageSize >= data.total} onPress={() => setPage(value => value + 1)} /></View>}</>}
+      : <><View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>{data.items.map(project => <ProjectListCard key={project.id} project={project} width={cardWidth} reminders={reminders?.accountId === account?.id
+        ? reminders?.items.filter(item => item.projectId?.toLowerCase() === project.id.toLowerCase()) : undefined} />)}</View>{data.total > data.pageSize && <View style={styles.pagination}><HubAction title="Trang trước" icon="back" disabled={page <= 1} onPress={() => setPage(value => value - 1)} /><Text style={ui.muted}>{page} / {Math.ceil(data.total / data.pageSize)}</Text><HubAction title="Trang sau" icon="next" disabled={page * data.pageSize >= data.total} onPress={() => setPage(value => value + 1)} /></View>}</>}
     {creating && <CreateProjectModal onClose={close} onCreated={created} />}
   </View>;
 }

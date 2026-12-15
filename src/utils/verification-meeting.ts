@@ -1,8 +1,11 @@
 import type { VerificationDetail } from '@/types/project-verification';
+import { scheduleTimestamp } from './verification-date';
 import type { MeetingResponse } from '@/types/verification-meeting';
 
 export function meetingState(detail: VerificationDetail, meeting: MeetingResponse | null = null, now = Date.now()) {
   const v = detail.verification;
+  const start = scheduleTimestamp(v.scheduledStartAt);
+  const end = scheduleTimestamp(v.scheduledEndAt);
   const active = detail.assignments.filter(a => a.status === 0 || a.status === 2);
   const assignment = active.length === 1 ? active[0] : null;
   const result = !!detail.finalResult || v.status === 1 || v.status === 2 || detail.assignments.some(a => !!a.report);
@@ -15,9 +18,9 @@ export function meetingState(detail: VerificationDetail, meeting: MeetingRespons
   else if (v.bookingStatus !== 2 || !v.bookingConfirmedAt) message = 'Lịch chưa được xác nhận. Vui lòng kiểm tra hồ sơ và thanh toán.';
   else if (active.length > 1) message = 'Có nhiều phân công đang hoạt động. Vui lòng liên hệ hỗ trợ để kiểm tra.';
   else if (!assignment) message = 'Đang chờ phân công chuyên gia thẩm định.';
-  else if (!v.scheduledStartAt || !v.scheduledEndAt || !Number.isFinite(Date.parse(v.scheduledStartAt)) || Date.parse(v.scheduledEndAt) <= Date.parse(v.scheduledStartAt) || !Number.isFinite(Date.parse(v.scheduledEndAt))) message = 'Lịch thẩm định không hợp lệ. Vui lòng liên hệ hỗ trợ.';
+  else if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) message = 'Lịch thẩm định không hợp lệ. Vui lòng liên hệ hỗ trợ.';
   const canRead = !message && !!assignment;
-  const waitingSeconds = canRead ? Math.max(0, Math.ceil((Date.parse(v.scheduledStartAt!) - now) / 1000)) : 0;
+  const waitingSeconds = canRead ? Math.max(0, Math.ceil((start - now) / 1000)) : 0;
   const early = waitingSeconds > 0;
   const completed = result || v.status !== 0 || !!detail.meetingEndAt || !!meeting?.meetingEndAt;
   return { assignment, result, completed, waitingSeconds, canRead, canJoin: canRead && !early,

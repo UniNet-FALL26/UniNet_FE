@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { specializationService, type Specialization } from '@/services/specialization.service';
+import { activeSpecializations } from '@/utils/project-specialization';
 import { projectHubService } from '@/services/project-hub.service';
 import { skillService, type SkillCatalogItem } from '@/services/skill.service';
 import { pickProjectAsset } from '@/utils/project-hub-files';
@@ -14,6 +16,21 @@ export function CreateProjectModal({ onClose, onCreated }: { onClose: () => void
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const status = 1;
+  const [specializationId, setSpecializationId] = useState('');
+  const [specializations, setSpecializations] = useState<Specialization[]>([]);
+  const [specializationAttempt, setSpecializationAttempt] = useState(0);
+  const [specializationState, setSpecializationState] = useState<'loading' | 'ready' | 'error'>('loading');
+  useEffect(() => {
+    const controller = new AbortController();
+    specializationService.getSpecializations(controller.signal).then(items => {
+      if (controller.signal.aborted) return;
+      setSpecializations(activeSpecializations(items));
+      setSpecializationState('ready');
+    }).catch(() => {
+      if (!controller.signal.aborted) setSpecializationState('error');
+    });
+    return () => controller.abort();
+  }, [specializationAttempt]);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [technologies, setTechnologies] = useState<string[]>([]);
   const [technology, setTechnology] = useState('');
@@ -50,7 +67,7 @@ export function CreateProjectModal({ onClose, onCreated }: { onClose: () => void
     if (!title.trim() || !description.trim()) { setError('Vui lòng nhập tên dự án và mô tả ngắn.'); return; }
     const names = technologies;
     setError(''); setSaving(true);
-    try { onCreated(await projectHubService.create({ title: title.trim(), description: description.trim(), logoUrl, technologies: names, status, visibility: 1 })); }
+    try { onCreated(await projectHubService.create({ title: title.trim(), description: description.trim(), logoUrl, technologies: names, status, visibility: 1, ...(specializationId ? { specializationId } : {}) })); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Chưa tạo được dự án. Vui lòng thử lại.'); }
     finally { setSaving(false); }
   };
@@ -75,6 +92,20 @@ export function CreateProjectModal({ onClose, onCreated }: { onClose: () => void
             })}{!options.length && <Text style={styles.help}>{technology.trim() ? 'Không có công nghệ phù hợp trong danh sách.' : 'Danh sách công nghệ hiện chưa có dữ liệu.'}</Text>}</View>}
           </View>
           <Text style={styles.help}>Bấm vào công nghệ để chọn hoặc bỏ chọn. Tối đa 20 mục.</Text>
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>Chuyên ngành (không bắt buộc)</Text>
+          {specializationState === 'loading' ? <ActivityIndicator accessibilityLabel="Đang tải chuyên ngành" />
+            : specializationState === 'error' ? <HubAction compact title="Tải lại danh sách chuyên ngành" onPress={() => { setSpecializationState('loading'); setSpecializationAttempt(value => value + 1); }} />
+            : <View accessibilityRole="radiogroup" accessibilityLabel="Chuyên ngành" style={styles.choices}>
+              {[{ id: '', name: 'Chưa chọn' }, ...specializations].map(item => {
+                const checked = specializationId === item.id;
+                return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked }} disabled={saving}
+                  onPress={() => setSpecializationId(item.id)} style={[styles.choice, checked && styles.selected]}>
+                  <Text style={styles.choiceText}>{item.name}</Text>
+                </Pressable>;
+              })}
+            </View>}
         </View>
         {!!error && <Text accessibilityRole="alert" style={[ui.error, { marginTop: 16 }]}>{error}</Text>}
       </View>

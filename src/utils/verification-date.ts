@@ -8,3 +8,7 @@ export function verificationDate(value?: string | null) {
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(value));
 }
+
+export function scheduleTimestamp(value?: string | null) {
+  return value && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? Date.parse(value) : NaN;
+}

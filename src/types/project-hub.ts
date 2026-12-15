@@ -34,7 +34,7 @@ export type HubProject = {
 export type HubPage = { items: HubProject[]; total: number; page: number; pageSize: number };
 export type HubProjectInput = {
   title: string; description: string; logoUrl?: string | null; technologies?: string[];
-  status?: number; visibility?: 0 | 1; submitterRole?: string;
+  status?: number; visibility?: 0 | 1; submitterRole?: string; specializationId?: string;
   details?: HubDetails;
   timeline?: { startDate: string | null; actualEndDate: string | null };
 };

@@ -5,8 +5,8 @@ import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { VerificationFinalResult } from '@/types/project-verification';
+import { VerificationReportContent } from '@/components/assessor/AssignmentDetailContent';
 import { ds, verificationDate } from '@/components/projects/VerificationDossierUI';
-import { unassessedItemReasons, verificationTotalScoreLabel } from '@/utils/project-verification';
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
 import { projectDisplayMembers } from '@/utils/project-members';
 import { useAuthStore } from '@/store/auth.store';
@@ -252,44 +252,11 @@ export function VerificationResultPanel({ result }: { result: VerificationFinalR
       </Text>
       {result.finalizedAt && <Text style={ds.body}>Thời điểm kết luận {verificationDate(result.finalizedAt)}</Text>}
     </HubPanel>
-    {result.reports.map((report, index) => {
-      const assessment = report.assessment;
-      const unassessedReasons = unassessedItemReasons(assessment);
-
-      return <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
-        <Text style={ds.small}>Nộp lúc {verificationDate(report.submittedAt)}</Text>
-        {assessment != null && (
-          <View style={ds.reportSectionBox}>
-            <Text style={ds.heading}>Tổng điểm</Text>
-            <Text selectable style={ds.body}>
-              {verificationTotalScoreLabel(assessment.totalScore)}
-            </Text>
-            {!!unassessedReasons.length && (
-              <View style={{ gap: 4, marginTop: 4 }}>
-                <Text style={ds.small}>Nhận xét về các mục chưa đánh giá:</Text>
-                {unassessedReasons.map((item, idx) => (
-                  <Text key={`${item.label}-${idx}`} selectable style={ds.body}>
-                    • {item.label}: {item.reason}
-                  </Text>
-                ))}
-              </View>
-            )}
-          </View>
-        )}
-        <View style={ds.reportBlueBox}>
-          <Text style={ds.heading}>Tóm tắt</Text>
-          <Text selectable style={ds.body}>{report.summary || 'Chưa có tóm tắt.'}</Text>
-        </View>
-        {report.findings && <View style={ds.reportSectionBox}>
-          <Text style={ds.heading}>Nhận định và phát hiện</Text>
-          <Text selectable style={ds.body}>{report.findings}</Text>
-        </View>}
-        {report.recommendations && <View style={ds.reportGreenBox}>
-          <Text style={ds.heading}>Khuyến nghị</Text>
-          <Text selectable style={ds.body}>{report.recommendations}</Text>
-        </View>}
-      </HubPanel>;
-    })}
+    {result.reports.map((report, index) => (
+      <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
+        <VerificationReportContent report={report} />
+      </HubPanel>
+    ))}
   </View>;
 }
 

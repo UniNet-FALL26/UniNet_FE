@@ -5,7 +5,7 @@ export type PortfolioIdentity = {
   universityName: string | null; major: string | null; organizationName: string | null; isVerified: boolean;
 };
 export type PortfolioSkill = { skillId?: string | null; level?: number | null; yearsOfExperience?: number | null; name: string; category: string; iconUrl?: string | null };
-export type PortfolioAssessor = { userId: string; fullName: string | null; nickname: string | null; avatarUrl: string | null };
+export type PortfolioAssessor = { userId?: string | null; fullName: string | null; nickname: string | null; avatarUrl: string | null };
 export type PortfolioProjectVerification = { id: string; status: number | string; finalizedAt: string | null; totalScore?: number | null; assessor?: PortfolioAssessor | null };
 export type PortfolioProject = {
   projectId?: string | null; title: string; description?: string | null; type?: string | null;

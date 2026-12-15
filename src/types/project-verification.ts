@@ -1,4 +1,4 @@
-import type { AssessmentResult } from '@/services/assessor.service';
+import type { AssessmentResult, AssessmentRubric, AssessorProject } from '@/services/assessor.service';
 
 export type VerificationStatus = 0 | 1 | 2 | 3;
 export type ConcludedVerificationStatus = 1 | 2;
@@ -23,7 +23,9 @@ export type EvidenceModeration = {
   policy: { version: string | null };
   attempts: { number: number; transient: boolean; errorCode: string | null; results: EvidenceCheck[] }[];
 };
+export type VerificationMeetingReminder = { startAt: string; remindAt: string; endAt: string };
 export type Verification = {
+  meetingReminder?: VerificationMeetingReminder | null;
   bookingConfirmedAt?: string | null;
   projectId?: string; projectTitle?: string; submittedAt?: string; createdAt?: string; updatedAt?: string;
   id: string; status: VerificationStatus; bookingStatus: number; reservedUntil: string | null;
@@ -31,19 +33,21 @@ export type Verification = {
 };
 export type VerificationPage = { page: number; pageSize: number; totalPages: number; totalItems: number; verifications: Verification[] };
 export type VerificationDetail = {
-  project?: { id: string; title: string; status: number; leaderId: string | null };
+  project?: AssessorProject;
+  projectSnapshotCapturedAt?: string | null;
+  assessmentRubric?: AssessmentRubric | null;
   finalResult?: VerificationFinalResult | null;
   cancellationReason?: string | null; cancelledAt?: string | null;
   packageId?: string;
   meetingStartAt?: string | null;
   verification: Verification; meetingEndAt: string | null;
-  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; report?: VerificationReport | null }[];
+  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; hasReportDraft?: boolean; report?: VerificationReport | null }[];
   payments: { transactionId?: string; amount?: number; status: number; requiresManualReview: boolean }[];
 };
 export type VerificationReport = {
-  id: string; assignmentId: string; summary: string; findings: string | null;
+  id: string; assignmentId: string; findings: string | null;
   recommendations: string | null; submittedAt: string;
-  outcome?: number; assessment?: AssessmentResult | null;
+  outcome?: number | null; assessment?: AssessmentResult | null;
 };
 export type VerificationFinalResult = {
   status: VerificationStatus; finalizedAt: string | null; finalizedByUserId: string | null; reports: VerificationReport[];

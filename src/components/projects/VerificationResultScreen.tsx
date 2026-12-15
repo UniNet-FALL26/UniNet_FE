@@ -1,13 +1,42 @@
+import { useCallback, useState } from 'react';
+import { assessorService } from '@/services/assessor.service';
+import { ApiError } from '@/services/api';
+import { VerificationReportContent } from '@/components/assessor/AssignmentDetailContent';
 import { Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { useVerificationDossier } from '@/hooks/useVerificationDossier';
-import { unassessedItemReasons, verificationTotalScoreLabel } from '@/utils/project-verification';
 import { DossierCard, DossierLayout, ds, verificationDate as date } from './VerificationDossierUI';
 
 export function VerificationResultScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, assignmentId } = useLocalSearchParams<{ id: string; assignmentId?: string }>();
   const { detail, result, error, resultError, loading, refresh } = useVerificationDossier(id ?? '', true);
+  const reports = result?.reports.length ? result.reports : detail?.assignments.flatMap(item => item.report ? [item.report] : []) ?? [];
+  const selected = detail?.assignments.find(item => item.id === assignmentId);
+  const draftId = selected?.hasReportDraft && !selected.report ? selected.id : undefined;
+  const [draft, setDraft] = useState<Awaited<ReturnType<typeof assessorService.getDraft>> | null>(null);
+  const [draftError, setDraftError] = useState('');
+  const [draftMissing, setDraftMissing] = useState<string>();
+  const [draftAttempt, setDraftAttempt] = useState(0);
+  useFocusEffect(useCallback(() => {
+    if (!draftId) return;
+    const controller = new AbortController();
+    setDraft(null);
+    setDraftError('');
+    setDraftMissing(undefined);
+    assessorService.getDraft(draftId, controller.signal).then(value => {
+      if (!controller.signal.aborted) setDraft(value);
+    }).catch(cause => {
+      if (controller.signal.aborted) return;
+      if (cause instanceof ApiError && cause.status === 404) {
+        setDraftMissing(draftId);
+        refresh();
+      } else {
+        setDraftError(cause instanceof Error ? cause.message : 'Không tải được bản nháp.');
+      }
+    });
+    return () => controller.abort();
+  }, [draftId, refresh, draftAttempt]));
   const status = result?.status ?? detail?.verification.status;
   const concluded = status === 1 || status === 2;
   const title = status === 1
@@ -37,52 +66,22 @@ export function VerificationResultScreen() {
       {result && status === 0 && <Text style={ds.small}>Các báo cáo bên dưới chưa phải kết luận cuối cùng của hồ sơ.</Text>}
     </DossierCard>}
 
-    {detail && !resultError && !loading && !result?.reports.length && <DossierCard title="Báo cáo chuyên viên"><Text style={ds.body}>Chưa có nội dung báo cáo được hệ thống cung cấp.</Text></DossierCard>}
+    {detail && !resultError && !loading && !reports.length && !assignmentId && <DossierCard title="Báo cáo chuyên viên"><Text style={ds.body}>Chưa có nội dung báo cáo được hệ thống cung cấp.</Text></DossierCard>}
 
-    {detail && result?.reports.map((report, index) => {
-      const assessment = report.assessment;
-      const unassessedReasons = unassessedItemReasons(assessment);
-
-      return <DossierCard key={report.id} title={`Báo cáo chuyên viên ${index + 1}`}>
-        <Text style={ds.small}>Nộp lúc: {date(report.submittedAt)}</Text>
-
-        {assessment != null && (
-          <View style={ds.reportSectionBox}>
-            <Text style={ds.heading}>Tổng điểm</Text>
-            <Text selectable style={ds.body}>
-              {verificationTotalScoreLabel(assessment.totalScore)}
-            </Text>
-            {!!unassessedReasons.length && (
-              <View style={{ gap: 4, marginTop: 4 }}>
-                <Text style={ds.small}>Nhận xét về các mục chưa đánh giá:</Text>
-                {unassessedReasons.map((item, idx) => (
-                  <Text key={`${item.label}-${idx}`} selectable style={ds.body}>
-                    • {item.label}: {item.reason}
-                  </Text>
-                ))}
-              </View>
-            )}
-          </View>
-        )}
-
-        <View style={ds.reportBlueBox}>
-          <Text style={ds.heading}>Tóm tắt</Text>
-          <Text selectable style={ds.body}>{report.summary || 'Chưa có tóm tắt.'}</Text>
-        </View>
-
-        <View style={ds.reportSectionBox}>
-          <Text style={ds.heading}>Nhận định và phát hiện</Text>
-          <Text selectable style={ds.body}>{report.findings || 'Chưa có nội dung.'}</Text>
-        </View>
-
-        <View style={ds.reportGreenBox}>
-          <Text style={ds.heading}>Khuyến nghị</Text>
-          <Text selectable style={ds.body}>{report.recommendations || 'Chưa có khuyến nghị.'}</Text>
-        </View>
-      </DossierCard>;
-    })}
+    {draftId && draftMissing !== draftId && <DossierCard title="Bản nháp">
+      {draftError ? <Text accessibilityRole="alert" style={ds.error}>{draftError}</Text>
+        : draft?.assignmentId === draftId && draft.draft
+          ? <VerificationReportContent report={draft.draft} draftRubric={detail?.assessmentRubric} savedAt={draft.savedAt} />
+          : <Text style={ds.small}>Đang tải bản nháp…</Text>}
+    </DossierCard>}
+    {assignmentId && !draftId && !loading && !reports.length && <Text style={ds.small}>Bản nháp không còn khả dụng.</Text>}
+    {reports.map((report, index) => (
+      <DossierCard key={report.id} title={`Báo cáo chuyên viên ${index + 1}`}>
+        <VerificationReportContent report={report} />
+      </DossierCard>
+    ))}
 
     {status === 2 && <Text style={ds.small}>Việc đăng ký lại và chi phí áp dụng phụ thuộc chính sách của hệ thống. Vui lòng liên hệ hỗ trợ để được hướng dẫn.</Text>}
-    <Button title="Làm mới kết quả" variant="outline" disabled={loading} onPress={refresh} />
+    <Button title="Làm mới kết quả" variant="outline" disabled={loading} onPress={() => { refresh(); if (draftError) setDraftAttempt(value => value + 1); }} />
   </DossierLayout>;
 }

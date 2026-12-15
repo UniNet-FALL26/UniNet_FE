@@ -102,11 +102,24 @@ test('history requests the selected page without discarding server pagination', 
   }).verificationPaymentService;
   assert.equal((await api.history('v', undefined, 3)).totalPages, 5);
 });
+function loadReportContent(box) {
+  return load('src/components/assessor/AssignmentDetailContent.tsx', {
+    'react-native': { Text: box, View: box, Pressable: box, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 400 }) },
+    'expo-symbols': { SymbolView: () => null },
+    './assessor-ui': { assessorDate: value => value },
+    '@/constants/colors': { colors: {} },
+  });
+}
+
 function renderResult(snapshot) {
   const box = ({ children }) => React.createElement('div', null, children);
+  const reportContent = loadReportContent(box);
   const screen = load('src/components/projects/VerificationResultScreen.tsx', {
+    '@/components/assessor/AssignmentDetailContent': reportContent,
+    '@/services/assessor.service': {},
+    '@/services/api': { ApiError: Error },
     'react-native': { Text: box, View: box },
-    'expo-router': { useLocalSearchParams: () => ({ id: 'v' }) },
+    'expo-router': { useLocalSearchParams: () => ({ id: 'v' }), useFocusEffect() {} },
     '@/components/ui/Button': { Button: ({ title }) => React.createElement('button', null, title) },
     '@/hooks/useVerificationDossier': { useVerificationDossier: () => ({ loading: false, refresh() {}, ...snapshot }) },
     '@/utils/project-verification': load('src/utils/project-verification.ts'),
@@ -117,7 +130,7 @@ function renderResult(snapshot) {
 test('S09 displays current outcomes and historical reports without scores', () => {
   const report = { id: 'r', summary: 'Tóm tắt thật', findings: 'Phát hiện thật', recommendations: 'Khuyến nghị thật', submittedAt: '2026-10-22' };
   const failed = renderResult({ detail: detail({ verification: { status: 2 } }), result: { status: 2, reports: [report], finalizedAt: '2026-10-22' } });
-  for (const text of ['Không đạt thẩm định', 'Tóm tắt thật', 'Phát hiện thật', 'Khuyến nghị thật', 'hai trạng thái độc lập']) assert.ok(failed.includes(text));
+  for (const text of ['Không đạt thẩm định', 'Phát hiện thật', 'Khuyến nghị thật', 'hai trạng thái độc lập']) assert.ok(failed.includes(text));
   const historical = renderResult({
     detail: detail({ verification: { status: 2 } }),
     result: {
@@ -135,10 +148,12 @@ test('S09 displays current outcomes and historical reports without scores', () =
       }],
     },
   });
-  for (const text of ['Không đạt thẩm định', '2026-11-30T10:00:00Z', 'Chưa có tổng điểm', 'Chất lượng mã nguồn: Chưa cung cấp link repository', 'Có tài liệu kiểm thử: Thiếu biên bản test', 'Tóm tắt thật', 'Phát hiện thật', 'Khuyến nghị thật']) {
+  for (const text of ['Không đạt thẩm định', '2026-11-30T10:00:00Z', 'Chất lượng mã nguồn', 'Nhận xét: Chưa cung cấp link repository', 'Có tài liệu kiểm thử', 'Nhận xét: Thiếu biên bản test', 'Phát hiện thật', 'Khuyến nghị thật']) {
     assert.ok(historical.includes(text), `missing: ${text}`);
   }
-  assert.ok(!historical.includes('Đạt thẩm định'));
+  assert.ok(!historical.includes('✓ Đạt thẩm định'));
+  assert.ok(!historical.includes('Tóm tắt thật'));
+  assert.ok(historical.indexOf('Kết quả kiểm tra') > historical.indexOf('Khuyến nghị thật'));
   assert.ok(!historical.includes('0/100'));
   const waiting = renderResult({ detail: detail({ payments: [{ status: 1 }] }), result: null });
   assert.ok(waiting.includes('Đang chờ kết luận thẩm định'));
@@ -162,6 +177,10 @@ test('S07 resumes existing dossier, hides locked cancellation and exposes final 
       '@/services/verification-payment.service': { verificationPaymentService: {} },
       '@/services/api': { ApiError: Error },
       '@/utils/verification-dossier': helper,
+      '@/components/assessor/AssignmentDetailContent': {},
+      '@/hooks/useScheduleClock': { useScheduleClock: Date.now },
+      '@/utils/verification-date': load('src/utils/verification-date.ts'),
+      '@/utils/verification-meeting': load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts') }),
       '@/utils/verification-booking': load('src/utils/verification-booking.ts'),
       '@/utils/project-verification': load('src/utils/project-verification.ts'),
       './VerificationDossierUI': { DossierLayout: box, DossierCard: ({ title, children }) => React.createElement('section', null, title, children), ds: {}, verificationDate: value => value || 'Chưa có' },
@@ -226,6 +245,7 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
     '@/components/navigation/DetailNavigation': { DetailNavigation: box },
     '@/services/project-hub.service': { projectHubService: {} },
     '@/services/project-verification.service': { projectVerificationService: {} },
+    '@/components/assessor/AssignmentDetailContent': loadReportContent(box),
     '@/components/projects/VerificationDossierUI': { ds: {}, verificationDate: value => value || 'Chưa có' },
     '@/utils/project-verification': levelHelpers,
     '@/utils/project-updated-at': { formatProjectUpdatedAt: () => '' },
@@ -277,9 +297,29 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
       }],
     },
   }));
-  for (const text of ['Kết quả thẩm định', 'Không đạt thẩm định', '2026-11-30T11:00:00Z', 'Chưa có tổng điểm', 'Triển khai: Chưa có link bản chạy thử', 'Chưa đủ minh chứng vận hành', 'Thiếu log triển khai', 'Bổ sung video demo']) {
+  for (const text of ['Kết quả thẩm định', 'Không đạt thẩm định', '2026-11-30T11:00:00Z', 'Triển khai', 'Nhận xét: Chưa có link bản chạy thử', 'Thiếu log triển khai', 'Bổ sung video demo']) {
     assert.ok(html.includes(text), `missing: ${text}`);
   }
-  assert.ok(!html.includes('Đạt thẩm định'));
+  assert.ok(!html.includes('✓ Đạt thẩm định'));
+  assert.ok(!html.includes('Chưa đủ minh chứng vận hành'));
   assert.ok(!html.includes('0/100'));
+});
+
+test('student meeting reminders preserve project IDs and read every page', async () => {
+  const reminder = { startAt: '2026-12-17T07:00:00Z', remindAt: '2026-12-17T06:30:00Z', endAt: '2026-12-17T08:00:00Z' };
+  const calls = [];
+  const signal = new AbortController().signal;
+  const first = { id: 'a', projectId: 'project-a', meetingReminder: reminder };
+  const second = { id: 'b', projectId: 'project-b', meetingReminder: reminder };
+  const { projectVerificationService } = load('src/services/project-verification.service.ts', {
+    '@/constants/config': { API_URL: 'https://test/api' },
+    '@/services/api': { apiRequest: async (url, options) => {
+      calls.push(url);
+      assert.equal(options.signal, signal);
+      return { totalPages: 2, verifications: calls.length === 1 ? [first, { id: 'expired', meetingReminder: null }] : [second] };
+    } },
+  });
+  const reminders = await projectVerificationService.myMeetingReminders(signal);
+  assert.deepEqual(Array.from(reminders), [first, second]);
+  assert.deepEqual(calls, ['/projects/my/verifications?page=1&pageSize=20&status=0', '/projects/my/verifications?page=2&pageSize=20&status=0']);
 });

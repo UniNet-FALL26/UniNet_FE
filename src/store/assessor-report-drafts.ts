@@ -1,6 +1,6 @@
-export type AssessorReportDraft = { summary: string; findings: string; recommendations: string; assessment?: import('@/services/assessor.service').AssessmentInput };
+export type AssessorReportDraft = { findings: string; recommendations: string; assessment?: import('@/services/assessor.service').AssessmentInput };
 const drafts = new Map<string, AssessorReportDraft>();
-export const emptyAssessorDraft = (): AssessorReportDraft => ({ summary: '', findings: '', recommendations: '' });
+export const emptyAssessorDraft = (): AssessorReportDraft => ({ findings: '', recommendations: '' });
 export const assessorReportDrafts = {
   has: (key: string) => drafts.has(key),
   get: (key: string): AssessorReportDraft => drafts.get(key) ?? emptyAssessorDraft(),

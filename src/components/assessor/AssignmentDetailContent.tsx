@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import type { AssignmentDetail, AssignmentUser, AssessorProject } from '@/services/assessor.service';
+import type { AssignmentDetail, AssignmentUser, AssessorProject, AssessmentInput, AssessmentResult, AssessorReport } from '@/services/assessor.service';
 import { AssignmentStatus, assessorDate } from './assessor-ui';
 import { colors } from '@/constants/colors';
 
@@ -44,27 +44,45 @@ function PersonIdentity({ person, role }: { person: Omit<AssignmentUser, 'userId
   const initials = name.split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase();
   return <View style={styles.personRow}>{hasText(person.avatarUrl) && failedAvatar !== person.avatarUrl ? <Image source={{ uri: person.avatarUrl! }} accessibilityLabel={name} onError={() => setFailedAvatar(person.avatarUrl)} style={styles.avatar} /> : <View style={[styles.avatar, styles.avatarFallback]}><Text style={styles.avatarInitials}>{initials}</Text></View>}<View style={styles.personCopy}><Text style={styles.bold}>{name}</Text>{hasText(person.nickname) && <Text style={styles.small}>@{person.nickname?.trim().replace(/^@/, '')}</Text>}{hasText(role) && <Text style={styles.small}>{role}</Text>}</View></View>;
 }
-const outcomeLabels: Record<number, string> = { 0: 'Chờ đánh giá', 1: 'Đạt yêu cầu', 2: 'Không đạt', 3: 'Đã hủy' };
+const outcomeLabels: Record<number, string> = { 0: 'Chờ đánh giá', 1: 'Đạt thẩm định', 2: 'Không đạt thẩm định', 3: 'Đã hủy' };
 export function AssessmentResults({ data }: { data: AssignmentDetail }) {
+  return data.report && <VerificationReportContent report={data.report} assessor={data.assignedToUser} />;
+}
+
+type ReadableReport = Partial<Pick<AssessorReport, 'findings' | 'recommendations' | 'submittedAt'>> & {
+  outcome?: number | null;
+  assessment?: AssessmentInput | AssessmentResult | null;
+};
+
+export function VerificationReportContent({ report, assessor, draftRubric, savedAt }: {
+  report: ReadableReport;
+  assessor?: AssignmentUser | null;
+  draftRubric?: AssignmentDetail['assessmentRubric'];
+  savedAt?: string | null;
+}) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const narrow = useWindowDimensions().width < 700;
-  const report = data.report;
-  if (!report) return null;
   const assessment = report.assessment;
-  const outcome = report.outcome ?? assessment?.outcome;
-  const criteria = assessment?.rubric.criteria.filter(c => assessment.scores.some(row => row.code === c.code)) || [];
-  const conditions = assessment?.rubric.conditions.filter(c => assessment.conditions.some(row => row.code === c.code)) || [];
+  const result = assessment && 'rubric' in assessment ? assessment : null;
+  const rubric = result?.rubric ?? draftRubric;
+  const outcome = report.outcome ?? result?.outcome;
+  const criteria = rubric?.criteria.filter(c => assessment?.scores.some(row => row.code === c.code)) ?? [];
+  const conditions = rubric?.conditions.filter(c => assessment?.conditions.some(row => row.code === c.code)) ?? [];
   const positive = outcome === 1;
   return <View style={styles.stack}>
-    {data.assignedToUser && <DetailSection title="Người thẩm định"><PersonIdentity person={data.assignedToUser} /></DetailSection>}
-    {(assessment?.totalScore != null || outcome !== undefined) && <DetailSection title="Tổng quan kết quả"><View style={[styles.resultBanner, !positive && styles.neutralBanner, narrow && styles.mobileResult]}>{assessment?.totalScore != null && <View style={styles.scoreBlock}><Text style={styles.bold}>Tổng điểm</Text><Text style={styles.totalScore}>{assessment.totalScore.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}<Text style={styles.scoreDenominator}>/100</Text></Text></View>}{outcome !== undefined && outcomeLabels[outcome] && <View style={styles.outcomeCopy}><Text style={[styles.outcome, positive && styles.success]}>{positive ? '✓  ' : ''}{outcomeLabels[outcome]}</Text></View>}</View></DetailSection>}
+    {assessor && <DetailSection title="Người thẩm định"><PersonIdentity person={assessor} /></DetailSection>}
+    {savedAt && <Text style={styles.small}>Lưu lúc {assessorDate(savedAt)}</Text>}
+    {report.submittedAt && <Text style={styles.small}>Nộp lúc {assessorDate(report.submittedAt)}</Text>}
+
     {!!criteria.length && assessment && <DetailSection title="Đánh giá theo tiêu chí"><View style={styles.rows}>{criteria.map((c, i) => {
       const row = assessment.scores.find(row => row.code === c.code)!;
-      const open = expanded.includes(c.code), canExpand = hasText(row.reason) || hasText(row.evidence);
-      return <View key={c.code} style={styles.criterion}><Pressable accessibilityRole="button" accessibilityLabel={`Chi tiết tiêu chí ${c.name}`} accessibilityState={{ expanded: open }} disabled={!canExpand} onPress={() => setExpanded(previous => open ? previous.filter(code => code !== c.code) : [...previous, c.code])} style={styles.criterionHeading}><Text style={styles.index}>{String(i + 1).padStart(2, '0')}</Text><View style={styles.criterionCopy}><Text style={styles.bold}>{c.name}</Text><Text style={styles.small}>Trọng số: {c.weight}%</Text></View><Text style={styles.points}>{row.score == null ? 'Chưa chấm' : `${row.score.toLocaleString('vi-VN')}/100`}</Text>{!narrow && row.score != null && <View style={styles.track}><View style={[styles.fill, { width: `${Math.max(0, Math.min(100, row.score))}%` }]} /></View>}{canExpand && <SymbolView name={{ ios: open ? 'chevron.up' : 'chevron.down', android: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down', web: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down' }} size={18} tintColor={colors.textSecondary} />}</Pressable>{open && <View style={styles.reason}>{hasText(row.reason) && <Text style={styles.body}>{row.reason}</Text>}{hasText(row.evidence) && <><Text style={styles.bold}>Minh chứng</Text><Text style={styles.body}>{row.evidence}</Text></>}</View>}</View>;
+      const open = !assessor || expanded.includes(c.code), canExpand = hasText(row.reason) || hasText(row.evidence);
+      return <View key={c.code} style={styles.criterion}><Pressable accessibilityRole="button" accessibilityLabel={`Chi tiết tiêu chí ${c.name}`} accessibilityState={{ expanded: open }} disabled={!canExpand || !assessor} onPress={() => setExpanded(previous => open ? previous.filter(code => code !== c.code) : [...previous, c.code])} style={styles.criterionHeading}><Text style={styles.index}>{String(i + 1).padStart(2, '0')}</Text><View style={styles.criterionCopy}><Text style={styles.bold}>{c.name}</Text><Text style={styles.small}>Trọng số: {c.weight}%</Text></View><Text style={styles.points}>{row.score == null ? 'Chưa chấm' : `${row.score.toLocaleString('vi-VN')}/100`}</Text>{!narrow && row.score != null && <View style={styles.track}><View style={[styles.fill, { width: `${Math.max(0, Math.min(100, row.score))}%` }]} /></View>}{canExpand && <SymbolView name={{ ios: open ? 'chevron.up' : 'chevron.down', android: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down', web: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down' }} size={18} tintColor={colors.textSecondary} />}</Pressable>{open && <View style={styles.reason}>{hasText(row.reason) && <Text selectable style={styles.body}>Nhận xét: {row.reason}</Text>}{hasText(row.evidence) && <><Text style={styles.bold}>Minh chứng</Text><Text style={styles.body}>{row.evidence}</Text></>}</View>}</View>;
     })}</View></DetailSection>}
-    {!!conditions.length && assessment && <DetailSection title="Điều kiện bắt buộc"><View style={styles.rows}>{conditions.map(c => { const row = assessment.conditions.find(row => row.code === c.code)!; return <View key={c.code} style={styles.condition}><View style={styles.conditionHeading}><Text style={[styles.conditionMark, row.passed === true && styles.success]}>{row.passed === true ? '✓' : row.passed === false ? '✕' : '–'}</Text><Text style={[styles.body, styles.flex]}>{c.description}</Text><Text style={[styles.conditionBadge, row.passed === true ? styles.passBadge : row.passed === false ? styles.failBadge : styles.unknownBadge]}>{row.passed === true ? 'Đạt' : row.passed === false ? 'Không đạt' : 'Chưa đánh giá'}</Text></View>{hasText(row.reason) && <Text style={styles.conditionReason}>{row.reason}</Text>}</View>; })}</View></DetailSection>}
-    {(hasText(report.summary) || hasText(report.findings) || hasText(report.recommendations)) && <DetailSection title="Kết luận & Khuyến nghị"><View style={[styles.conclusions, narrow && styles.mobileConclusions]}>{hasText(report.summary) && <View style={[styles.conclusion, styles.greenPanel]}><Text style={styles.panelTitle}>Kết luận</Text><Text style={styles.body}>{report.summary}</Text></View>}{hasText(report.recommendations) && <View style={[styles.conclusion, styles.bluePanel]}><Text style={styles.panelTitle}>Khuyến nghị</Text><Text style={styles.body}>{report.recommendations}</Text></View>}</View>{hasText(report.findings) && <View style={styles.findings}><Text style={styles.bold}>Kết quả kiểm tra</Text><Text style={styles.body}>{report.findings}</Text></View>}</DetailSection>}
+    {!!conditions.length && assessment && <DetailSection title="Điều kiện bắt buộc"><View style={styles.rows}>{conditions.map(c => { const row = assessment.conditions.find(row => row.code === c.code)!; return <View key={c.code} style={styles.condition}><View style={styles.conditionHeading}><Text style={[styles.conditionMark, row.passed === true && styles.success]}>{row.passed === true ? '✓' : row.passed === false ? '✕' : '–'}</Text><Text style={[styles.body, styles.flex]}>{c.description}</Text><Text style={[styles.conditionBadge, row.passed === true ? styles.passBadge : row.passed === false ? styles.failBadge : styles.unknownBadge]}>{row.passed === true ? 'Đạt' : row.passed === false ? 'Không đạt' : 'Chưa đánh giá'}</Text></View>{hasText(row.reason) && <Text selectable style={styles.conditionReason}>Nhận xét: {row.reason}</Text>}</View>; })}</View></DetailSection>}
+    {hasText(report.findings) && <DetailSection title="Phát hiện"><Text selectable style={styles.body}>{report.findings}</Text></DetailSection>}
+    {hasText(report.recommendations) && <DetailSection title="Khuyến nghị"><Text selectable style={styles.body}>{report.recommendations}</Text></DetailSection>}
+    {(result?.totalScore != null || outcome !== undefined) && <DetailSection title="Kết quả kiểm tra"><View style={[styles.resultBanner, !positive && styles.neutralBanner, narrow && styles.mobileResult]}>{result?.totalScore != null && <View style={styles.scoreBlock}><Text style={styles.bold}>Tổng điểm</Text><Text style={styles.totalScore}>{result.totalScore.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}<Text style={styles.scoreDenominator}>/100</Text></Text></View>}{outcome !== undefined && outcomeLabels[outcome] && <View style={styles.outcomeCopy}><Text style={[styles.outcome, positive && styles.success]}>{positive ? '✓  ' : ''}{outcomeLabels[outcome]}</Text></View>}</View></DetailSection>}
   </View>;
 }
 export function ProjectInformation({ data, onLinkError }: { data: AssignmentDetail; onLinkError: (message: string) => void }) {
@@ -76,6 +94,7 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
   const info = [
     ['Lĩnh vực', project.projectField?.trim() || external?.projectField],
     ['Chuyên ngành', project.specialization?.name],
+    ['Thời điểm lưu phiên bản', data.projectSnapshotCapturedAt && assessorDate(data.projectSnapshotCapturedAt)],
     ['Ngày phân công', assignment.assignedAt && assessorDate(assignment.assignedAt)],
     ['Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
   ].filter(([, value]) => hasText(value));
@@ -128,7 +147,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-function ProjectDossier({ project, onLinkError }: { project: AssessorProject; onLinkError: (message: string) => void }) {
+export function ProjectDossier({ project, onLinkError }: { project: AssessorProject; onLinkError: (message: string) => void }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;

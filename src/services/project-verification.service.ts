@@ -36,6 +36,20 @@ export const projectVerificationService = {
     if (!result || !Array.isArray(result.verifications) || !Number.isInteger(result.totalPages)) throw new Error('Phản hồi hồ sơ thẩm định không hợp lệ.');
     return result;
   },
+  async myMeetingReminders(signal: AbortSignal) {
+    const reminders = new Map<string, VerificationPage['verifications'][number]>();
+    for (let page = 1; !signal.aborted; page++) {
+      const result = await apiRequest<VerificationPage>(`${base()}/my/verifications?page=${page}&pageSize=20&status=0`, { signal, feedback: false });
+      if (!Array.isArray(result?.verifications) || !Number.isInteger(result.totalPages)) {
+        throw new Error('Phản hồi lịch thẩm định không hợp lệ.');
+      }
+      for (const item of result.verifications) {
+        if (item.projectId && item.meetingReminder) reminders.set(item.id, item);
+      }
+      if (page >= result.totalPages || !result.verifications.length) break;
+    }
+    return [...reminders.values()];
+  },
   async detail(verificationId: string, signal?: AbortSignal) {
     const result = await apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}`, { signal });
     if (!result?.verification || !Array.isArray(result.assignments) || !Array.isArray(result.payments)) throw new Error('Phản hồi chi tiết hồ sơ không hợp lệ.');

@@ -8,9 +8,9 @@ function load(file, imports) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, URL, require: name => imports[name] || {} });
   return exports;
 }
-function render(start, end, status = 0, report = null) {
+function render(start, end, status = 0, report = null, scheduledStartAt = '2026-11-02T08:00:00Z', assignedToUserId = 'profile') {
   const key = 'user:assignment';
-  const states = [{ key, data: { meetingStartAt: start, meetingEndAt: end, joinUrl: 'https://meet.example' } }, { key, data: { assignment: { id: 'assignment', status }, report, project: { title: 'Project', projectField: 'Field' } } }, '', '', false, 0, { key, fields: {} }, false];
+  const states = [{ key, data: { meetingStartAt: start, meetingEndAt: end, joinUrl: 'https://meet.example' } }, { key, data: { assignment: { id: 'assignment', status, scheduledStartAt, assignedToUserId }, report, project: { title: 'Project', projectField: 'Field' } } }, '', '', false, 0, { key, fields: {} }, false];
   const calls = [];
   const element = (type, props) => ({ type, props });
   const screen = load('src/app/(assessor)/assessor-assessments/[id].tsx', {
@@ -19,8 +19,10 @@ function render(start, end, status = 0, report = null) {
     'expo-router': { useLocalSearchParams: () => ({ id: 'assignment' }), useFocusEffect: () => {} },
     'react-native': { useWindowDimensions: () => ({ width: 1000 }) },
     '@/components/assessor/AssignmentDetailContent': { DetailHeader: 'DetailHeader', detailTabs: () => [{ key: 'schedule' }, { key: 'info' }] },
-    '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'user' } }) },
+    '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'user', profile: { id: 'profile' } } }) },
     '@/components/assessor/assessor-ui': { assessorDetailStyles: {}, assessorDate: () => '' },
+    '@/hooks/useScheduleClock': { useScheduleClock: () => Date.parse('2026-11-02T08:00:00Z') },
+    '@/utils/verification-date': { scheduleTimestamp: Date.parse },
     '@/services/assessor.service': { assessorService: { meetingAction: async (...args) => { calls.push(args); } } },
     '@/store/assessor-report-drafts': { assessorReportDrafts: { get: () => ({}) } },
   }).default;
@@ -30,9 +32,14 @@ function render(start, end, status = 0, report = null) {
   walk(detail.type(detail.props));
   return { nodes, calls };
 }
-test('end button is visible but disabled before starting', () => {
+test('scheduled boundary enables room creation but end requires a started meeting', () => {
   const { nodes } = render(null, null);
-  assert.equal(nodes.find(n => n.props?.title === 'Kết thúc buổi thẩm định').props.disabled, true);
+  assert.ok(nodes.some(n => n.props?.title === 'Tạo / lấy phòng họp'));
+  assert.ok(!nodes.some(n => n.props?.title === 'Kết thúc buổi thẩm định'));
+  for (const [schedule, assignee] of [['2026-11-02T08:00:00.001Z', 'profile'], ['invalid', 'profile'], ['2026-11-02T08:00:00Z', 'other']]) {
+    const hidden = render(null, null, 0, null, schedule, assignee).nodes;
+    assert.ok(!hidden.some(n => n.props?.title === 'Tạo / lấy phòng họp'));
+  }
 });
 test('meeting API start enables end action even if assignment timestamps are missing', async () => {
   const { nodes, calls } = render('2026-11-02T08:00:00Z', null);
@@ -74,7 +81,7 @@ test('report draft and final submission use their own API methods and payloads',
       return { draft };
     },
   } });
-  const fields = { summary: 'Draft', findings: '', recommendations: '', assessment: {
+  const fields = { findings: '', recommendations: '', assessment: {
     rubricVersion: '1', scores: [{ code: 'quality', score: null, reason: '' }],
     conditions: [{ code: 'core', passed: null, reason: '' }],
   } };
