@@ -23,7 +23,7 @@ test('project-hub endpoint prefix supports API base URLs with and without /api',
   for (const base of ['http://localhost:5239', 'http://localhost:5239/api']) {
     const { api, calls } = service(base);
     await api.get('a/b');
-    assert.equal(calls[0].path, `${base.endsWith('/api') ? '' : '/api'}/project-hubs/a%2Fb`);
+    assert.equal(calls[0].path, `${base.endsWith('/api') ? '' : '/api'}/project-hub/a%2Fb`);
   }
 });
 test('changing the project image patches only its URL', async () => {
@@ -38,26 +38,26 @@ test('summary edits patch only title and short description', async () => {
   assert.equal(calls[0].options.method, 'PATCH');
   assert.deepEqual(JSON.parse(calls[0].options.body), { title: 'New name', description: 'Short introduction' });
 });
-test('creation sends technology names and status without project classification', async () => {
+test('creation sends technology names and the selected specialization on the singular endpoint', async () => {
   const { api, calls } = service();
-  await api.create({ title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1 });
-  assert.match(calls[0].path, /^\/project-hubs\/mine\?/);
-  assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1 });
+  await api.create({ title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1, specializationId: '11111111-1111-4111-8111-111111111111' });
+  assert.match(calls[0].path, /^\/project-hub\/mine\?/);
+  assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Dự án', description: 'Mô tả', technologies: ['Unity', 'C#'], status: 1, specializationId: '11111111-1111-4111-8111-111111111111' });
   assert.equal(calls[1].options.method, 'POST');
 });
 
 test('the student list falls back on route 404 and creation uses the confirmed route once', async () => {
   const { api, calls } = service('https://api.example.test', path => {
-    if (path.startsWith('/api/project-hubs/')) throw new ApiError(404);
+    if (path.startsWith('/api/project-hub/')) throw new ApiError(404);
     return { id: 'project-1', items: [] };
   });
   await api.create({ title: 'Project', description: 'Summary' });
   await api.get('project-1');
   assert.deepEqual(calls.map(({ path, options }) => [options.method ?? 'GET', path]), [
-    ['GET', '/api/project-hubs/mine?page=1&pageSize=12&q='],
     ['GET', '/api/project-hub/mine?page=1&pageSize=12&q='],
-    ['POST', '/api/project-hub'],
-    ['GET', '/api/project-hub/project-1'],
+    ['GET', '/api/project-hubs/mine?page=1&pageSize=12&q='],
+    ['POST', '/api/project-hubs'],
+    ['GET', '/api/project-hubs/project-1'],
   ]);
 });
 
@@ -80,8 +80,8 @@ test('membership decisions and personal reviews use separate endpoints with expl
   const { api, calls } = service();
   await api.decide('request-1', 'accept');
   await api.saveReview('project-1', { lessonsLearned: 'Kiểm thử sớm' });
-  assert.equal(calls[0].path, '/project-hubs/requests/request-1/decision');
+  assert.equal(calls[0].path, '/project-hub/requests/request-1/decision');
   assert.deepEqual(JSON.parse(calls[0].options.body), { decision: 'accept' });
-  assert.equal(calls[1].path, '/project-hubs/project-1/review');
+  assert.equal(calls[1].path, '/project-hub/project-1/review');
   assert.equal(calls[1].options.method, 'PUT');
 });

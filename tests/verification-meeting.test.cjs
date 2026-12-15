@@ -10,11 +10,12 @@ function load(file, imports = {}) {
   return exports;
 }
 const guards = load('src/types/verification-meeting.ts');
-const { meetingState } = load('src/utils/verification-meeting.ts');
+const meetingUtils = load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts') });
+const { meetingState } = meetingUtils;
 const a = '11111111-1111-4111-8111-111111111111';
 const v = '22222222-2222-4222-8222-222222222222';
 const metadata = () => ({ assignmentId: a, projectVerificationId: v, roomName: null, joinUrl: null, scheduledStartAt: '2026-11-01T02:00:00Z', scheduledEndAt: '2026-11-01T03:00:00Z', meetingStartAt: null, meetingEndAt: null });
-const detail = () => ({ verification: { id: v, status: 0, bookingStatus: 2, bookingConfirmedAt: '2026-10-31T00:00:00Z', scheduledStartAt: '2026-11-01T02:00:00Z', scheduledEndAt: '2026-11-01T03:00:00Z' }, assignments: [{ id: 'old', status: 1 }, { id: a, status: 2 }], payments: [], meetingEndAt: null });
+const detail = () => ({ project: { ownerUserId: 'student-profile' }, verification: { id: v, status: 0, bookingStatus: 2, bookingConfirmedAt: '2026-10-31T00:00:00Z', scheduledStartAt: '2026-11-01T02:00:00Z', scheduledEndAt: '2026-11-01T03:00:00Z' }, assignments: [{ id: 'old', status: 1 }, { id: a, status: 2 }], payments: [], meetingEndAt: null });
 test('selects exactly one active assignment; checks booking, review, schedule, history', () => {
   const now = Date.parse('2026-11-01T02:00:00Z');
   let d = detail();
@@ -97,7 +98,7 @@ function hookHarness({ dossier, room, joinRoom, createRoom, openURL, web = false
       'react-native': { Platform: { OS: web ? 'web' : 'android' }, AppState: appState },
       'expo-router': { useFocusEffect: fn => { focus = fn; } },
       'expo-linking': { openURL: openURL ?? (async () => {}) },
-      '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'student' } }) },
+      '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'student', profile: { id: 'student-profile' } } }) },
       '@/services/api': { ApiError: TestApiError },
       '@/services/project-verification.service': { projectVerificationService: { detail: dossier ?? (async () => detail()) } },
       '@/services/verification-meeting.service': { verificationMeetingService: { get: room ?? (async () => metadata()), create: createRoom ?? (async () => ({ ...metadata(), roomName: 'room' })), join: joinRoom ?? (async () => ({ assignmentId: a, projectVerificationId: v, joinUrl: 'https://meet.example/room' })) } },
@@ -286,8 +287,8 @@ function renderMeeting(values) {
   const div = ({ children }) => React.createElement('div', null, children);
   const screen = load('src/components/projects/VerificationMeetingScreen.tsx', {
     '@/components/ui/Button': { Button: ({ title, disabled }) => React.createElement('button', { disabled }, title) },
-    '@/hooks/useVerificationMeeting': { useVerificationMeeting: () => ({ detail: detail(), meeting: metadata(), now: Date.parse('2026-11-01T02:00:00Z'), refresh() {}, join() {}, ...values }) },
-    '@/utils/verification-meeting': load('src/utils/verification-meeting.ts'),
+    '@/hooks/useVerificationMeeting': { useVerificationMeeting: () => ({ detail: detail(), meeting: metadata(), canCreate: true, now: Date.parse('2026-11-01T02:00:00Z'), refresh() {}, join() {}, ...values }) },
+    '@/utils/verification-meeting': meetingUtils,
     'expo-router': { router: {}, useLocalSearchParams: () => ({ id: v }) },
     'react-native': { Text: div },
     './VerificationDossierUI': { DossierLayout: div, DossierCard: div, ds: {}, verificationDate: value => value ?? 'Chưa có' },
@@ -296,8 +297,10 @@ function renderMeeting(values) {
 }
 test('screen renders countdown, join/rejoin, waiting report and results without student controls', () => {
   const early = renderMeeting({ now: Date.parse('2026-11-01T01:59:59Z') });
-  assert.match(early, /Còn 00:00:01/); assert.match(early, /disabled=""/); assert.match(early, /UTC\+7/);
+  assert.match(early, /Còn 00:00:01/); assert.doesNotMatch(early, /Chuẩn bị và tham gia|Tham gia lại/); assert.match(early, /UTC\+7/);
   assert.match(renderMeeting({}), /Chuẩn bị và tham gia/);
+  assert.match(renderMeeting({ canCreate: false }), /Đang chờ chủ dự án hoặc thẩm định viên tạo phòng/);
+  assert.match(renderMeeting({ canCreate: false, meeting: { ...metadata(), roomName: 'room' } }), /Chuẩn bị và tham gia/);
   assert.match(renderMeeting({ meeting: { ...metadata(), meetingStartAt: '2026-11-01T02:00:00Z' } }), /Tham gia lại/);
   const ended = renderMeeting({ meeting: { ...metadata(), meetingEndAt: '2026-11-01T02:30:00Z' } });
   assert.match(ended, /Đang chờ chuyên gia nộp báo cáo/); assert.doesNotMatch(ended, /Chuẩn bị và tham gia|Tham gia lại/);

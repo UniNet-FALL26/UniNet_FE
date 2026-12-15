@@ -21,7 +21,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     onOpen={project.projectId && !thumbnail && !editing ? () => { onNavigate?.(); router.push({ pathname: '/group/[id]', params: { id: project.projectId! } }); } : undefined}
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
-    footer={<>
+    independentFooter footer={<>
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       <PortfolioProjectScore project={project} />
       <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {

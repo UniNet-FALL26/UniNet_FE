@@ -37,6 +37,9 @@ export function specializationSaveError(cause: unknown): {
 } {
   if (cause instanceof ApiError) {
     const code = cause.code;
+    if (code === 'PROJECT_VERIFICATION_IN_PROGRESS') {
+      return { message: 'Dự án đang được thẩm định. Bạn có thể chỉnh sửa sau khi yêu cầu kết thúc.', reloadCurrent: false };
+    }
     if (code === 'SPECIALIZATION_REQUIRED') {
       return { message: 'Vui lòng chọn chuyên ngành cho dự án.', reloadCurrent: false };
     }

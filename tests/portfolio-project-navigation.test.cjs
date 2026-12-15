@@ -11,7 +11,7 @@ function loadComponent(filename, resolve) {
   }).outputText;
   vm.runInNewContext(code, { exports, require: name => {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-    if (name === 'react-native') return { StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Pressable' };
+    if (name === 'react-native') return { StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Pressable', Image: 'Image' };
     return resolve(name);
   } });
   return exports;
@@ -46,7 +46,10 @@ test('profile cards display the supplied verification outcome in Vietnamese', ()
     const verification = status === undefined ? undefined : { status };
     const { card } = renderCard({ projectId, verification });
     const badge = card.props.footer.props.children[0];
-    assert.equal(badge.type(badge.props)?.props.children, expected);
+    const rendered = badge.type(badge.props);
+    const [logo, label] = rendered?.props.children ?? [];
+    assert.equal(label?.props.children, expected);
+    assert.equal(logo?.type === 'Image', status === 'Verified');
   }
 });
 
@@ -64,6 +67,12 @@ test('assessor link opens the assessor user ID without opening the project card'
 
   const missing = renderCard({ verification: { status: 'Verified' } }).card.props.footer.props.children.find(child => child?.type?.name === "PortfolioProjectAssessor");
   assert.equal(missing.type(missing.props), null);
+
+  const staticCard = renderCard({ verification: { status: 'Verified', assessor: { fullName: 'Nguyễn An' } } }).card;
+  const staticAssessor = staticCard.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectAssessor');
+  const identity = staticAssessor.type(staticAssessor.props);
+  assert.equal(identity.type, 'View');
+  assert.equal(identity.props.children.props.children[1].props.children, 'Thẩm định viên: Nguyễn An');
 });
 
 test('any profile viewer can open a linked project using its identity', () => {
@@ -97,8 +106,7 @@ test('verification badge reserves height only when requested for unverified card
   assert.equal(placeholder.props.style.height, 23);
   const verified = { projectId: 'p2', title: 'Verified', technologies: [], verification: { status: 1 } };
   const badge = details.PortfolioProjectVerificationBadge({ project: verified, reserveSpace: true });
-  assert.equal(badge.type, 'Text');
-  assert.equal(badge.props.children, 'Đạt thẩm định');
+  assert.equal(badge.props.children[1].props.children, 'Đạt thẩm định');
 });
 
 test('gallery reserves verification space across multi-column rows containing a verified project', () => {

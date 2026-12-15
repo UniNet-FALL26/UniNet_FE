@@ -3,8 +3,8 @@ import { ApiError, apiRequest } from '@/services/api';
 import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest } from '@/types/project-hub';
 
 const prefix = API_URL.endsWith('/api') ? '' : '/api';
-const currentRoot = `${prefix}/project-hubs`;
-const legacyRoot = `${prefix}/project-hub`;
+const currentRoot = `${prefix}/project-hub`;
+const legacyRoot = `${prefix}/project-hubs`;
 let confirmedRoot: string | undefined;
 const root = () => confirmedRoot ?? currentRoot;
 const id = (value: string) => encodeURIComponent(value);

@@ -24,14 +24,14 @@ export function assessmentError(rubric: AssessmentRubric, value: AssessmentInput
   if (value.rubricVersion !== rubric.version || value.scores.length !== rubric.criteria.length || value.conditions.length !== rubric.conditions.length) return 'Rubric đã thay đổi. Vui lòng tải lại hồ sơ.';
   for (const c of rubric.criteria) {
     const matches = value.scores.filter(s => s.code === c.code), row = matches[0];
-    if (matches.length !== 1 || !row.reason.trim() || row.reason.trim().length > 4000) return `Bổ sung lý do đánh giá cho ${c.name} (tối đa 4.000 ký tự).`;
+    if (matches.length !== 1 || !row.reason.trim() || row.reason.trim().length > 4000) return `Bổ sung nhận xét cho ${c.name} (tối đa 4.000 ký tự).`;
     if (row.score === null) return 'Vui lòng nhập điểm cho tất cả tiêu chí.';
     if (!validScore(row.score)) return `Điểm ${c.name} phải từ 0–100, tối đa 2 số thập phân.`;
   }
   for (const c of rubric.conditions) {
     const matches = value.conditions.filter(s => s.code === c.code);
     if (matches.length === 1 && typeof matches[0].passed !== 'boolean') return 'Vui lòng chọn Đạt hoặc Không đạt cho tất cả điều kiện bắt buộc.';
-    if (matches.length !== 1 || !matches[0].reason.trim() || matches[0].reason.trim().length > 4000) return `Bổ sung lý do cho điều kiện: ${c.description}.`;
+    if (matches.length !== 1 || !matches[0].reason.trim() || matches[0].reason.trim().length > 4000) return `Bổ sung nhận xét cho điều kiện: ${c.description}.`;
   }
   return '';
 }
@@ -285,10 +285,10 @@ export function AssessmentForm({
             <View style={s.criterionBody}>
               <ScoreInput name={c.name} score={row.score} disabled={disabled || !onChange} onChange={score => change({ score })} />
               <Text style={s.muted}>Điểm quy đổi: {row.score === null ? 'Chưa chấm' : displayPoints(row.score * c.weight / 100) + ' / ' + c.weight + ' điểm'}</Text>
-              <Text style={s.label}>Lý do đánh giá *</Text>
+              <Text style={s.label}>Nhận xét *</Text>
               <AutoGrowingTextInput
-                accessibilityLabel={`Lý do ${c.name}`}
-                placeholder="Lý do đánh giá (bắt buộc)"
+                accessibilityLabel={`Nhận xét ${c.name}`}
+                placeholder="Nhận xét (bắt buộc)"
                 multiline
                 minHeight={68}
                 textAlignVertical="top"
@@ -309,14 +309,16 @@ export function AssessmentForm({
     {rubric.conditions.map(c => {
       const row = value.conditions.find(r => r.code === c.code); if (!row) return null;
       const change = (patch: Partial<typeof row>) => onChange?.({ ...value, conditions: value.conditions.map(r => r.code === c.code ? { ...r, ...patch } : r) });
+      const copyright = c.code === 'no_copyright_violation';
+      const description = copyright ? 'Có dấu hiệu vi phạm bản quyền?' : c.description;
       const options = [
-        { label: 'Đạt', passed: true as boolean | null, activeStyle: s.segmentedButtonPassActive, activeText: s.segmentedTextPassActive },
-        { label: 'Không đạt', passed: false as boolean | null, activeStyle: s.segmentedButtonFailActive, activeText: s.segmentedTextFailActive },
+        { label: copyright ? 'Không' : 'Đạt', passed: true as boolean | null, activeStyle: s.segmentedButtonPassActive, activeText: s.segmentedTextPassActive },
+        { label: copyright ? 'Có' : 'Không đạt', passed: false as boolean | null, activeStyle: s.segmentedButtonFailActive, activeText: s.segmentedTextFailActive },
       ];
       return (
         <View key={c.code} style={s.detailCriterion}>
-          <Text style={s.label}>{c.description}</Text>
-          <View accessibilityRole="radiogroup" accessibilityLabel={c.description} style={s.segmentedGroup}>
+          <Text style={s.label}>{description}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={description} style={s.segmentedGroup}>
             {options.map(option => {
               const active = row.passed === option.passed;
               return (
@@ -339,8 +341,8 @@ export function AssessmentForm({
             })}
           </View>
           <AutoGrowingTextInput
-            accessibilityLabel={`Lý do ${c.description}`}
-            placeholder="Lý do kết luận (bắt buộc)"
+            accessibilityLabel={`Nhận xét ${c.description}`}
+            placeholder="Nhận xét (bắt buộc)"
             multiline
             minHeight={68}
             textAlignVertical="top"

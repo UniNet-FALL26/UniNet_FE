@@ -12,6 +12,10 @@ import {
   dossierSteps,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { ProjectDossier } from '@/components/assessor/AssignmentDetailContent';
+import { scheduleTimestamp } from '@/utils/verification-date';
+import { useScheduleClock } from '@/hooks/useScheduleClock';
+import { meetingState } from '@/utils/verification-meeting';
 import { useCallback, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -140,7 +144,8 @@ export function VerificationDossierScreen() {
   const activeAssignments = detail?.assignments.filter(a => a.status === 0 || a.status === 2) ?? [];
   const activeAssignment = activeAssignments.length === 1 ? activeAssignments[0] : undefined;
   const canAct = !loading && !error && !busy;
-  const remaining = detail ? holdSeconds(detail, Date.now()) : 0;
+  const now = useScheduleClock(scheduleTimestamp(v?.scheduledStartAt));
+  const remaining = detail ? holdSeconds(detail, now) : 0;
   const final = v?.status === 1 || v?.status === 2;
 
   return (
@@ -229,6 +234,12 @@ export function VerificationDossierScreen() {
               </Text>
             )}
 
+            {detail.project && <DossierCard title="Dự án dùng để thẩm định">
+              {detail.projectSnapshotCapturedAt && <Text style={ds.small}>Lưu phiên bản lúc {date(detail.projectSnapshotCapturedAt)}</Text>}
+              {!!detail.project.description && <Text selectable style={ds.body}>{detail.project.description}</Text>}
+              {!!detail.project.specialization?.name && <Text style={ds.body}>Chuyên ngành: {detail.project.specialization.name}</Text>}
+              <ProjectDossier project={detail.project} onLinkError={setNotice} />
+            </DossierCard>}
             <View style={ds.meetingBox}>
               <Text style={ds.body}>
                 {detail.meetingEndAt
@@ -247,7 +258,7 @@ export function VerificationDossierScreen() {
               )}
             </View>
 
-            {v.status === 0 && !detail.finalResult && (
+            {meetingState(detail, null, now).canJoin && (
               <Button title="Tham gia buổi thẩm định" disabled={!canAct}
                 onPress={() => router.push({ pathname: '/group/verification-meeting/[id]', params: { id } } as never)} />
             )}
@@ -285,6 +296,10 @@ export function VerificationDossierScreen() {
                   }
                 />
               )}
+            {detail.assignments.filter(item => item.hasReportDraft && !item.report).map(item => (
+              <Button key={item.id} title="Xem bản nháp" variant="outline" disabled={!canAct}
+                onPress={() => router.push({ pathname: '/group/verification-result/[id]', params: { id, assignmentId: item.id } })} />
+            ))}
             <Button
               title={final ? "Xem kết quả thẩm định" : "Xem báo cáo thẩm định"}
               variant="outline"

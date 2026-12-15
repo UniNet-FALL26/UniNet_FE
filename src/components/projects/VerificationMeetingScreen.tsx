@@ -12,7 +12,7 @@ import {
 
 export function VerificationMeetingScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
-  const { detail, meeting, loading, busy, error, notice, refresh, join, now } =
+  const { canCreate, detail, meeting, loading, busy, error, notice, refresh, join, now } =
     useVerificationMeeting(id);
   const state = detail ? meetingState(detail, meeting, now) : null;
   const dossier = () =>
@@ -86,7 +86,8 @@ export function VerificationMeetingScreen() {
               </Text>
             </DossierCard>
           )}
-          {state.canRead && (
+          {state.canJoin && (
+            (meeting?.roomName || canCreate) ? (
             <DossierCard title="Tham gia buổi thẩm định">
               <Text style={ds.body}>
                 Kiểm tra kết nối mạng, camera và micro trước khi tham gia. Phòng
@@ -111,6 +112,7 @@ export function VerificationMeetingScreen() {
                 {"\n"}Đóng tab Jitsi hoặc rời phòng không kết thúc phiên thẩm định.
               </Text>
             </DossierCard>
+            ) : <Text style={ds.notice}>Đang chờ chủ dự án hoặc thẩm định viên tạo phòng.</Text>
           )}
           {state.result && (
             <Button

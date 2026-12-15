@@ -11,7 +11,9 @@ import { safeMeetingUrl, type MeetingResponse } from '@/types/verification-meeti
 import { meetingState } from '@/utils/verification-meeting';
 
 export function useVerificationMeeting(id: string) {
-  const accountId = useAuthStore().account?.id;
+  const { account } = useAuthStore();
+  const accountId = account?.id;
+  const profileId = account?.profile?.id;
   const key = `${accountId ?? ''}:${id}`;
   const [snapshot, setSnapshot] = useState<{ key: string; detail: VerificationDetail; meeting: MeetingResponse | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,13 +105,18 @@ export function useVerificationMeeting(id: string) {
         const state = meetingState(latest.detail, latest.meeting);
         if (!state.canJoin || !state.assignment) throw new Error(state.message);
         let meeting = latest.meeting;
-        if (!meeting?.roomName) meeting = await rooms.create(state.assignment.id, id, signal);
+        const owner = detail.project?.ownerUserId ?? detail.project?.leaderId;
+        const canCreate = !!owner && owner.toLowerCase() === profileId?.toLowerCase();
+        if (!meeting?.roomName) {
+          if (!canCreate) throw new Error('Đang chờ chủ dự án hoặc thẩm định viên tạo phòng.');
+          meeting = await rooms.create(state.assignment.id, id, signal);
+        }
         if (signal.aborted) return;
         if (!meetingState(detail, meeting).canJoin) throw new Error('Phiên đã kết thúc hoặc không còn cho phép tham gia.');
         let joined;
         try { joined = await rooms.join(state.assignment.id, id, signal); }
         catch (cause) {
-          if (!(cause instanceof ApiError) || cause.code !== 'MEETING_ROOM_REQUIRED' || signal.aborted) throw cause;
+          if (!(cause instanceof ApiError) || cause.code !== 'MEETING_ROOM_REQUIRED' || !canCreate || signal.aborted) throw cause;
           await rooms.create(state.assignment.id, id, signal);
           if (signal.aborted) return;
           joined = await rooms.join(state.assignment.id, id, signal);
@@ -154,8 +161,10 @@ export function useVerificationMeeting(id: string) {
       controller.abort(); clearTimer(); clearClock(); popup?.close(); coordinator.current = null; subscription.remove();
       if (Platform.OS === 'web') { document.removeEventListener('visibilitychange', foreground); window.removeEventListener('focus', foreground); }
     };
-  }, [key, id, accountId]));
+  }, [key, id, accountId, profileId]));
   const current = snapshot?.key === key ? snapshot : null;
-  return { detail: current?.detail ?? null, meeting: current?.meeting ?? null, loading, busy, error, notice, now,
+  const owner = current?.detail.project?.ownerUserId ?? current?.detail.project?.leaderId;
+  const canCreate = !!profileId && owner?.toLowerCase() === profileId.toLowerCase();
+  return { canCreate, detail: current?.detail ?? null, meeting: current?.meeting ?? null, loading, busy, error, notice, now,
     refresh: () => coordinator.current?.refresh(), join: () => coordinator.current?.join() };
 }
