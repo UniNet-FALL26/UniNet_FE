@@ -6,6 +6,7 @@ export type PublicRoleProfile = {
   avatarUrl: string | null; coverUrl: string | null; bio: string | null; universityName: string | null;
   major: string | null; partnerType: 0 | 1 | 2 | 3 | 4 | null; industry: string | null;
   isVerified: boolean; createdAt: string; websites: string[]; contactEmail: string | null; phone: string | null;
+  assessorJson?: import('@/services/assessor-profile.service').AssessorDetails | null;
   address: string | null; introduction: import('@/types/partner-introduction').PartnerIntroduction | null;
 };
 

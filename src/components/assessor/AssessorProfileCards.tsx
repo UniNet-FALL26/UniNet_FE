@@ -16,7 +16,7 @@ function Field({ label, value, icon, color, background }: { label: string; value
   return <View style={s.field}><View style={[s.fieldIcon, { backgroundColor: background }]}><SymbolView name={icon} size={16} tintColor={color} /></View><View style={s.fieldCopy}><Text style={s.fieldLabel}>{label}</Text><Text selectable style={[s.value, !value && s.empty]}>{value || 'Chưa cập nhật'}</Text></View></View>;
 }
 const linkFields = [{ key: 'linkedInUrl', label: 'LinkedIn', icon: require('@/assets/images/brands/linkedin.svg'), color: '#0A66C2' }, { key: 'gitHubUrl', label: 'GitHub', icon: require('@/assets/images/brands/github.svg'), color: '#24292F' }, { key: 'portfolioUrl', label: 'Website / Portfolio', icon: null, color: '#7853B6' }] as const;
-export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, summary = false, embedded = false, joinedAt }: { profile: AssessorProfile; accountEmail?: string; onEdit: (section: AssessorProfileSection) => void; sections?: AssessorProfileSection[]; summary?: boolean; embedded?: boolean; joinedAt?: string }) {
+export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, summary = false, embedded = false, joinedAt }: { profile: Pick<AssessorProfile, 'assessorJson' | 'major' | 'universityName' | 'bio' | 'contactEmail' | 'phone' | 'address'>; accountEmail?: string; onEdit?: (section: AssessorProfileSection) => void; sections?: AssessorProfileSection[]; summary?: boolean; embedded?: boolean; joinedAt?: string }) {
   const [width, setWidth] = useState(0); const columns = !summary && width >= 700;
   const desktop = useWindowDimensions().width >= 1200;
   const d = profile.assessorJson;
@@ -29,9 +29,9 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
       const config = assessorCardSection(section, summary);
       return <View testID={`assessor-${summary ? 'summary' : 'card'}-${section}`} key={section} style={[s.card, columns && section !== 'bio' && s.half, summary && s.summaryCard]}>
         <View style={[s.header, summary && s.summaryHeader]}><View style={[s.headingIcon, summary && s.summaryIcon, { backgroundColor: config.background }]}><SymbolView name={icons[section]} size={summary ? 17 : 21} tintColor={config.color} /></View><Text role="heading" aria-level={2} style={[s.title, summary && s.summaryTitle]}>{summary && section === 'work' ? 'Kỹ năng chuyên môn' : config.title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Chỉnh sửa ${config.title}`} hitSlop={6} onPress={() => onEdit(section)} style={({ hovered, pressed }) => [s.edit, hovered && s.editHovered, pressed && s.pressed]}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={17} tintColor={colors.primary} /></Pressable>
+          {onEdit && <Pressable accessibilityRole="button" accessibilityLabel={`Chỉnh sửa ${config.title}`} hitSlop={6} onPress={() => onEdit(section)} style={({ hovered, pressed }) => [s.edit, hovered && s.editHovered, pressed && s.pressed]}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={17} tintColor={colors.primary} /></Pressable>}
         </View>
-        {section === 'bio' && <View style={s.fields}><Text selectable numberOfLines={summary ? 4 : undefined} style={[s.bio, !profile.bio && s.empty]}>{profile.bio || 'Thêm vài dòng giới thiệu về bản thân và kinh nghiệm của bạn.'}</Text>{summary && <>
+        {section === 'bio' && <View style={s.fields}><Text selectable numberOfLines={summary ? 4 : undefined} style={[s.bio, !profile.bio && s.empty]}>{profile.bio || (onEdit ? 'Thêm vài dòng giới thiệu về bản thân và kinh nghiệm của bạn.' : 'Chưa có giới thiệu.')}</Text>{(summary || !onEdit) && <>
           {d?.jobTitle && row('Chức danh', d.jobTitle, icons.work, work)}
           {d?.companyName && row('Đang làm việc tại', d.companyName, { ios: 'building.2.fill', android: 'business', web: 'business' }, education)}
           {profile.address && row('Địa chỉ', profile.address, { ios: 'mappin.circle.fill', android: 'location_on', web: 'location_on' }, contact)}

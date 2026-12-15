@@ -6,6 +6,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/assessor/A
     react: { useState: initial => [initial, () => {}] },
     'react/jsx-runtime': { jsx: element, jsxs: element },
     'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', StyleSheet: { create: v => v }, useWindowDimensions: () => ({ width: 390 }), Linking: { openURL: async url => links.push(url) } },
+    '@/components/profile/ProfileSkillIcon': { ProfileSkillIcon: 'SkillIcon' },
     './assessor-ui': { assessorDate: v => v, AssignmentStatus: () => null },
     '@/constants/colors': { colors: {} },
   }[name] || {}),
