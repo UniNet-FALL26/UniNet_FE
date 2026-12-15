@@ -1,3 +1,4 @@
+import { ProfileSkillIcon } from '@/components/profile/ProfileSkillIcon';
 import { useState, type ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SymbolView } from 'expo-symbols';
@@ -112,7 +113,7 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
       <DetailSection title="Kỹ năng dự án">
         {project.skills?.length ? <View style={styles.skillList}>{project.skills.map(skill => (
           <View key={skill.skillId} style={styles.skillChip}>
-            {hasText(skill.iconUrl) && <Image source={{ uri: skill.iconUrl! }} style={styles.skillIcon} accessibilityLabel={skill.skillName} />}
+            <ProfileSkillIcon name={skill.skillName} iconUrl={skill.iconUrl} bundledFallback style={styles.skillIcon} />
             <View style={styles.personCopy}>
               <Text style={styles.bold}>{skill.skillName}</Text>
               {hasText(skill.category) && <Text style={styles.small}>{skill.category}</Text>}
@@ -182,7 +183,7 @@ export function ProjectDossier({ project, onLinkError }: { project: AssessorProj
 
   return <>
     {hasText(details?.description) && details?.description !== project.description && <DetailSection title="Mô tả chi tiết"><Text style={styles.body}>{details?.description}</Text></DetailSection>}
-    {!!project.technologies?.length && <DetailSection title="Công nghệ"><Text style={styles.body}>{project.technologies.join(', ')}</Text></DetailSection>}
+    {!!project.technologies?.length && <DetailSection title="Công nghệ"><View style={styles.skillList}>{project.technologies.map((name, index) => <View key={`${name}-${index}`} style={styles.skillChip}><ProfileSkillIcon name={name} bundledFallback style={styles.skillIcon} /><Text style={styles.bold}>{name}</Text></View>)}</View></DetailSection>}
     {!!features.length && <DetailSection title="Tính năng chính">{features.map(feature => <Text key={feature} style={styles.body}>{feature}</Text>)}</DetailSection>}
     {!!fields.length && <DetailSection title="Kết quả dự án">{fields.map(field => <View key={field.label}>
       <Text style={styles.bold}>{field.label}</Text>

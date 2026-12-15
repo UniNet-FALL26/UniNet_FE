@@ -25,7 +25,7 @@ export interface AssessorMeeting { roomName?: string | null; assignmentId: strin
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
 export const assessorService = {
   list: (page: number, status: number | undefined, signal?: AbortSignal) => apiRequest<AssignmentPage>(`/assignments/me?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`, { signal }),
-  detail: (id: string, signal?: AbortSignal) => apiRequest<AssignmentDetail>(`/assignments/${encodeURIComponent(id)}`, { signal }),
+  detail: (id: string, signal?: AbortSignal, feedback?: false) => apiRequest<AssignmentDetail>(`/assignments/${encodeURIComponent(id)}`, { signal, feedback }),
   meeting: (id: string, signal?: AbortSignal) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { signal, feedback: false }),
   createMeeting: (id: string) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { method: 'POST', feedback: false }),
   getReport: (id: string, signal?: AbortSignal) => apiRequest<AssessorReport>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),

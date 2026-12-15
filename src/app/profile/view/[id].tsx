@@ -17,6 +17,8 @@ import { CommunityProfilePosts } from '@/components/community/CommunityProfilePo
 import CompanyProfile from '@/app/(company)/profile';
 import type { CompanyProfile as CompanyProfileData } from '@/services/company.service';
 import { accountHome, accountProfile } from '@/utils/role-navigation';
+import { AssessorProfileHero } from '@/components/assessor/AssessorProfileHero';
+import { AssessorProfileCards } from '@/components/assessor/AssessorProfileCards';
 import { ApiError } from '@/services/api';
 
 type LoadedProfile = { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse };
@@ -37,6 +39,7 @@ export default function RoleProfileViewer() {
     void (async () => {
       try {
         const publicProfile = await publicProfileService.getById(id, controller.signal);
+        if (fromAssessment && publicProfile.role !== 2) throw new ApiError('Không tìm thấy hồ sơ thẩm định viên.', 404, 'PROFILE_NOT_FOUND');
         const studentPortfolio = publicProfile.role === 0 ? await portfolioService.getById(id, controller.signal) : undefined;
         if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { publicProfile, studentPortfolio } });
       } catch (cause) {
@@ -77,6 +80,7 @@ export default function RoleProfileViewer() {
       : error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data ? <View style={s.state}><ActivityIndicator accessibilityLabel="Đang tải hồ sơ" color={colors.primary} /></View>
       : profile?.role === 0 && data.studentPortfolio ? <StudentPortfolioView id={id} portfolio={data.studentPortfolio} isAuthenticated={isAuthenticated} viewerKey={viewerKey} width={width} frameWidth={frameWidth} setFrameWidth={setFrameWidth} />
+      : profile?.role === 2 ? <PublicAssessorProfile key={`${viewerKey}:${profile.id}`} profile={profile} />
       : profile ? <ScrollView contentContainerStyle={s.readOnlyContent}>
         <View testID="public-role-profile" style={s.identity}>
           {profile.coverUrl ? <Image accessibilityLabel="Ảnh bìa hồ sơ" source={{ uri: profile.coverUrl }} style={s.cover} /> : <View style={s.coverFallback} />}
@@ -84,7 +88,7 @@ export default function RoleProfileViewer() {
             <View style={s.avatar}>{profile.avatarUrl ? <Image accessibilityLabel={`Ảnh đại diện của ${profile.fullName}`} source={{ uri: profile.avatarUrl }} style={s.avatarImage} /> : <Text style={s.avatarText}>{profile.fullName.slice(0, 1).toUpperCase()}</Text>}</View>
             <View style={s.personText}><Text accessibilityRole="header" style={s.name}>{profile.organizationName || profile.fullName}</Text>
               {!!profile.isVerified && <Text style={s.verified}>Đã xác minh</Text>}
-              <Text style={s.role}>{profile.role === 2 ? 'Thẩm định viên' : 'Thành viên UniNet'}</Text>
+              <Text style={s.role}>Thành viên UniNet</Text>
             </View>
           </View>
           {!!profile.bio && <Text style={s.bio}>{profile.bio}</Text>}
@@ -93,6 +97,36 @@ export default function RoleProfileViewer() {
         {isAuthenticated && <CommunityProfilePosts key={`${viewerKey}:${id}`} profileId={profile.id} readOnly showHeading title="Bài viết" emptyMessage="Chưa có bài viết công khai." communityHref="/(tabs)/community" />}
       </ScrollView> : null}
   </SafeAreaView>;
+}
+
+function PublicAssessorProfile({ profile }: { profile: PublicRoleProfile }) {
+  const [tab, setTab] = useState<'info' | 'posts'>('info');
+  const details = profile.assessorJson;
+  const sections = [
+    'bio',
+    ...(details && (details.jobTitle || details.companyName || details.expertise?.length || details.yearsOfExperience) ? ['work'] as const : []),
+    ...(details && (details.education || details.university) ? ['education'] as const : []),
+    ...(details && (details.linkedInUrl || details.gitHubUrl || details.portfolioUrl) ? ['links'] as const : []),
+  ] as const;
+
+  return <ScrollView contentContainerStyle={s.readOnlyContent}>
+    <View testID="public-role-profile">
+      <AssessorProfileHero fullName={profile.fullName} avatarUrl={profile.avatarUrl} coverUrl={profile.coverUrl} isVerified={profile.isVerified}>
+        <View role="tablist" aria-label="Hồ sơ thẩm định viên" style={s.toolbar}>
+          {([{ id: 'info', label: 'Thông tin thẩm định viên' }, { id: 'posts', label: 'Bài đăng cộng đồng' }] as const).map(item => (
+            <Pressable key={item.id} role="tab" aria-selected={tab === item.id} style={[s.tab, tab === item.id && s.activeTab]} onPress={() => setTab(item.id)}>
+              <Text style={[s.tabLabel, tab === item.id && s.activeLabel]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </AssessorProfileHero>
+    </View>
+    <View role="tabpanel" aria-label={tab === 'info' ? 'Thông tin thẩm định viên' : 'Bài đăng cộng đồng'} style={s.posts}>
+      {tab === 'info'
+        ? <AssessorProfileCards profile={profile} sections={[...sections]} joinedAt={profile.createdAt} embedded />
+        : <CommunityProfilePosts profileId={profile.id} readOnly showHeading={false} title="Bài đăng cộng đồng" emptyMessage="Chưa có bài đăng cộng đồng công khai." communityHref="/(tabs)/community" />}
+    </View>
+  </ScrollView>;
 }
 
 function StudentPortfolioView({ id, portfolio, isAuthenticated, viewerKey, width, frameWidth, setFrameWidth }: { id: string; portfolio: PortfolioResponse; isAuthenticated: boolean; viewerKey: string | undefined; width: number; frameWidth: number; setFrameWidth: (width: number) => void }) {

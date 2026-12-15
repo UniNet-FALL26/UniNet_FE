@@ -104,6 +104,7 @@ test('history requests the selected page without discarding server pagination', 
 });
 function loadReportContent(box) {
   return load('src/components/assessor/AssignmentDetailContent.tsx', {
+    '@/components/profile/ProfileSkillIcon': { ProfileSkillIcon: box },
     'react-native': { Text: box, View: box, Pressable: box, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 400 }) },
     'expo-symbols': { SymbolView: () => null },
     './assessor-ui': { assessorDate: value => value },

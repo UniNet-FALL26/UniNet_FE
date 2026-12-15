@@ -7,32 +7,32 @@ import { splitProfileImageUrl } from '@/utils/profile-image-crop';
 
 type Props = {
   fullName: string; avatarUrl?: string | null; coverUrl?: string | null; isVerified: boolean;
-  disabled: boolean; onEditCover: () => void; onEditAvatar: () => void; onEditProfile: () => void;
+  disabled?: boolean; onEditCover?: () => void; onEditAvatar?: () => void; onEditProfile?: () => void;
   children?: ReactNode;
 };
 export function AssessorProfileHero({ fullName, avatarUrl, coverUrl, isVerified, disabled, onEditCover, onEditAvatar, onEditProfile, children }: Props) {
   const { width } = useWindowDimensions(); const mobile = width < 700;
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const cover = coverUrl ? { uri: splitProfileImageUrl(coverUrl).source } : require('@/assets/images/student-starter-cover.png');
-  const editButton = <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa hồ sơ thẩm định viên" disabled={disabled} onPress={onEditProfile} style={({ pressed }) => [s.edit, mobile && s.mobileEdit, disabled && s.disabled, pressed && s.pressed]}>
+  const editButton = onEditProfile && <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa hồ sơ thẩm định viên" disabled={disabled} onPress={onEditProfile} style={({ pressed }) => [s.edit, mobile && s.mobileEdit, disabled && s.disabled, pressed && s.pressed]}>
     <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={15} tintColor={colors.surface} /><Text style={s.editLabel}>Chỉnh sửa hồ sơ</Text>
   </Pressable>;
   return <View testID="assessor-profile-hero" style={[s.hero, mobile && s.mobileHero, width >= 1200 && s.desktopHero]}>
     <View testID="assessor-profile-cover" style={[s.cover, mobile && s.mobileCover]}>
       <Image source={cover} contentFit="cover" blurRadius={24} accessible={false} aria-hidden style={[StyleSheet.absoluteFill, s.blur]} />
       <Image source={cover} contentFit="contain" accessibilityLabel="Ảnh bìa hồ sơ" style={StyleSheet.absoluteFill} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa ảnh bìa" disabled={disabled} onPress={onEditCover} style={({ pressed }) => [s.coverEdit, disabled && s.disabled, pressed && s.pressed]}>
+      {onEditCover && <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa ảnh bìa" disabled={disabled} onPress={onEditCover} style={({ pressed }) => [s.coverEdit, disabled && s.disabled, pressed && s.pressed]}>
         <SymbolView name={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }} size={15} tintColor={colors.navy} /><Text style={s.coverEditLabel}>Chỉnh sửa ảnh bìa</Text>
-      </Pressable>
+      </Pressable>}
     </View>
     <View style={[s.identity, mobile && s.mobileIdentity]}>
       <View testID="assessor-profile-avatar" style={[s.avatar, mobile && s.mobileAvatar]}>
         <View style={s.avatarFrame}>
-          {avatarUrl && avatarUrl !== failedAvatar ? <Image source={{ uri: splitProfileImageUrl(avatarUrl).source }} onError={() => setFailedAvatar(avatarUrl)} accessibilityLabel="Ảnh đại diện của bạn" contentFit="cover" style={StyleSheet.absoluteFill} /> : <Text style={s.initial}>{fullName.trim().charAt(0).toUpperCase()}</Text>}
+          {avatarUrl && avatarUrl !== failedAvatar ? <Image source={{ uri: splitProfileImageUrl(avatarUrl).source }} onError={() => setFailedAvatar(avatarUrl)} accessibilityLabel={`Ảnh đại diện của ${fullName}`} contentFit="cover" style={StyleSheet.absoluteFill} /> : <Text style={s.initial}>{fullName.trim().charAt(0).toUpperCase()}</Text>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa ảnh đại diện" hitSlop={8} disabled={disabled} onPress={onEditAvatar} style={({ pressed }) => [s.avatarEdit, disabled && s.disabled, pressed && s.pressed]}>
+        {onEditAvatar && <Pressable accessibilityRole="button" accessibilityLabel="Chỉnh sửa ảnh đại diện" hitSlop={8} disabled={disabled} onPress={onEditAvatar} style={({ pressed }) => [s.avatarEdit, disabled && s.disabled, pressed && s.pressed]}>
           <SymbolView name={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }} size={16} tintColor={colors.navy} />
-        </Pressable>
+        </Pressable>}
       </View>
       <View testID="assessor-profile-name" style={s.nameRow}>
         <Text role="heading" aria-level={1} style={[s.name, mobile && s.mobileName]}>{fullName}</Text>
@@ -40,7 +40,7 @@ export function AssessorProfileHero({ fullName, avatarUrl, coverUrl, isVerified,
       </View>
       {!mobile && editButton}
     </View>
-    {mobile && <View style={s.mobileActions}>{editButton}</View>}
+    {mobile && editButton && <View style={s.mobileActions}>{editButton}</View>}
     {children}
   </View>;
 }
