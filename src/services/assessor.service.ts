@@ -1,7 +1,7 @@
 import type { DraftData } from '@/types/external-project-draft';
 import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
 import type { HubDetails, HubRecruitment } from '@/types/project-hub';
-import { apiRequest } from '@/services/api';
+import { ApiError, apiRequest } from '@/services/api';
 export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null }
 export interface AssignmentUser { userId: string; fullName: string | null; avatarUrl: string | null; nickname: string | null }
 export interface AssignmentProjectMember extends AssignmentUser { role: string | null; status: number; joinedAt: string | null }
@@ -16,24 +16,93 @@ export interface AssessorProject {
 }
 export interface AssessmentRubric { code: string; version: string; passingScore: number; criteria: { code: string; name: string; weight: number }[]; conditions: { code: string; description: string }[] }
 export interface AssessmentInput { rubricVersion: string; scores: { code: string; score: number | null; reason: string; evidence?: string | null }[]; conditions: { code: string; passed: boolean | null; reason: string }[] }
+export type DraftAssessment = {
+  rubricVersion?: string | null;
+  scores?: (Partial<AssessmentInput['scores'][number]> & { code: string })[] | null;
+  conditions?: (Partial<AssessmentInput['conditions'][number]> & { code: string })[] | null;
+};
+export interface SaveReportDraftRequest {
+  findings: string | null;
+  recommendations: string | null;
+  assessment: DraftAssessment | null;
+}
+export interface SubmitReportRequest {
+  assignmentId: string;
+  findings: string;
+  recommendations: string;
+  assessment: {
+    rubricVersion: string;
+    scores: { code: string; score: number; reason: string; evidence?: string }[];
+    conditions: { code: string; passed: boolean; reason: string }[];
+  };
+}
+export interface ReportDraftResponse { assignmentId: string; draft: SaveReportDraftRequest; savedAt: string }
 export interface AssessmentResult extends Omit<AssessmentInput, 'rubricVersion'> { rubric: AssessmentRubric; totalScore: number | null; outcome: number }
-export interface AssessorReportFields { summary: string; findings: string; recommendations: string; assessment: AssessmentInput | null }
-export interface AssessorReport { outcome?: number; assessment?: AssessmentResult | null; id: string; findings: string | null; recommendations: string | null; submittedAt: string }
-export interface AssignmentDetail { projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssessorReport | null; assessmentRubric: AssessmentRubric | null }
+export interface AssignmentReport {
+  id: string;
+  assignmentId: string;
+  findings: string | null;
+  recommendations: string | null;
+  outcome: number | null;
+  submittedByUserId: string | null;
+  submittedAt: string;
+  assessment: AssessmentResult | null;
+}
+export interface ReportResponse extends AssignmentReport { projectVerificationId: string; submittedByUserId: string }
+export interface AssignmentDetail { projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
 export interface AssignmentPage { page: number; pageSize: number; totalItems: number; totalPages: number; assignments: AssessorAssignment[] }
 export interface AssessorMeeting { roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
+
+const reportErrors: Record<string, string> = {
+  ASSIGNMENT_NOT_FOUND: 'Không tìm thấy phân công thẩm định hoặc bạn không còn được phân công.',
+  REPORT_NOT_FOUND: 'Không tìm thấy báo cáo thẩm định.',
+  ASSIGNMENT_LOCKED: 'Phân công này đã đóng hoặc đã được thay thế.',
+  VERIFICATION_LOCKED: 'Hồ sơ đã kết thúc xử lý và không thể sửa báo cáo.',
+  FORBIDDEN: 'Bạn không có quyền truy cập báo cáo này.',
+  UNAUTHORIZED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  RUBRIC_NOT_ASSIGNED: 'Hồ sơ chưa được gắn bộ tiêu chí. Vui lòng liên hệ quản trị viên trước khi gửi báo cáo.',
+  RUBRIC_VERSION_MISMATCH: 'Phiên bản bộ tiêu chí đã thay đổi. Vui lòng kiểm tra lại điểm, điều kiện và nhận xét trước khi gửi.',
+  INVALID_CRITERIA: 'Cần chấm mỗi tiêu chí của hồ sơ đúng một lần.',
+  INVALID_CONDITIONS: 'Cần đánh giá mỗi điều kiện bắt buộc của hồ sơ đúng một lần.',
+  CRITERION_SCORE_REQUIRED: 'Vui lòng nhập điểm cho tất cả tiêu chí.',
+  INVALID_CRITERION_SCORE: 'Điểm phải từ 0 đến 100 và có tối đa hai chữ số thập phân.',
+  INVALID_CRITERION_REASON: 'Nhận xét của mỗi tiêu chí phải có từ 1 đến 4.000 ký tự.',
+  INVALID_CRITERION_EVIDENCE: 'Minh chứng của mỗi tiêu chí được chứa tối đa 4.000 ký tự.',
+  CONDITION_DECISION_REQUIRED: 'Vui lòng chọn kết quả cho tất cả điều kiện bắt buộc.',
+  INVALID_CONDITION_REASON: 'Nhận xét của mỗi điều kiện phải có từ 1 đến 4.000 ký tự.',
+  ASSESSMENT_REQUIRED: 'Vui lòng hoàn tất bảng đánh giá trước khi gửi.',
+  MEETING_NOT_STARTED: 'Buổi thẩm định chưa bắt đầu. Bạn có thể lưu bản nháp trong lúc chờ.',
+  REPORT_EXISTS: 'Hồ sơ đã có báo cáo chính thức.',
+  REPORT_CONFLICT: 'Báo cáo vừa được cập nhật. Vui lòng tải lại hồ sơ rồi thử lại.',
+  INVALID_DRAFT_ASSESSMENT: 'Dữ liệu chấm trong bản nháp không hợp lệ.',
+  REPORT_DRAFT_TOO_LARGE: 'Bản nháp vượt quá dung lượng cho phép.',
+};
+
+export function reportErrorMessage(cause: unknown, fallback: string) {
+  if (cause instanceof ApiError) {
+    const message = reportErrors[cause.code ?? ''];
+    if (message) return message;
+  }
+  return cause instanceof Error ? cause.message : fallback;
+}
+
+const draftPath = (id: string) => `/reports/assignments/${encodeURIComponent(id)}/draft`;
 export const assessorService = {
   list: (page: number, status: number | undefined, signal?: AbortSignal) => apiRequest<AssignmentPage>(`/assignments/me?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`, { signal }),
   detail: (id: string, signal?: AbortSignal, feedback?: false) => apiRequest<AssignmentDetail>(`/assignments/${encodeURIComponent(id)}`, { signal, feedback }),
   meeting: (id: string, signal?: AbortSignal) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { signal, feedback: false }),
   createMeeting: (id: string) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { method: 'POST', feedback: false }),
-  getReport: (id: string, signal?: AbortSignal) => apiRequest<AssessorReport>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),
+  getReport: (id: string, signal?: AbortSignal) => apiRequest<ReportResponse>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),
   meetingAction: (id: string, action: 'start' | 'end') => apiRequest<AssessorMeeting>(`/verificator/assignments/${encodeURIComponent(id)}/meeting/${action}`, { method: 'POST', feedback: false }),
   joinMeeting: (id: string) => apiRequest<{ joinUrl: string }>(`/assignments/${encodeURIComponent(id)}/meeting/join`, { method: 'POST', feedback: false }),
-  getDraft: (id: string, signal?: AbortSignal) => apiRequest<{ assignmentId: string; savedAt: string | null; draft: { summary?: string | null; findings?: string | null; recommendations?: string | null; assessment?: AssessmentInput | null } | null }>('/reports/assignments/' + encodeURIComponent(id) + '/draft', { signal, feedback: false }),
-  saveDraft: (id: string, fields: AssessorReportFields) => apiRequest<unknown>('/reports/assignments/' + encodeURIComponent(id) + '/draft', { method: 'PUT', body: JSON.stringify({ summary: fields.summary, findings: fields.findings, recommendations: fields.recommendations, assessment: fields.assessment }), feedback: false }),
-  report: (id: string, fields: AssessorReportFields & { assessment: AssessmentInput }) => apiRequest<AssessorReport>('/reports', { method: 'POST', body: JSON.stringify({ assignmentId: id, summary: fields.summary, findings: fields.findings, recommendations: fields.recommendations, assessment: fields.assessment }), feedback: false }),
+  getDraft: (id: string, signal?: AbortSignal) => apiRequest<ReportDraftResponse>(draftPath(id), { signal, feedback: false }),
+  saveDraft: (id: string, { findings, recommendations, assessment }: SaveReportDraftRequest) => apiRequest<ReportDraftResponse>(
+    draftPath(id), { method: 'PUT', body: JSON.stringify({ findings, recommendations, assessment }), feedback: false },
+  ),
+  report: ({ assignmentId, findings, recommendations, assessment }: SubmitReportRequest) => apiRequest<ReportResponse>(
+    '/reports', { method: 'POST', body: JSON.stringify({ assignmentId, findings, recommendations, assessment }), feedback: false },
+  ),
   availability: (from: string, to: string, signal?: AbortSignal) => apiRequest<AvailabilitySlot[]>(`/verificators/me/availability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { signal }),
   saveAvailability: (startAt: string, endAt: string) => apiRequest<AvailabilitySlot>('/verificators/me/availability', { method: 'POST', body: JSON.stringify({ startAt, endAt }), feedback: false }),
   updateAvailability: (id: string, startAt: string, endAt: string) => apiRequest<AvailabilitySlot>(`/verificators/me/availability/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ startAt, endAt }), feedback: false }),

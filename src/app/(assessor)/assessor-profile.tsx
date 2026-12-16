@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { ImagePickerAsset } from 'expo-image-picker';
@@ -25,12 +25,16 @@ export default function AssessorProfileScreen() {
   const [photo, setPhoto] = useState<{ owner: string; target: 'avatarUrl' | 'coverUrl'; asset: ImagePickerAsset } | null>(null), [choosingPhoto, setChoosingPhoto] = useState(false);
   const choosing = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const identity = useRef(account?.id); identity.current = account?.id;
+  const owner = account?.id;
+  const identity = useRef(owner);
+  useLayoutEffect(() => { identity.current = owner; }, [owner]);
   useFocusEffect(useCallback(() => {
-    if (!account) return; const owner = account.id; const controller = new AbortController(); setError('');
+    if (!owner) return; const controller = new AbortController(); setError('');
     assessorProfileService.get(controller.signal).then(result => { if (!controller.signal.aborted) setLoaded({ owner, profile: result.profile }); }).catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Chưa tải được hồ sơ.'); });
     return () => controller.abort();
-  }, [account?.id, attempt]));
+  // Retrying restarts the focused request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, attempt]));
   const data = loaded && loaded.owner === account?.id ? loaded.profile : null;
   const name = data?.fullName || account?.profile?.fullName || 'Thẩm định viên';
   const avatar = data?.avatarUrl || account?.profile?.avatarUrl;
@@ -76,7 +80,7 @@ export default function AssessorProfileScreen() {
         disabled={!data || choosingPhoto || !!photo} onEditCover={() => void choosePhoto('coverUrl')} onEditAvatar={() => void choosePhoto('avatarUrl')} onEditProfile={() => setEditingNameOwner(account?.id ?? null)} />
       {!!error && <AssessorState error={error} retry={() => setAttempt(v => v + 1)} />}
       {!data && !error && <AssessorState loading />}
-      {data && <AssessorProfileContent profile={data} active="posts" accountEmail={account?.email} joinedAt={account?.createdAt} onEdit={section => { if (account) setEditing({ owner: account.id, section, summary: true }); }} />}
+      {data && <AssessorProfileContent key={owner} profile={data} accountEmail={account?.email} joinedAt={account?.createdAt} onEdit={section => { if (owner) setEditing({ owner, section, summary: true }); }} />}
     </ScrollView>{wide && <View testID="assessor-profile-settings-column" style={s.settingsRail}><SettingsPanel embedded /></View>}</View>
     {editing && editing.owner === account?.id && !!data && <AssessorSectionEditor key={`${editing.owner}:${editing.section}`} section={editing.section} summary={editing.summary} profile={data} onSave={(values, signal) => saveSection(editing.section, values, signal, editing.summary)} onClose={() => setEditing(null)} />}
     {editingNameOwner === account?.id && !!data && <AssessorNameEditor key={editingNameOwner} fullName={data.fullName} onSave={saveName} onClose={() => setEditingNameOwner(null)} />}

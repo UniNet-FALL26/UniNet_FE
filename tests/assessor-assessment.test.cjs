@@ -26,6 +26,36 @@ test('scored criteria accept decimals without evidence and reject invalid precis
 });
 test('rubric version, complete unique codes and reasons are mandatory', () => { const v = valid(); v.rubricVersion = '2'; assert.ok(out.assessmentError(rubric, v)); v.rubricVersion = '1'; v.scores[0].score = 65; v.conditions[0].passed = true; v.scores[0].code = 'unknown'; assert.ok(out.assessmentError(rubric, v)); v.scores[0].code = 'quality'; v.conditions[0].reason = ' '; assert.ok(out.assessmentError(rubric, v)); });
 
+test('partial drafts restore by code within the pinned rubric version', () => {
+  const draft = {
+    rubricVersion: rubric.version,
+    scores: [{ code: 'retired', score: 100, reason: 'Old item' }, { code: 'quality', score: 80.25 }],
+  };
+  const restored = out.restoreAssessment(rubric, draft);
+  assert.equal(restored.scores[0].score, 80.25);
+  assert.equal(restored.scores[0].reason, '');
+  assert.equal(restored.conditions[0].passed, null);
+  assert.equal(restored.scores.map(row => row.code).join(','), rubric.criteria.map(row => row.code).join(','));
+  const changed = out.restoreAssessment({ ...rubric, version: '2.0' }, draft);
+  assert.equal(changed.scores[0].score, null);
+  assert.equal(changed.rubricVersion, '2.0');
+});
+
+test('submission trims assessment reasons and validates optional evidence', () => {
+  const value = valid();
+  value.scores[0].score = 80.25;
+  value.scores[0].reason = '  Checked  ';
+  value.scores[0].evidence = 'x'.repeat(4001);
+  value.conditions[0].passed = false;
+  assert.ok(out.prepareAssessment(rubric, value).error);
+  value.scores[0].evidence = '  Test notes  ';
+  const result = out.prepareAssessment(rubric, value).assessment;
+  assert.equal(result.scores[0].reason, 'Checked');
+  assert.equal(result.scores[0].evidence, 'Test notes');
+  assert.equal(result.conditions[0].passed, false);
+  assert.equal(result.rubricVersion, rubric.version);
+});
+
 test('weighted preview matches backend and handles unknowns and failed conditions', () => {
   const r = { ...rubric, criteria: [{ code: 'requirements', name: 'Yêu cầu', weight: 10 }, { code: 'other', name: 'Khác', weight: 90 }] };
   const v = out.emptyAssessment(r); v.scores[0].score = 80; v.scores[1].score = 70; v.conditions[0].passed = true;

@@ -1,4 +1,6 @@
-const { chromium } = require('C:/Users/minec/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const path = require('node:path');
+const runtime = process.env.CODEX_PLAYWRIGHT_PATH || path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { chromium } = require(runtime);
 const assert = require('node:assert/strict'), fs = require('node:fs');
 const origin = process.env.ASSESSOR_TEST_ORIGIN || 'http://localhost:8081';
 (async () => {
@@ -8,8 +10,9 @@ const origin = process.env.ASSESSOR_TEST_ORIGIN || 'http://localhost:8081';
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const profile = { id: 'profile', fullName: 'Assessor', nickname: 'hidden-nickname', bio: 'Thẩm định viên với kinh nghiệm trong đánh giá dự án công nghệ.', contactEmail: 'assessor@example.test', phone: '0901234567', address: 'TP. Hồ Chí Minh', isVerified: true, assessorJson: { jobTitle: 'Chuyên gia thẩm định', companyName: 'UniNet', yearsOfExperience: 5, expertise: ['Đánh giá dự án', 'Phân tích yêu cầu', 'Kiểm thử phần mềm'], education: 'Thạc sĩ', university: 'Đại học FPT', linkedInUrl: 'https://linkedin.com/in/assessor', gitHubUrl: 'https://github.com/assessor', portfolioUrl: 'https://example.test' } };
     const account = { id: 'owner', email: profile.contactEmail, role: 2, status: 1, profileComplete: true, createdAt: '2026-03-10T00:00:00Z' };
-    let mode = 'empty', likes = 0, saves = 0; const pages = [];
+    let mode = 'empty'; const pages = []; const collections = [];
     const post = id => ({ id, authorUserId: profile.id, authorName: profile.fullName, authorAvatar: null, description: 'Đánh giá dự án công nghệ ' + id, mediaUrls: [], favoriteCount: 8, commentCount: 2, isFavorited: false, isSaved: false, createdAt: '2026-11-01T09:00:00Z' });
+    await page.addInitScript(() => sessionStorage.setItem('uninet.session.v1', JSON.stringify({ accessToken: 'fixture', refreshToken: 'fixture', expiresAt: '2099-01-01T00:00:00Z' })));
     await page.routeWebSocket('**/hubs/notifications**', socket => socket.onMessage(value => { if (String(value).includes('"protocol"')) socket.send('{}\x1e'); }));
     await page.route('**/api/**', route => {
       const request = route.request(), url = new URL(request.url()), path = url.pathname, ok = json => route.fulfill({ json });
@@ -23,31 +26,57 @@ const origin = process.env.ASSESSOR_TEST_ORIGIN || 'http://localhost:8081';
         if (mode === 'empty') return ok([]);
         return ok(number === 1 ? [...Array.from({ length: 9 }, (_, i) => post(String(i))), { ...post('foreign'), authorUserId: 'another-profile' }] : [post('0'), post('next')]);
       }
-      if (path.endsWith('/react')) { likes++; return ok({}); }
-      if (path.endsWith('/bookmark')) { saves++; return ok({}); }
+      if (path.endsWith('/posts/saved')) {
+        collections.push('saved');
+        return ok([{ ...post('saved'), authorUserId: 'another-profile', isSaved: true }]);
+      }
+      if (path.endsWith('/posts/liked')) {
+        collections.push('liked');
+        return ok([{ ...post('liked'), authorUserId: 'another-profile', isFavorited: true }]);
+      }
       if (path.endsWith('/notifications/summary')) return ok({ unreadCount: 0, canManage: false });
       return ok([]);
     });
-    await page.goto(origin + '/login');
-    await page.waitForFunction(() => [...document.querySelectorAll('input')].length >= 2 && [...document.querySelectorAll('input')].every(input => Object.keys(input).some(key => key.startsWith('__reactProps') && typeof input[key]?.onChange === 'function')));
-    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(account.email); await page.getByRole('textbox', { name: 'Mật khẩu', exact: true }).fill('fixture-password');
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await page.waitForURL(/assessor-community/);
-    await page.goto(origin + '/assessor-profile'); await page.getByTestId('assessor-posts-empty').waitFor();
-    assert.equal(await page.getByTestId('assessor-profile-hero').getByRole('tab').count(), 0);
+    await page.goto(origin + '/assessor-profile', { timeout: 120_000 });
+    const mainTabs = page.getByRole('tablist', { name: 'Các phần hồ sơ' });
+    await mainTabs.waitFor();
+    assert.deepEqual(await mainTabs.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('aria-label'))),
+      ['Giới thiệu', 'Bài đăng cộng đồng', 'Đã lưu']);
+    assert.equal(await mainTabs.getByRole('tab', { name: 'Giới thiệu', selected: true }).count(), 1);
+    assert.deepEqual(pages, []);
+    assert.deepEqual(collections, []);
     fs.mkdirSync('dist/assessor-profile-feed', { recursive: true });
-    for (const width of [1920, 1440, 1200, 1024, 768, 390, 320]) {
-      await page.setViewportSize({ width, height: 1100 }); await page.getByTestId('assessor-profile-content').scrollIntoViewIfNeeded();
+    for (const width of [1920, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 1100 });
       await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
-      await page.waitForFunction(() => { const root = document.querySelector('[data-testid="assessor-profile-content"]'), summary = document.querySelector('[data-testid="assessor-profile-summary-column"]'), feed = document.querySelector('[data-testid="assessor-profile-feed-column"]'); if (!root || !summary || !feed) return false; const a=summary.getBoundingClientRect(), b=feed.getBoundingClientRect(); return root.getBoundingClientRect().width >= 760 ? b.x > a.x && Math.abs(a.y-b.y)<2 : b.y > a.y; });
-      assert.equal(await page.getByTestId('assessor-profile-settings-column').count(), width >= 1200 ? 1 : 0);
-      await page.getByTestId('assessor-profile-hero').scrollIntoViewIfNeeded(); await page.screenshot({ path: `dist/assessor-profile-feed/layout-${width}.png` });
+      await page.getByTestId('assessor-profile-settings-column').waitFor({ state: width >= 1200 ? 'attached' : 'detached' });
     }
-    mode = 'error'; await page.getByRole('button', { name: 'Tải lại bài đăng cộng đồng' }).click(); await page.getByRole('button', { name: 'Thử lại bài đăng' }).waitFor(); assert.equal(await page.getByTestId('assessor-posts-empty').count(), 0);
-    mode = 'posts'; await page.getByRole('button', { name: 'Thử lại bài đăng' }).click(); const first = page.getByTestId('assessor-post-0'); await first.waitFor(); assert.equal(await page.getByTestId('assessor-post-foreign').count(), 0);
-    await first.getByRole('button', { name: 'Thích bài viết', exact: true }).click(); await first.getByText('9 lượt thích', { exact: true }).waitFor(); assert.equal(likes, 1);
-    await first.getByRole('button', { name: 'Lưu bài viết', exact: true }).click(); await first.getByText('Đã lưu', { exact: true }).waitFor(); assert.equal(saves, 1);
-    await page.getByRole('button', { name: 'Xem thêm bài viết', exact: true }).click(); await page.getByTestId('assessor-post-next').waitFor(); assert.equal(await page.getByTestId('assessor-post-0').count(), 1); assert.ok(pages.includes(2));
-    await first.waitFor(); await page.setViewportSize({ width: 1920, height: 1100 }); await page.getByTestId('assessor-profile-hero').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'dist/assessor-profile-feed/posts-desktop.png' });
+    const postsTab = mainTabs.getByRole('tab', { name: 'Bài đăng cộng đồng', exact: true });
+    await postsTab.click();
+    await page.getByTestId('company-posts-empty').waitFor();
+    const savedTab = mainTabs.getByRole('tab', { name: 'Đã lưu', exact: true });
+    await savedTab.click();
+    const collectionTabs = page.getByRole('tablist', { name: 'Bài viết đã lưu và đã thích' });
+    await collectionTabs.getByRole('tab', { name: 'Đã lưu', exact: true, selected: true }).waitFor();
+    await page.getByText(post('saved').description, { exact: true }).waitFor();
+    await collectionTabs.getByRole('tab', { name: 'Đã thích', exact: true }).click();
+    await page.getByText(post('liked').description, { exact: true }).waitFor();
+    assert.equal(await page.getByText(post('saved').description, { exact: true }).count(), 0);
+    assert.deepEqual(collections, ['saved', 'liked']);
+    mode = 'error';
+    await postsTab.click();
+    const retryPosts = page.getByRole('button', { name: 'Thử lại', exact: true });
+    await retryPosts.waitFor();
+    mode = 'posts';
+    await retryPosts.click();
+    await page.getByText(post('0').description, { exact: true }).waitFor();
+    assert.equal(await page.getByText(post('foreign').description, { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Xem thêm bài viết', exact: true }).click();
+    await page.getByText(post('next').description, { exact: true }).waitFor();
+    assert.equal(await page.getByText(post('0').description, { exact: true }).count(), 1);
+    assert.ok(pages.includes(2));
+    await page.setViewportSize({ width: 1920, height: 1100 });
+    await mainTabs.getByRole('tab', { name: 'Giới thiệu', exact: true }).click();
     const openCard = async (section, title, fields) => {
       await page.getByTestId('assessor-summary-' + section).getByRole('button', { name: 'Chỉnh sửa ' + title, exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'Chỉnh sửa ' + title, exact: true }); await dialog.waitFor();

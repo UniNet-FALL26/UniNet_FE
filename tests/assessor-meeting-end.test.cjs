@@ -10,7 +10,8 @@ function load(file, imports) {
 }
 function render(start, end, status = 0, report = null, scheduledStartAt = '2026-11-02T08:00:00Z', assignedToUserId = 'profile') {
   const key = 'user:assignment';
-  const states = [{ key, data: { meetingStartAt: start, meetingEndAt: end, joinUrl: 'https://meet.example' } }, { key, data: { assignment: { id: 'assignment', status, scheduledStartAt, assignedToUserId }, report, project: { title: 'Project', projectField: 'Field' } } }, '', '', false, 0, { key, fields: {} }, false];
+  const draftStore = load('src/store/assessor-report-drafts.ts', {});
+  const states = [{ key, data: { meetingStartAt: start, meetingEndAt: end, joinUrl: 'https://meet.example' } }, { key, data: { assignment: { id: 'assignment', status, scheduledStartAt, assignedToUserId }, report, project: { title: 'Project', projectField: 'Field' } } }, '', '', false, 0, { key, fields: draftStore.emptyAssessorDraft() }, false];
   const calls = [];
   const element = (type, props) => ({ type, props });
   const screen = load('src/app/(assessor)/assessor-assessments/[id].tsx', {
@@ -24,7 +25,7 @@ function render(start, end, status = 0, report = null, scheduledStartAt = '2026-
     '@/hooks/useScheduleClock': { useScheduleClock: () => Date.parse('2026-11-02T08:00:00Z') },
     '@/utils/verification-date': { scheduleTimestamp: Date.parse },
     '@/services/assessor.service': { assessorService: { meetingAction: async (...args) => { calls.push(args); } } },
-    '@/store/assessor-report-drafts': { assessorReportDrafts: { get: () => ({}) } },
+    '@/store/assessor-report-drafts': draftStore,
   }).default;
   const nodes = [];
   function walk(node) { if (Array.isArray(node)) node.forEach(walk); else if (node && typeof node === 'object') { nodes.push(node); walk(node.props?.children); } }
@@ -59,7 +60,7 @@ test('drafts are available on active assignments before and during meetings', ()
   assert.equal(canReport('start', 'end'), true);
   assert.equal(canReport('start', null, 2), true);
   assert.equal(canReport('start', null, 3), false);
-  assert.equal(canReport('start', null, 0, { summary: 'Submitted' }), false);
+  assert.equal(canReport('start', null, 0, { findings: 'Submitted' }), false);
 });
 test('end action posts to verificator meeting endpoint without a body', async () => {
   const calls = [];
@@ -93,7 +94,7 @@ test('report draft and final submission use their own API methods and payloads',
   assert.equal(calls[1][1].signal, signal);
   fields.assessment.scores[0] = { code: 'quality', score: 0, reason: 'No working demo' };
   fields.assessment.conditions[0] = { code: 'core', passed: false, reason: 'Core feature failed' };
-  const result = await assessorService.report('id/encoded', fields);
+  const result = await assessorService.report({ assignmentId: 'id/encoded', ...fields });
   assert.equal(calls[2][0], '/reports');
   assert.equal(calls[2][1].method, 'POST');
   assert.deepEqual(JSON.parse(calls[2][1].body), { assignmentId: 'id/encoded', ...fields });

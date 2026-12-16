@@ -1,13 +1,28 @@
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import type { AssessmentInput, AssessmentRubric } from '@/services/assessor.service';
+import type { AssessmentInput, AssessmentRubric, DraftAssessment, SubmitReportRequest } from '@/services/assessor.service';
 import { AutoGrowingTextInput } from '@/components/ui/AutoGrowingTextInput';
 import { assessorDetailStyles as s } from './assessor-ui';
 import { colors } from '@/constants/colors';
 
+export function restoreAssessment(rubric: AssessmentRubric, draft: DraftAssessment | null | undefined): AssessmentInput {
+  const saved = draft?.rubricVersion === rubric.version ? draft : undefined;
+  return {
+    rubricVersion: rubric.version,
+    scores: rubric.criteria.map(({ code }) => {
+      const row = saved?.scores?.find(item => item?.code === code);
+      return { code, score: row?.score ?? null, reason: row?.reason ?? '', ...(row?.evidence != null && { evidence: row.evidence }) };
+    }),
+    conditions: rubric.conditions.map(({ code }) => {
+      const row = saved?.conditions?.find(item => item?.code === code);
+      return { code, passed: row?.passed ?? null, reason: row?.reason ?? '' };
+    }),
+  };
+}
+
 export function emptyAssessment(rubric: AssessmentRubric): AssessmentInput {
-  return { rubricVersion: rubric.version, scores: rubric.criteria.map(c => ({ code: c.code, score: null, reason: '' })), conditions: rubric.conditions.map(c => ({ code: c.code, passed: null, reason: '' })) };
+  return restoreAssessment(rubric, null);
 }
 function validScore(score: unknown): score is number {
   return typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100
@@ -25,15 +40,31 @@ export function assessmentError(rubric: AssessmentRubric, value: AssessmentInput
   for (const c of rubric.criteria) {
     const matches = value.scores.filter(s => s.code === c.code), row = matches[0];
     if (matches.length !== 1 || !row.reason.trim() || row.reason.trim().length > 4000) return `Bổ sung nhận xét cho ${c.name} (tối đa 4.000 ký tự).`;
-    if (row.score === null) return 'Vui lòng nhập điểm cho tất cả tiêu chí.';
+    if (row.score === null) return `Vui lòng nhập điểm cho ${c.name}.`;
     if (!validScore(row.score)) return `Điểm ${c.name} phải từ 0–100, tối đa 2 số thập phân.`;
+    if (row.evidence != null && row.evidence.length > 4000) return `Minh chứng cho ${c.name} được chứa tối đa 4.000 ký tự.`;
   }
   for (const c of rubric.conditions) {
     const matches = value.conditions.filter(s => s.code === c.code);
-    if (matches.length === 1 && typeof matches[0].passed !== 'boolean') return 'Vui lòng chọn Đạt hoặc Không đạt cho tất cả điều kiện bắt buộc.';
-    if (matches.length !== 1 || !matches[0].reason.trim() || matches[0].reason.trim().length > 4000) return `Bổ sung nhận xét cho điều kiện: ${c.description}.`;
+    if (matches.length === 1 && typeof matches[0].passed !== 'boolean') return `Vui lòng chọn kết quả cho điều kiện: ${c.description}.`;
+    if (matches.length !== 1 || !matches[0].reason.trim() || matches[0].reason.trim().length > 4000) return `Nhận xét cho điều kiện “${c.description}” phải có từ 1 đến 4.000 ký tự.`;
   }
   return '';
+}
+
+export function prepareAssessment(rubric: AssessmentRubric, value: AssessmentInput):
+  { error: string } | { assessment: SubmitReportRequest['assessment'] } {
+  const error = assessmentError(rubric, value);
+  if (error) return { error };
+  return {
+    assessment: {
+      rubricVersion: rubric.version,
+      scores: value.scores.map(({ code, score, reason, evidence }) => ({
+        code, score: score!, reason: reason.trim(), ...(evidence != null && { evidence: evidence.trim() }),
+      })),
+      conditions: value.conditions.map(({ code, passed, reason }) => ({ code, passed: passed!, reason: reason.trim() })),
+    },
+  };
 }
 export function assessmentPreview(rubric: AssessmentRubric, value: AssessmentInput) {
   const complete = rubric.criteria.every(c => {
@@ -50,7 +81,7 @@ function isCriterionComplete(row: AssessmentInput['scores'][number] | undefined)
   if (!row) return false;
   const reasonValid = row.reason.trim().length > 0 && row.reason.trim().length <= 4000;
   if (!reasonValid) return false;
-  return validScore(row.score);
+  return validScore(row.score) && (row.evidence == null || row.evidence.length <= 4000);
 }
 
 function isConditionComplete(row: AssessmentInput['conditions'][number] | undefined): boolean {
@@ -63,13 +94,13 @@ export function AssessmentScoreSummaryBar({
   rubric,
   value,
   contentDone,
-  contentTotal = 3,
+  contentTotal,
   onOpenReference,
 }: {
   rubric: AssessmentRubric;
   value: AssessmentInput;
   contentDone: number;
-  contentTotal?: number;
+  contentTotal: number;
   onOpenReference?: () => void;
 }) {
   const narrow = useWindowDimensions().width < 700;
@@ -219,8 +250,8 @@ export function AssessmentForm({
     </Text>
     {(disabled || showInlineSummary) && (
       <View style={[s.input, { gap: 6, backgroundColor: colors.background }]}>
-        <Text style={s.label}>{disabled ? 'Tổng điểm theo trọng số' : 'Tổng điểm dự kiến'}: {preview.total === null ? 'Chưa chấm' : displayPoints(preview.total) + '/100'}</Text>
-        <Text style={s.body}>Kết quả{disabled ? '' : ' dự kiến'}: {preview.outcome === null ? 'Chưa chấm' : preview.outcome === 1 ? 'Đạt yêu cầu' : 'Không đạt'}</Text>
+        <Text style={s.label}>Tổng điểm dự kiến: {preview.total === null ? 'Chưa chấm' : displayPoints(preview.total) + '/100'}</Text>
+        <Text style={s.body}>Kết quả dự kiến: {preview.outcome === null ? 'Chưa chấm' : preview.outcome === 1 ? 'Đạt yêu cầu' : 'Không đạt'}</Text>
       </View>
     )}
     {rubric.criteria.map((c, index) => {
@@ -278,6 +309,19 @@ export function AssessmentForm({
                 size={18}
                 tintColor={colors.textSecondary}
               />
+              {row.evidence != null && <>
+                <Text style={s.label}>Minh chứng</Text>
+                <AutoGrowingTextInput
+                  accessibilityLabel={`Minh chứng ${c.name}`}
+                  multiline
+                  minHeight={48}
+                  maxLength={4000}
+                  value={row.evidence}
+                  editable={!disabled && !!onChange}
+                  onChangeText={evidence => change({ evidence })}
+                  style={s.input}
+                />
+              </>}
             </View>
           </Pressable>
 
@@ -292,7 +336,6 @@ export function AssessmentForm({
                 multiline
                 minHeight={68}
                 textAlignVertical="top"
-                maxLength={4000}
                 value={row.reason}
                 editable={!disabled && !!onChange}
                 onChangeText={reason => change({ reason })}
@@ -346,7 +389,6 @@ export function AssessmentForm({
             multiline
             minHeight={68}
             textAlignVertical="top"
-            maxLength={4000}
             value={row.reason}
             editable={!disabled && !!onChange}
             onChangeText={reason => change({ reason })}
