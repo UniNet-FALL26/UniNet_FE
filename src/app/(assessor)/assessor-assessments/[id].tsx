@@ -27,7 +27,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
   const [room, setRoom] = useState<{ key: string; data: AssessorMeeting } | null>(null);
   const [loaded, setLoaded] = useState<{ key: string; data: AssignmentDetail } | null>(null), [error, setError] = useState(''), [actionError, setActionError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState(() => ({ key, fields: assessorReportDrafts.get(key) })), [confirmReport, setConfirmReport] = useState(false);
-  const fields = draft.key === key ? draft.fields : assessorReportDrafts.get(key); const { findings, recommendations } = fields;
+  const fields = draft.key === key ? draft.fields : assessorReportDrafts.get(key); const { summary, findings, recommendations } = fields;
   const changeDraft = (changes: Partial<AssessorReportDraft>) => { const next = { ...fields, ...changes }; assessorReportDrafts.set(key, next); setDraft({ key, fields: next }); setConfirmReport(false); setDraftSaved(false); };
   const [meetingLocked, setMeetingLocked] = useState(false);
   const running = useRef(false);
@@ -100,7 +100,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
     assessorService.getDraft(id, controller.signal).then(({ draft: saved }) => {
       if (!saved || controller.signal.aborted) return;
       setDraft({ key, fields: {
-        findings: saved.findings ?? '', recommendations: saved.recommendations ?? '',
+        summary: saved.summary ?? '', findings: saved.findings ?? '', recommendations: saved.recommendations ?? '',
         assessment: saved.assessment ?? undefined,
       } });
     }).catch(cause => {
@@ -126,7 +126,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
     });
   }
   const saveDraft = () => mutate(async () => {
-    await assessorService.saveDraft(id, { findings, recommendations, assessment });
+    await assessorService.saveDraft(id, { summary, findings, recommendations, assessment });
     assessorReportDrafts.remove(key);
     if (mounted.current) setDraftSaved(true);
   });
@@ -140,7 +140,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
     if (invalid) { setActionError(invalid); return; }
     if (!confirmReport) { setActionError(''); setConfirmReport(true); return; }
     void mutate(async () => {
-      const fields = { findings: findings.trim(), recommendations: recommendations.trim(), assessment };
+      const fields = { summary: summary.trim(), findings: findings.trim(), recommendations: recommendations.trim(), assessment };
       let report;
       try {
         report = await assessorService.report(id, fields);
@@ -156,14 +156,14 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       }
     });
   };
-  const contentDone = [findings, recommendations].filter(v => v?.trim()).length;
+  const contentDone = [summary, findings, recommendations].filter(v => v?.trim()).length;
   return <View style={s.page}>
     {tab === 'report' && canReport && !draftLoading && !draftError && rubric && assessment && (
       <AssessmentScoreSummaryBar
         rubric={rubric}
         value={assessment}
         contentDone={contentDone}
-        contentTotal={2}
+        contentTotal={3}
         onOpenReference={() => setReferenceOpen(true)}
       />
     )}
@@ -180,8 +180,9 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       </View>}
       {tab === 'report' && canReport && (draftLoading || draftError) && <AssessorState loading={draftLoading} error={draftError} retry={() => setDraftAttempt(v => v + 1)} />}
       {tab === 'report' && canReport && !draftLoading && !draftError && <View role="region" accessibilityLabel="Báo cáo thẩm định" style={s.detailReportCard}><SectionHeading title="Báo cáo thẩm định" caption="Tổng hợp nhận định và đánh giá chuyên môn" />
-        <View style={s.detailReportIntro}><Text style={s.sectionTitle}>Nội dung báo cáo</Text><Text style={s.muted}>Hoàn thiện nội dung, đánh giá tiêu chí và kiểm tra điều kiện trước khi gửi.</Text><View style={s.heading}><Text style={s.label}>Nội dung đã điền</Text><Text style={s.link}>{contentDone}/2 phần</Text></View><View style={s.detailProgressTrack}><View style={[s.detailProgressFill, { width: `${contentDone / 2 * 100}%` as `${number}%` }]} /></View></View>
+        <View style={s.detailReportIntro}><Text style={s.sectionTitle}>Nội dung báo cáo</Text><Text style={s.muted}>Hoàn thiện nội dung, đánh giá tiêu chí và kiểm tra điều kiện trước khi gửi.</Text><View style={s.heading}><Text style={s.label}>Nội dung đã điền</Text><Text style={s.link}>{contentDone}/3 phần</Text></View><View style={s.detailProgressTrack}><View style={[s.detailProgressFill, { width: `${contentDone / 3 * 100}%` as `${number}%` }]} /></View></View>
         <Text style={s.muted}>Chấm từng tiêu chí theo thang 0–100, ghi nhận xét, sau đó hoàn thiện nội dung báo cáo. Kết quả được tính theo trọng số; báo cáo chính thức không thể sửa sau khi gửi.</Text>
+        <View style={s.heading}><Text style={s.label}>Tóm tắt</Text><Text style={s.muted}>{(summary ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Tổng quan quá trình thẩm định và nhận định chính…" accessibilityLabel="Tóm tắt thẩm định" multiline minHeight={84} textAlignVertical="top" maxLength={10000} value={summary} onChangeText={v => { changeDraft({ summary: v }); }} editable={!busy} style={s.input} />
         <View style={s.heading}><Text style={s.label}>Khuyến nghị</Text><Text style={s.muted}>{(recommendations ?? '').length.toLocaleString('vi-VN')}/10.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Đề xuất cải thiện và các bước tiếp theo cho dự án…" accessibilityLabel="Khuyến nghị" multiline minHeight={84} textAlignVertical="top" maxLength={10000} value={recommendations} onChangeText={v => { changeDraft({ recommendations: v }); }} editable={!busy} style={s.input} />
         {rubric && assessment ? <AssessmentForm rubric={rubric} value={assessment} onChange={assessment => changeDraft({ assessment })} disabled={busy} /> : <Text style={s.error}>Hồ sơ chưa được gắn rubric. Chưa thể gửi báo cáo.</Text>}
         <View style={s.heading}><Text style={s.label}>Kết quả kiểm tra</Text><Text style={s.muted}>{(findings ?? '').length.toLocaleString('vi-VN')}/30.000 ký tự</Text></View><AutoGrowingTextInput placeholder="Ghi nhận kết quả kiểm tra và các vấn đề cần làm rõ…" accessibilityLabel="Kết quả kiểm tra" multiline minHeight={84} textAlignVertical="top" maxLength={30000} value={findings} onChangeText={v => { changeDraft({ findings: v }); }} editable={!busy} style={s.input} />
@@ -189,7 +190,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
         {draftSaved && <Text accessibilityRole="alert" style={s.muted}>Đã lưu bản nháp.</Text>}
         {!meetingStartAt && <Text style={s.muted}>Bạn có thể gửi báo cáo sau khi bắt đầu buổi thẩm định.</Text>}
         {confirmReport && <Text style={s.muted}>Xác nhận gửi báo cáo chính thức? Kết quả được hệ thống tính từ điểm và các điều kiện. Báo cáo đã gửi không thể chỉnh sửa.</Text>}
-        <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title={busy ? 'Đang gửi…' : confirmReport ? 'Xác nhận gửi báo cáo' : 'Gửi báo cáo'} disabled={busy || !meetingStartAt || !rubric || !assessment || !findings.trim() || !recommendations.trim()} onPress={submitReport} />
+        <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title={busy ? 'Đang gửi…' : confirmReport ? 'Xác nhận gửi báo cáo' : 'Gửi báo cáo'} disabled={busy || !meetingStartAt || !rubric || !assessment || !summary.trim() || !findings.trim() || !recommendations.trim()} onPress={submitReport} />
       </View>}
     </>}
   </ScrollView>
