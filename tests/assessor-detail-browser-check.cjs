@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
     const profile = { id: 'profile', fullName: 'Chuyên gia UniNet', nickname: null, avatarUrl: null, isVerified: false };
     const account = { id: 'user', email: 'fixture@example.com', role: 2, status: 1, profileComplete: true, profile };
     const rubric = { code: 'project', version: '1', passingScore: 65, criteria: Array.from({ length: 4 }, (_, i) => ({ code: `c${i}`, name: ['Vấn đề và yêu cầu', 'Kiến trúc và thiết kế', 'Chất lượng mã nguồn', 'Khả năng triển khai'][i], weight: 25 })), conditions: [{ code: 'demo', description: 'Có demo, sản phẩm hoặc tài liệu để kiểm tra' }] };
-    const data = { project: { id: 'project', title: 'GreenSpace - Sustainable Living App', projectField: 'Environmental Technology', description: 'Ứng dụng giúp người dùng xây dựng thói quen sống xanh, theo dõi tác động môi trường và tham gia các hoạt động cộng đồng.', status: 2 }, assignment: { id: 'fixture', status: 1, assignedAt: '2026-11-02T06:19:00Z', scheduledStartAt: '2026-11-02T08:00:00Z', meetingStartAt: '2026-11-02T08:00:00Z', meetingEndAt: '2026-11-02T09:00:00Z', completedAt: '2026-11-04T08:36:00Z' }, report: { summary: 'Dự án đáp ứng yêu cầu đánh giá.', recommendations: 'Bổ sung kiểm thử phân quyền và xử lý lỗi.', submittedAt: '2026-11-04T08:36:00Z', outcome: 1, assessment: { rubric, totalScore: 72, outcome: 1, scores: rubric.criteria.map(c => ({ code: c.code, score: 72, reason: 'Đã kiểm tra theo tài liệu dự án.', evidence: 'Báo cáo thử nghiệm.' })), conditions: [{ code: 'demo', passed: true, reason: 'Đã kiểm tra bản demo.' }] } }, evidenceModeration: null };
+    const data = { project: { id: 'project', title: 'GreenSpace - Sustainable Living App', projectField: 'Environmental Technology', description: 'Ứng dụng giúp người dùng xây dựng thói quen sống xanh, theo dõi tác động môi trường và tham gia các hoạt động cộng đồng.', status: 2 }, assignment: { id: 'fixture', status: 1, assignedToUserId: profile.id, assignedAt: '2026-11-02T06:19:00Z', scheduledStartAt: '2026-11-02T08:00:00Z', meetingStartAt: '2026-11-02T08:00:00Z', meetingEndAt: '2026-11-02T09:00:00Z', completedAt: '2026-11-04T08:36:00Z' }, report: { findings: 'Dự án đáp ứng yêu cầu đánh giá.', recommendations: 'Bổ sung kiểm thử phân quyền và xử lý lỗi.', submittedAt: '2026-11-04T08:36:00Z', outcome: 1, assessment: { rubric, totalScore: 72, outcome: 1, scores: rubric.criteria.map(c => ({ code: c.code, score: 72, reason: 'Đã kiểm tra theo tài liệu dự án.', evidence: 'Báo cáo thử nghiệm.' })), conditions: [{ code: 'demo', passed: true, reason: 'Đã kiểm tra bản demo.' }] } }, evidenceModeration: null };
     for (let i = 2; i <= 4; i++) {
       rubric.conditions.push({ code: `condition-${i}`, description: `Required condition ${i}` });
       data.report.assessment.conditions.push({ code: `condition-${i}`, passed: true, reason: `Verified condition ${i}` });
@@ -43,11 +43,11 @@ const server = http.createServer((req, res) => {
       else if (pathname.endsWith('/reports/assignments/fixture/draft')) {
         if (route.request().method() === 'PUT') draft = route.request().postDataJSON();
         if (!draft) return route.fulfill({ status: 404, json: { code: 'REPORT_DRAFT_NOT_FOUND' } });
-        json = { draft };
+        json = { assignmentId: 'fixture', draft, savedAt: '2026-11-04T08:36:00Z' };
       } else if (pathname.endsWith('/reports') && route.request().method() === 'POST') {
         submitted = route.request().postDataJSON();
         data.report = { ...submitted, id: 'report', submittedAt: '2026-11-04T08:36:00Z', outcome: 2, assessment: { ...submitted.assessment, rubric, totalScore: 80, outcome: 2 } };
-        json = data.report;
+        return route.fulfill({ status: 201, json: { ...data.report, projectVerificationId: 'verification', submittedByUserId: profile.id } });
       } else if (pathname.endsWith('/meeting')) json = { assignmentId: 'fixture', meetingStartAt: data.assignment.meetingStartAt, meetingEndAt: data.assignment.meetingEndAt };
       else if (pathname.endsWith('/unread-count')) json = { count: 0 };
       await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } });
@@ -56,14 +56,14 @@ const server = http.createServer((req, res) => {
     for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(origin + '/assessor-assessments/fixture');
-      await page.getByRole('heading', { name: 'Tổng quan kết quả', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Kết luận thẩm định', exact: true }).waitFor();
       const hero = page.getByRole('region', { name: 'Chi tiết thẩm định', exact: true });
       assert.equal(await hero.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)', 'Light, neutral project header');
       assert.equal(await page.getByRole('tab', { name: 'Minh chứng', exact: true }).count(), 0);
       await page.getByText('Required condition 4', { exact: true }).waitFor();
-      await page.getByText('Verified condition 4', { exact: true }).waitFor();
+      await page.getByText('Nhận xét: Verified condition 4', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Chi tiết tiêu chí Vấn đề và yêu cầu', exact: true }).click();
-      await page.getByText('Đã kiểm tra theo tài liệu dự án.', { exact: true }).waitFor();
+      await page.getByText('Nhận xét: Đã kiểm tra theo tài liệu dự án.', { exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: /Xem tất cả|Thu gọn/ }).count(), 0, 'All result rows appear without a show-all control');
       await page.getByText('Khả năng triển khai', { exact: true }).waitFor();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}`);
@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
       const report = page.getByRole('region', { name: 'Báo cáo thẩm định', exact: true });
       await report.waitFor();
       assert.equal(await report.evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
-      await page.getByRole('textbox', { name: 'Tóm tắt thẩm định', exact: true }).fill('Báo cáo thử nghiệm giao diện.');
+      await page.getByRole('textbox', { name: 'Kết quả kiểm tra', exact: true }).fill('Báo cáo thử nghiệm giao diện.');
       assert.equal(await report.evaluate(el => el.scrollWidth > el.clientWidth), false, `Report fits ${width}px`);
       const button = page.getByRole('button', { name: 'Gửi báo cáo', exact: true });
       assert.ok((await button.boundingBox()).height <= (width < 700 ? 44 : 36));
@@ -109,16 +109,16 @@ const server = http.createServer((req, res) => {
     assert.equal(draft.assessment.conditions[0].passed, null);
     await page.reload();
     await page.getByRole('tab', { name: 'Lập báo cáo', exact: true }).click();
-    assert.equal(await page.getByRole('textbox', { name: 'Tóm tắt thẩm định', exact: true }).inputValue(), draft.summary);
+    assert.equal(await page.getByRole('textbox', { name: 'Kết quả kiểm tra', exact: true }).inputValue(), draft.findings);
     await page.getByRole('textbox', { name: 'Kết quả kiểm tra', exact: true }).fill('Đã kiểm tra.');
     await page.getByRole('textbox', { name: 'Khuyến nghị', exact: true }).fill('Bổ sung bản chạy thử.');
     for (const criterion of rubric.criteria) {
       await page.getByRole('textbox', { name: 'Điểm ' + criterion.name, exact: true }).fill('80');
-      await page.getByRole('textbox', { name: 'Lý do ' + criterion.name, exact: true }).fill('Đã đánh giá.');
+      await page.getByRole('textbox', { name: 'Nhận xét ' + criterion.name, exact: true }).fill('Đã đánh giá.');
     }
     for (const [index, condition] of rubric.conditions.entries()) {
       await page.getByRole('radiogroup', { name: condition.description, exact: true }).getByRole('radio', { name: index === 0 ? 'Không đạt' : 'Đạt', exact: true }).click();
-      await page.getByRole('textbox', { name: 'Lý do ' + condition.description, exact: true }).fill('Đã xác minh.');
+      await page.getByRole('textbox', { name: 'Nhận xét ' + condition.description, exact: true }).fill('Đã xác minh.');
     }
     await page.getByRole('button', { name: 'Gửi báo cáo', exact: true }).click();
     const confirmation = page.getByRole('button', { name: 'Xác nhận gửi báo cáo', exact: true });
@@ -126,7 +126,7 @@ const server = http.createServer((req, res) => {
       throw new Error('Expected report confirmation. Alerts: ' + (await page.getByRole('alert').allTextContents()).join(' | '), { cause });
     }
     await confirmation.click();
-    await page.getByRole('heading', { name: 'Tổng quan kết quả', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Kết luận thẩm định', exact: true }).waitFor();
     assert.equal(submitted.assessment.conditions[0].passed, false);
     assert.equal('outcome' in submitted, false);
     assert.ok(submitted.assessment.scores.every(score => !('evidence' in score)));

@@ -331,7 +331,7 @@ export function CompanyProfilePostsLiked({ readOnly = false }: Props) {
               : "Danh sách bài viết bạn đã thả tim. Nhấn vào biểu tượng tim để bỏ thích."}
         </Text>
 
-        <View accessibilityRole="tablist" style={s.subTabBar}>
+        <View accessibilityRole="tablist" accessibilityLabel="Bài viết đã lưu và đã thích" style={s.subTabBar}>
           {(
             [
               ["saved", "Đã lưu"],

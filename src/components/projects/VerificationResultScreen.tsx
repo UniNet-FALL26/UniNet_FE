@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { assessorService } from '@/services/assessor.service';
+import { assessorService, reportErrorMessage } from '@/services/assessor.service';
 import { ApiError } from '@/services/api';
 import { VerificationReportContent } from '@/components/assessor/AssignmentDetailContent';
 import { Text, View } from 'react-native';
@@ -28,14 +28,16 @@ export function VerificationResultScreen() {
       if (!controller.signal.aborted) setDraft(value);
     }).catch(cause => {
       if (controller.signal.aborted) return;
-      if (cause instanceof ApiError && cause.status === 404) {
+      if (cause instanceof ApiError && cause.code === 'REPORT_DRAFT_NOT_FOUND') {
         setDraftMissing(draftId);
         refresh();
       } else {
-        setDraftError(cause instanceof Error ? cause.message : 'Không tải được bản nháp.');
+        setDraftError(reportErrorMessage(cause, 'Không tải được bản nháp.'));
       }
     });
     return () => controller.abort();
+  // The refresh button increments draftAttempt to retry the draft request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId, refresh, draftAttempt]));
   const status = result?.status ?? detail?.verification.status;
   const concluded = status === 1 || status === 2;
