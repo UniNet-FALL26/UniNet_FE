@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensio
 import { colors } from '@/constants/colors';
 import { portfolioService } from '@/services/portfolio.service';
 import type { PortfolioProject } from '@/types/portfolio';
-import { PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
+import { isVerifiedProject, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
 import { router } from 'expo-router';
 import { HubAction, HubIcon, HubModal, ProjectCover } from '@/components/projects/hub/ProjectHubUI';
 
@@ -63,7 +63,7 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh 
             <ProjectCover url={project.coverUrl ?? null} title={project.title} height={width < 400 ? 54 : 60} hideTitle style={{ width: width < 400 ? 68 : 104, borderRadius: 7 }} />
             <View style={s.copy}><Text numberOfLines={1} style={s.title}>{project.title}</Text>{!!project.description && <Text numberOfLines={1} style={s.description}>{project.description}</Text>}<View style={s.tags}>{project.technologies.slice(0, 3).map((tech, i) => <Text key={`${tech}-${i}`} style={s.tag}>{tech}</Text>)}{project.technologies.length > 3 && <Text style={s.tag}>+{project.technologies.length - 3}</Text>}</View></View>
           </Pressable>
-          {project.verification && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 4 }}>
+          {isVerifiedProject(project) && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 4 }}>
             <PortfolioProjectVerificationBadge project={project} />
             <PortfolioProjectScore project={project} />
             <PortfolioProjectAssessor project={project} onOpen={userId => {
