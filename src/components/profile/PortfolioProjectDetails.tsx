@@ -8,28 +8,22 @@ export function isVerifiedProject(project: PortfolioProject) {
 }
 
 export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
-  const status = project.verification?.status;
-  if (project.verification) {
-    const label = isVerifiedProject(project) ? 'Đạt thẩm định'
-      : status === 0 || status === 'Pending' ? 'Chờ thẩm định'
-      : status === 2 || status === 'Failed' || status === 'Rejected' ? 'Không đạt'
-      : status === 3 || status === 'Cancelled' || status === 'Canceled' ? 'Đã hủy'
-      : null;
-    if (label) return <View style={[styles.badge, !isVerifiedProject(project) && styles.neutral]}>
-      {status === 'Verified' && <Image source={require('@/assets/images/uninet-mark.png')} style={styles.mark} resizeMode="contain" accessible={false} />}
-      <Text style={[styles.verified, !isVerifiedProject(project) && styles.neutralText]}>{label}</Text>
-    </View>;
-  }
+  if (isVerifiedProject(project)) return <View style={styles.badge}>
+    <Image source={require('@/assets/images/uninet-mark.png')} style={styles.mark} resizeMode="contain" accessible={false} />
+    <Text style={styles.verified}>Đạt thẩm định</Text>
+  </View>;
   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
 }
 
 export function PortfolioProjectScore({ project }: { project: PortfolioProject }) {
+  if (!isVerifiedProject(project)) return null;
   const score = project.verification?.totalScore;
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
   return <Text style={styles.assessor}>Điểm thẩm định: {score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
 }
 
 export function PortfolioProjectAssessor({ project, onOpen }: { project: PortfolioProject; onOpen?: (userId: string) => void }) {
+  if (!isVerifiedProject(project)) return null;
   const assessor = project.verification?.assessor;
   const userId = assessor?.userId?.trim();
   if (!assessor) return null;
@@ -65,7 +59,6 @@ export function PortfolioProjectDetails({ project, color }: { project: Portfolio
     {typeof project.role === 'string' && !!project.role && <Text style={style}>Vai trò: {project.role}</Text>}
     {!!date && <Text style={style}>Hoàn thành: {date}</Text>}
     {!!project.personalContribution && <Text style={style}>Đóng góp: {project.personalContribution}</Text>}
-    {!isVerifiedProject(project) && <PortfolioProjectVerificationBadge project={project} />}
   </View>;
 }
 
@@ -77,8 +70,6 @@ const styles = StyleSheet.create({
   mark: { width: 15, height: 15 },
   verified: { color: '#166534', fontSize: 14, lineHeight: 19, fontWeight: '700' },
   verifiedPlaceholder: { height: 23 },
-  neutral: { backgroundColor: '#F0F3F7' },
-  neutralText: { color: colors.textSecondary },
   assessorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   assessorAvatar: { width: 20, height: 20, borderRadius: 10 },
   assessor: { color: colors.textSecondary, fontSize: 12, lineHeight: 18 },
