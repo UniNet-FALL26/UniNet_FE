@@ -4,7 +4,26 @@ import { tokenStorage } from '@/utils/storage';
 import { chatDeviceId } from '@/messaging/device';
 import { messagingService } from './messaging.service';
 
+type ChangePasswordRequest = {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+};
+
 export const authService = {
+  changePassword: async (request: ChangePasswordRequest) => {
+    const session = tokenStorage.getSession();
+    if (!session) throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401);
+    await apiRequest<void>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(request),
+      feedback: false,
+    });
+    const current = tokenStorage.getSession();
+    if (current?.generation !== session.generation) return false;
+    await tokenStorage.clear(current);
+    return !tokenStorage.getSession();
+  },
   login: async (request: LoginRequest) => apiRequest<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ ...request, deviceId: await chatDeviceId() }), feedback: { success: false } }),
   registerStudent: (request: RegisterStudentRequest) => apiRequest<LoginResponse>('/auth/register/student', { method: 'POST', body: JSON.stringify(request) }),
   registerPartner: (request: RegisterPartnerRequest) => apiRequest<LoginResponse>('/auth/register/partner', { method: 'POST', body: JSON.stringify(request) }),

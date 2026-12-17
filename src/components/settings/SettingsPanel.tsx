@@ -1,6 +1,7 @@
 import { DetailNavigation } from "@/components/navigation/DetailNavigation";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import { PartnerAccountModal } from "@/components/settings/PartnerAccountModal";
+import { ChangePasswordModal } from "@/components/settings/ChangePasswordModal";
 import { StudentVerificationModal } from "@/components/settings/StudentVerificationModal";
 import { Button } from "@/components/ui/Button";
 import { ToastHost } from "@/components/ui/ToastHost";
@@ -53,7 +54,7 @@ export function SettingsPanel({
     error: logoutError,
     clearError,
   } = useAuth();
-  const [dialog, setDialog] = useState<"account" | null>(null);
+  const [dialog, setDialog] = useState<"account" | "password" | null>(null);
   const params = useLocalSearchParams<{ account?: string }>();
   const navigation =
     useNavigation<NavigationProp<{ settings: { account?: string } }>>();
@@ -283,10 +284,10 @@ export function SettingsPanel({
                   />
                   <SettingsRow
                     title="Đổi mật khẩu"
-                    description="Tính năng đang được phát triển."
+                    description="Cập nhật mật khẩu đăng nhập UniNet."
                     name={{ ios: "key", android: "key", web: "key" }}
-                    disabled
-                    badge="Sắp có"
+                    disabled={busy}
+                    onPress={() => setDialog("password")}
                   />
                   {/* <SettingsRow
                     title="Lịch sử giao dịch"
@@ -403,6 +404,9 @@ export function SettingsPanel({
           </View>
         )}
       </ScrollView>
+      {dialog === "password" && account && isAuthenticated && (
+        <ChangePasswordModal key={account.id} onClose={closeDialog} />
+      )}
       {dialog === "account" && student && account && isAuthenticated && (
         <StudentVerificationModal
           key={account.id}

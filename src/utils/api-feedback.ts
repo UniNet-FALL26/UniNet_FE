@@ -1,6 +1,11 @@
 type Body = Record<string, unknown>;
 const record = (value: unknown): Body => value && typeof value === 'object' && !Array.isArray(value) ? value as Body : {};
 const codeMessages: Record<string, string> = {
+  INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không chính xác.',
+  INVALID_PASSWORD: 'Mật khẩu phải có từ 8 đến 1024 ký tự, gồm ít nhất một chữ cái và một chữ số.',
+  PASSWORD_MISMATCH: 'Mật khẩu nhập lại không khớp.',
+  LOCAL_PASSWORD_UNAVAILABLE: 'Tài khoản này không thể đổi mật khẩu UniNet.',
+  PASSWORD_CHANGE_CONFLICT: 'Thông tin đăng nhập đã thay đổi. Vui lòng đăng nhập lại rồi thử lại.',
   EMAIL_ALREADY_EXISTS: 'Email này đã được sử dụng. Vui lòng dùng email khác.',
   ACCOUNT_PENDING: 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email xác nhận.',
   ACCOUNT_SUSPENDED: 'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ.',
