@@ -204,19 +204,20 @@ test('S09 displays current outcomes and historical reports without scores', () =
 });
 test('S07 resumes existing dossier, hides locked cancellation and exposes final results', () => {
   const box = ({ children }) => React.createElement('div', null, children);
-  function render(value) {
+  function render(value, { profileId = 'owner-profile', historyCalls = [], focusEffects = [] } = {}) {
+    value = { ...value, project: { id: 'project', ownerUserId: 'owner-profile', ...value.project }, verification: { id: 'v', ...value.verification } };
     const screen = load('src/components/projects/VerificationDossierScreen.tsx', {
       'react-native': { Text: box, View: box, ScrollView: box, KeyboardAvoidingView: box, TextInput: () => null, Modal: ({ visible, children }) => visible ? box({ children }) : null, Platform: { OS: 'web' } },
       'react-native-safe-area-context': { SafeAreaView: box },
-      'expo-router': { useLocalSearchParams: () => ({ id: 'v' }), useFocusEffect() {}, router: {} },
-      '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'owner' } }) },
+      'expo-router': { useLocalSearchParams: () => ({ id: 'v' }), useFocusEffect: effect => focusEffects.push(effect), router: {} },
+      '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'account', profile: { id: profileId } } }) },
       '@/components/ui/Button': { Button: ({ title }) => React.createElement('button', null, title) },
       '@/hooks/useVerificationDossier': { useVerificationDossier: () => ({ detail: value, loading: false, error: null, refresh() {} }) },
       '@/services/project-verification.service': { projectVerificationService: {} },
-      '@/services/verification-payment.service': { verificationPaymentService: {} },
+      '@/services/verification-payment.service': { verificationPaymentService: { history: (...args) => { historyCalls.push(args); return Promise.resolve({ transactions: [], totalPages: 1 }); } } },
       '@/services/api': { ApiError: Error },
       '@/utils/verification-dossier': helper,
-      '@/components/assessor/AssignmentDetailContent': {},
+      '@/components/assessor/AssignmentDetailContent': { ProjectDossier: () => null },
       '@/hooks/useScheduleClock': { useScheduleClock: Date.now },
       '@/utils/verification-date': load('src/utils/verification-date.ts'),
       '@/utils/verification-meeting': load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts') }),
@@ -236,6 +237,30 @@ test('S07 resumes existing dossier, hides locked cancellation and exposes final 
   assert.ok(final.includes('Không đạt thẩm định') && final.includes('Xem kết quả thẩm định'));
   assert.ok(!final.includes('Hủy hồ sơ') && !final.includes('Chọn lịch xác minh'));
   assert.equal(helper.dossierSteps(detail({ verification: { status: 2 } }))[4].done, true);
+  const ownerCalls = [], ownerEffects = [];
+  const ownerHtml = render(detail({ payments: [{ status: 1 }] }), { historyCalls: ownerCalls, focusEffects: ownerEffects });
+  assert.ok(ownerHtml.includes('Lịch sử thanh toán') && ownerHtml.includes('Xem trạng thái thanh toán'));
+  const ownerCleanup = ownerEffects[1]();
+  assert.equal(ownerCalls.length, 1);
+  assert.equal(ownerCalls[0][0], 'v');
+  ownerCleanup();
+  assert.equal(ownerCalls[0][1].aborted, true);
+  const memberCalls = [], memberEffects = [];
+  const memberHtml = render(detail({ payments: [{ status: 1 }] }), { profileId: 'member-profile', historyCalls: memberCalls, focusEffects: memberEffects });
+  memberEffects[1]();
+  assert.equal(memberCalls.length, 0);
+  for (const label of ['Lịch sử thanh toán', 'Thử tải lại giao dịch', 'Xem trạng thái thanh toán', 'Chọn lịch xác minh', 'Hủy hồ sơ']) assert.ok(!memberHtml.includes(label), label);
+  assert.ok(memberHtml.includes('Xem báo cáo thẩm định'));
+  const activeMemberHtml = render(detail({ verification: { status: 0, bookingStatus: 2, bookingConfirmedAt: '2026-01-01', scheduledStartAt: '2026-01-01T08:00:00Z', scheduledEndAt: '2026-01-01T09:00:00Z' }, payments: [{ status: 1 }], assignments: [{ id: 'a', status: 0, hasReportDraft: true }] }), { profileId: 'member-profile' });
+  assert.ok(activeMemberHtml.includes('Tham gia buổi thẩm định') && activeMemberHtml.includes('Xem bản nháp'));
+});
+
+test('owner permissions use the profile ID and never infer ownership from membership', () => {
+  assert.equal(helper.isVerificationOwner(detail({ project: { ownerUserId: 'OWNER', leaderId: 'other' } }), 'owner'), true);
+  assert.equal(helper.isVerificationOwner(detail({ project: { ownerUserId: 'OWNER', leaderId: 'other' } }), 'other'), false);
+  assert.equal(helper.isVerificationOwner(detail({ project: { leaderId: 'owner' } }), 'owner'), true);
+  assert.equal(helper.isVerificationOwner(detail(), 'owner'), false);
+  assert.equal(helper.isVerificationOwner(detail({ project: { ownerUserId: 'owner' } }), undefined), false);
 });
 
 test('dossier polling performs GET only, pauses in background and aborts on blur', async () => {

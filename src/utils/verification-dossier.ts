@@ -1,5 +1,10 @@
 import type { VerificationDetail } from '@/types/project-verification';
 
+export function isVerificationOwner(detail: VerificationDetail | null | undefined, profileId: string | null | undefined) {
+  const ownerId = detail?.project?.ownerUserId ?? detail?.project?.leaderId;
+  return !!ownerId && !!profileId && ownerId.toLowerCase() === profileId.toLowerCase();
+}
+
 export function readableDraftAssignments(detail: VerificationDetail | null | undefined) {
   if (!detail || detail.verification.status !== 0 || detail.finalResult?.finalizedAt) return [];
   return detail.assignments.filter(item => item.hasReportDraft && !item.report && (item.status === 0 || item.status === 2));
