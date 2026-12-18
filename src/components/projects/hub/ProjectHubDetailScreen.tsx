@@ -56,12 +56,14 @@ export function ProjectHubDetailScreen() {
   const [addingResource, setAddingResource] = useState<'documents' | 'media' | null>(null);
   const [resourceError, setResourceError] = useState<{ kind: 'documents' | 'media'; message: string } | null>(null);
   const [verification, setVerification] = useState<{ key: string; result: VerificationFinalResult } | null>(null);
+  const [pendingVerification, setPendingVerification] = useState<{ key: string; id: string } | null>(null);
   const [specialization, setSpecialization] = useState<ProjectSpecialization | null | undefined>(undefined);
   const [recruitmentClock, setRecruitmentClock] = useState<{ deadline: string; now: number } | null>(null);
   const recruitmentDeadline = project?.recruitment?.deadline;
   const verificationKey = project?.id === projectId && (project?.isOwner || project?.isMember) && account?.id
     ? `${account.id}:${projectId}` : null;
   const verificationResult = verificationKey && verification?.key === verificationKey ? verification.result : null;
+  const pendingVerificationId = verificationKey && pendingVerification?.key === verificationKey ? pendingVerification.id : undefined;
   const { width } = useWindowDimensions(); const compact = width < 800; const columns = width >= 1050;
   useFocusEffect(useCallback(() => {
     const controller = new AbortController(); setLoading(true); setProject(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'settings' || params.tab === 'members' || params.tab === 'contribution' || params.tab === 'insights' ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
@@ -71,8 +73,15 @@ export function ProjectHubDetailScreen() {
   }, [projectId, account?.id, attempt, params.tab]));
   useFocusEffect(useCallback(() => {
     setVerification(null);
+    setPendingVerification(null);
     if (!verificationKey || !projectId) return;
     const controller = new AbortController();
+    void projectVerificationService.list(projectId, true, controller.signal, false).then(page => {
+      const pending = page.verifications.find(item => item.status === 0);
+      if (pending && !controller.signal.aborted) setPendingVerification({ key: verificationKey, id: pending.id });
+    }).catch(() => {
+      // A missing or inaccessible dossier should not interrupt project details.
+    });
     void projectVerificationService.latestFinalResult(projectId, controller.signal).then(result => {
       if (result && !controller.signal.aborted) setVerification({ key: verificationKey, result });
     }).catch(() => {
@@ -186,7 +195,7 @@ export function ProjectHubDetailScreen() {
       <HubPanel compact title="Thông tin dự án" icon="info"><InfoRow icon="person" label="Chủ dự án"><View style={styles.creator}><PersonAvatar person={project.creator} size={22} /><Text style={[styles.infoValue, { flexShrink: 1 }]}>{project.creator.fullName}</Text></View></InfoRow><InfoRow icon="calendar" label="Ngày bắt đầu"><Text style={styles.infoValue}>{date(project.details.startDate)}</Text></InfoRow><InfoRow icon="calendar" label="Ngày kết thúc"><Text style={styles.infoValue}>{date(project.details.actualEndDate ?? null)}</Text></InfoRow><InfoRow icon="people" label="Thành viên"><Text style={styles.infoValue}>{activeMembers.length} thành viên</Text></InfoRow><InfoRow icon="clock" label="Cập nhật gần đây"><Text testID="project-last-updated" style={styles.infoValue}>{formatProjectUpdatedAt(project.updatedAt)}</Text></InfoRow>{specialization !== undefined && <InfoRow icon="tag" label="Chuyên ngành"><Text testID="project-specialization-value" style={styles.infoValue}>{specialization ? specialization.name : 'Chưa chọn chuyên ngành'}</Text></InfoRow>}<InfoRow icon="info" label="Trạng thái"><HubStatus compact status={project.status} /></InfoRow>{project.isOwner && <HubAction compact testID="project-specialization-trigger" title="Cập nhật chuyên ngành" icon="tag" onPress={() => show('specialization')} style={{ marginTop: 6 }} />}</HubPanel>
       <ProjectTechnologiesCard key={project.id} project={project} canEdit={project.isOwner} onSaved={saved} />
       <HubPanel compact title="Liên kết" icon="link" style={{ paddingRight: project.isOwner ? 42 : 16 }}>{project.isOwner && <ProjectPencilButton corner label="Chỉnh sửa liên kết dự án" disabled={addingResource !== null} onPress={() => show('links')} />}{project.details.links.length ? project.details.links.map((link, i) => <Pressable key={i} accessibilityRole="link" onPress={() => openProjectUrl(link.url)} style={styles.link}><ProjectLinkIcon label={link.label} size={19} /><Text numberOfLines={1} style={[styles.infoValue, { flex: 1 }]}>{link.label}</Text><HubIcon name="external" size={16} color={c.textSecondary} /></Pressable>) : <Text style={styles.muted}>Chưa có liên kết dự án.</Text>}</HubPanel>
-        {!verificationResult && project.isOwner && project.status === 2 && <ProjectVerificationCard project={project} />}
+        {(pendingVerificationId || (!verificationResult && project.isOwner && project.status === 2)) && <ProjectVerificationCard project={project} pendingVerificationId={pendingVerificationId} />}
     </View></View>
 
   </ScrollView>

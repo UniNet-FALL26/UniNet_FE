@@ -1,5 +1,10 @@
 import type { VerificationDetail } from '@/types/project-verification';
 
+export function readableDraftAssignments(detail: VerificationDetail | null | undefined) {
+  if (!detail || detail.verification.status !== 0 || detail.finalResult?.finalizedAt) return [];
+  return detail.assignments.filter(item => item.hasReportDraft && !item.report && (item.status === 0 || item.status === 2));
+}
+
 export function canCancelVerification(detail: VerificationDetail, now = Date.now()) {
   const v = detail.verification;
   return v.status === 0 && !detail.finalResult?.finalizedAt && detail.assignments.length === 0 &&

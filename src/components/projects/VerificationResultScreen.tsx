@@ -6,14 +6,17 @@ import { Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { useVerificationDossier } from '@/hooks/useVerificationDossier';
+import { readableDraftAssignments } from '@/utils/verification-dossier';
 import { DossierCard, DossierLayout, ds, verificationDate as date } from './VerificationDossierUI';
 
 export function VerificationResultScreen() {
   const { id, assignmentId } = useLocalSearchParams<{ id: string; assignmentId?: string }>();
   const { detail, result, error, resultError, loading, refresh } = useVerificationDossier(id ?? '', true);
   const reports = result?.reports.length ? result.reports : detail?.assignments.flatMap(item => item.report ? [item.report] : []) ?? [];
-  const selected = detail?.assignments.find(item => item.id === assignmentId);
-  const draftId = selected?.hasReportDraft && !selected.report ? selected.id : undefined;
+  const status = result?.status ?? detail?.verification.status;
+  const availableDrafts = status === 0 ? readableDraftAssignments(detail) : [];
+  const selected = assignmentId ? availableDrafts.find(item => item.id === assignmentId) : availableDrafts[0];
+  const draftId = selected?.id;
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof assessorService.getDraft>> | null>(null);
   const [draftError, setDraftError] = useState('');
   const [draftMissing, setDraftMissing] = useState<string>();
@@ -36,10 +39,7 @@ export function VerificationResultScreen() {
       }
     });
     return () => controller.abort();
-  // The refresh button increments draftAttempt to retry the draft request.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftId, refresh, draftAttempt]));
-  const status = result?.status ?? detail?.verification.status;
+  }, [id, draftId, refresh, draftAttempt]));
   const concluded = status === 1 || status === 2;
   const title = status === 1
     ? '✓ Đạt thẩm định'
@@ -68,10 +68,12 @@ export function VerificationResultScreen() {
       {result && status === 0 && <Text style={ds.small}>Các báo cáo bên dưới chưa phải kết luận cuối cùng của hồ sơ.</Text>}
     </DossierCard>}
 
-    {detail && !resultError && !loading && !reports.length && !assignmentId && <DossierCard title="Báo cáo chuyên viên"><Text style={ds.body}>Chưa có nội dung báo cáo được hệ thống cung cấp.</Text></DossierCard>}
+    {detail && !resultError && !loading && !reports.length && !assignmentId && !draftId && <DossierCard title="Báo cáo chuyên viên"><Text style={ds.body}>Chưa có nội dung báo cáo được hệ thống cung cấp.</Text></DossierCard>}
 
-    {draftId && draftMissing !== draftId && <DossierCard title="Bản nháp">
-      {draftError ? <Text accessibilityRole="alert" style={ds.error}>{draftError}</Text>
+    {draftId && <DossierCard title="Bản nháp báo cáo thẩm định">
+      <Text style={ds.notice}>Đây là bản nháp đã lưu, chưa phải kết quả thẩm định chính thức.</Text>
+      {draftMissing === draftId ? <Text style={ds.small}>Bản nháp không còn khả dụng.</Text>
+        : draftError ? <Text accessibilityRole="alert" style={ds.error}>{draftError}</Text>
         : draft?.assignmentId === draftId && draft.draft
           ? <VerificationReportContent report={draft.draft} draftRubric={detail?.assessmentRubric} savedAt={draft.savedAt} />
           : <Text style={ds.small}>Đang tải bản nháp…</Text>}
@@ -84,6 +86,6 @@ export function VerificationResultScreen() {
     ))}
 
     {status === 2 && <Text style={ds.small}>Việc đăng ký lại và chi phí áp dụng phụ thuộc chính sách của hệ thống. Vui lòng liên hệ hỗ trợ để được hướng dẫn.</Text>}
-    <Button title="Làm mới kết quả" variant="outline" disabled={loading} onPress={() => { refresh(); if (draftError) setDraftAttempt(value => value + 1); }} />
+    <Button title="Làm mới kết quả" variant="outline" disabled={loading} onPress={() => { refresh(); setDraftAttempt(value => value + 1); }} />
   </DossierLayout>;
 }
