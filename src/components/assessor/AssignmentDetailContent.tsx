@@ -112,10 +112,6 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
           {hasText(external.submitterContribution) && <Text style={styles.body}>{external.submitterContribution}</Text>}
         </DetailSection>}
       <ProjectDossier project={project} onLinkError={onLinkError} />
-      <DetailSection title="Trưởng nhóm">
-        {project.leader ? <PersonIdentity person={project.leader} role={project.leader.role} />
-          : <Text style={styles.body}>{external?.leaderName?.trim() || 'Chưa có thông tin trưởng nhóm.'}</Text>}
-      </DetailSection>
       {!!external?.members?.length && <DetailSection title="Thành viên được khai báo">
         {external.members.map((member, index) => <View key={index}>
           <Text style={styles.bold}>{member.name}</Text><Text style={styles.small}>{member.role}</Text>

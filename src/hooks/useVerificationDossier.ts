@@ -38,7 +38,7 @@ export function useVerificationDossier(id: string, withResult = false) {
         pending = next.verification.status === 0;
         if (withResult) {
           try {
-            const report = next.finalResult ?? await service.result(id, controller.signal);
+            const report = next.finalResult ?? await service.result(id, controller.signal, false);
             if (!controller.signal.aborted) { setResult(report); setResultError(null); }
           } catch (cause) {
             if (controller.signal.aborted) return;

@@ -101,3 +101,13 @@ test('existing project error translation retains concrete business limits', asyn
   const { api } = apiHarness(async () => new Response(JSON.stringify({ code: 'PROJECT_LIMIT_REACHED', message: 'You may lead a maximum of 3 ongoing projects.' }), { status: 400 }));
   await assert.rejects(api.apiRequest('/projects', { method: 'POST' }), error => /tối đa 3 dự án/.test(error.message));
 });
+test('a full project position keeps its specific message instead of the generic 409 conflict', async () => {
+  const message = 'Vị trí này đã đủ thành viên.';
+  for (const serverMessage of [message, 'Position is full.']) {
+    const { api, notices } = apiHarness(async () => new Response(JSON.stringify({ code: 'POSITION_FULL', message: serverMessage }), { status: 409 }));
+    await assert.rejects(api.apiRequest('/project-hubs/p/requests', { method: 'POST' }), error => error.code === 'POSITION_FULL' && error.status === 409 && error.message === message);
+    assert.deepEqual(notices, [['error', message]]);
+  }
+  const { api } = apiHarness(async () => new Response(JSON.stringify({ code: 'CONCURRENT_MODIFICATION' }), { status: 409 }));
+  await assert.rejects(api.apiRequest('/project-hubs/p/requests', { method: 'POST' }), error => error.message === 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.');
+});

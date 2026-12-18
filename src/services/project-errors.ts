@@ -49,6 +49,7 @@ const messages: Record<string, string> = {
   PROJECT_FULL: 'Dự án đã đủ số lượng thành viên.',
   ROLE_NOT_REQUIRED: 'Dự án không tuyển vị trí này.',
   PROJECT_ROLE_FULL: 'Vị trí này đã đủ số lượng thành viên.',
+  POSITION_FULL: 'Vị trí này đã đủ thành viên.',
   ALREADY_PROJECT_MEMBER: 'Người dùng đã là thành viên của dự án.',
   INVITATION_EXISTS: 'Người được mời đã có lời mời tham gia dự án đang chờ phản hồi.',
   INVITATION_CONFLICT: 'Dữ liệu đã thay đổi. Vui lòng thử lại.',

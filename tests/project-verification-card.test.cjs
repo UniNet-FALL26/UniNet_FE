@@ -34,3 +34,13 @@ test('completed owner can enter the existing booking flow with the project ID', 
 test('members and visitors do not receive the owner-only action', () => {
   assert.equal(render(2, false).filter(node => node.type === 'Action').length, 0);
 });
+test('owners and authorized members can open an ongoing dossier by verification ID', () => {
+  for (const isOwner of [true, false]) {
+    const nodes = flatten(api.ProjectVerificationCard({ project: { id: 'project-id', status: 2, isOwner, isMember: true }, pendingVerificationId: 'verification-id' }));
+    const action = nodes.find(node => node.type === 'Action');
+    assert.equal(action.props.title, 'Xem hồ sơ thẩm định');
+    action.props.onPress();
+    assert.equal(navigations.at(-1).pathname, '/group/verification-dossier/[id]');
+    assert.equal(navigations.at(-1).params.id, 'verification-id');
+  }
+});

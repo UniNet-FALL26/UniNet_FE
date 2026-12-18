@@ -112,22 +112,60 @@ function loadReportContent(box) {
   });
 }
 
-function renderResult(snapshot) {
+function renderResult(snapshot, { assignmentId, draft } = {}) {
   const box = ({ children }) => React.createElement('div', null, children);
   const reportContent = loadReportContent(box);
+  let stateIndex = 0;
   const screen = load('src/components/projects/VerificationResultScreen.tsx', {
+    react: { ...React, useState: initial => React.useState(stateIndex++ === 0 && draft ? draft : initial) },
     '@/components/assessor/AssignmentDetailContent': reportContent,
     '@/services/assessor.service': {},
     '@/services/api': { ApiError: Error },
     'react-native': { Text: box, View: box },
-    'expo-router': { useLocalSearchParams: () => ({ id: 'v' }), useFocusEffect() {} },
+    'expo-router': { useLocalSearchParams: () => ({ id: 'v', assignmentId }), useFocusEffect() {} },
     '@/components/ui/Button': { Button: ({ title }) => React.createElement('button', null, title) },
     '@/hooks/useVerificationDossier': { useVerificationDossier: () => ({ loading: false, refresh() {}, ...snapshot }) },
     '@/utils/project-verification': load('src/utils/project-verification.ts'),
+    '@/utils/verification-dossier': helper,
     './VerificationDossierUI': { DossierLayout: box, DossierCard: ({ title, children }) => React.createElement('section', null, title, children), ds: {}, verificationDate: value => value || 'Chưa có' },
   });
   return renderToStaticMarkup(React.createElement(screen.VerificationResultScreen));
 }
+test('readable drafts only belong to active or overdue assignments in pending dossiers', () => {
+  const assignments = [
+    { id: 'active', status: 0, hasReportDraft: true },
+    { id: 'overdue', status: 2, hasReportDraft: true },
+    { id: 'replaced', status: 3, hasReportDraft: true },
+    { id: 'completed', status: 1, hasReportDraft: true },
+    { id: 'submitted', status: 0, hasReportDraft: true, report: { id: 'r' } },
+    { id: 'empty', status: 0, hasReportDraft: false },
+  ];
+  assert.equal(helper.readableDraftAssignments(detail({ assignments })).map(a => a.id).join(','), 'active,overdue');
+  for (const status of [1, 2, 3]) assert.equal(helper.readableDraftAssignments(detail({ verification: { status }, assignments })).length, 0);
+});
+test('student report screen shows a saved draft with or without an explicit assignment link, never as a final result', () => {
+  const assessmentRubric = { code: 'r', version: '2', passingScore: 65, criteria: [{ code: 'c', name: 'Kiểm thử', weight: 100 }], conditions: [{ code: 'condition', description: 'Điều kiện mẫu' }] };
+  const snapshot = { detail: detail({ assignments: [{ id: 'a', status: 0, hasReportDraft: true }], assessmentRubric }), result: null };
+  const draft = { assignmentId: 'a', savedAt: '2026-12-18', draft: { findings: 'Kết quả đang soạn', recommendations: 'Khuyến nghị nháp', assessment: { rubricVersion: '2', scores: [{ code: 'c', score: 0, reason: 'Nhận xét nháp' }], conditions: [{ code: 'condition', passed: null }] } } };
+  for (const assignmentId of [undefined, 'a']) {
+    const html = renderResult(snapshot, { assignmentId, draft });
+    for (const text of ['Bản nháp báo cáo thẩm định', 'chưa phải kết quả thẩm định chính thức', 'Kiểm thử', '0/100', 'Nhận xét nháp', 'Chưa đánh giá', 'Khuyến nghị nháp', 'Kết quả đang soạn', '2026-12-18']) assert.ok(html.includes(text), text);
+    assert.ok(!html.includes('Chưa có nội dung báo cáo'));
+    assert.ok(!html.includes('✓ Đạt thẩm định'));
+  }
+  const final = renderResult({ detail: { ...snapshot.detail, verification: { status: 1 } }, result: null }, { assignmentId: 'a', draft });
+  assert.ok(!final.includes('Kết quả đang soạn'));
+  assert.ok(!renderResult(snapshot, { assignmentId: 'wrong', draft }).includes('Kết quả đang soạn'));
+});
+test('assessor project information keeps the team list without duplicating the leader section', () => {
+  const box = ({ children }) => React.createElement('div', null, children);
+  const { ProjectInformation } = loadReportContent(box);
+  const leader = { userId: 'leader', fullName: 'Tên trưởng nhóm', role: 'Leader' };
+  const html = renderToStaticMarkup(React.createElement(ProjectInformation, { data: { project: { leader, members: [leader, { userId: 'dev', fullName: 'Tên thành viên', role: 'Developer' }] }, assignment: {} }, onLinkError() {} }));
+  assert.equal(html.split('Tên trưởng nhóm').length - 1, 1);
+  assert.ok(html.includes('Tên thành viên'));
+  assert.ok(!html.includes('Trưởng nhóm'));
+});
 test('S09 displays current outcomes and historical reports without scores', () => {
   const report = { id: 'r', summary: 'Tóm tắt thật', findings: 'Phát hiện thật', recommendations: 'Khuyến nghị thật', submittedAt: '2026-10-22' };
   const failed = renderResult({ detail: detail({ verification: { status: 2 } }), result: { status: 2, reports: [report], finalizedAt: '2026-10-22' } });

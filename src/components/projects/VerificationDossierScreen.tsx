@@ -10,6 +10,7 @@ import { canChooseMeeting, holdSeconds } from "@/utils/verification-booking";
 import {
   canCancelVerification,
   dossierSteps,
+  readableDraftAssignments,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ProjectDossier } from '@/components/assessor/AssignmentDetailContent';
@@ -296,7 +297,7 @@ export function VerificationDossierScreen() {
                   }
                 />
               )}
-            {detail.assignments.filter(item => item.hasReportDraft && !item.report).map(item => (
+            {readableDraftAssignments(detail).map(item => (
               <Button key={item.id} title="Xem bản nháp" variant="outline" disabled={!canAct}
                 onPress={() => router.push({ pathname: '/group/verification-result/[id]', params: { id, assignmentId: item.id } })} />
             ))}
