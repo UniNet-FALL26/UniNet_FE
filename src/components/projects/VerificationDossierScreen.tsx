@@ -10,6 +10,7 @@ import { canChooseMeeting, holdSeconds } from "@/utils/verification-booking";
 import {
   canCancelVerification,
   dossierSteps,
+  isVerificationOwner,
   readableDraftAssignments,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -39,6 +40,8 @@ export function VerificationDossierScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { account } = useAuthStore();
   const { detail, loading, error, refresh } = useVerificationDossier(id ?? "");
+  const isOwner = !!account?.id && !!id && detail?.verification.id?.toLowerCase() === id.toLowerCase() &&
+    isVerificationOwner(detail, account.profile?.id);
   const [history, setHistory] = useState<VerificationTransactions | null>(null);
   const [page, setPage] = useState(1);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -66,10 +69,11 @@ export function VerificationDossierScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      const controller = new AbortController();
       setHistory(null);
-      setHistoryLoading(true);
       setHistoryError(null);
+      setHistoryLoading(isOwner);
+      if (!isOwner) return;
+      const controller = new AbortController();
       payments
         .history(id, controller.signal, page)
         .then((value) => {
@@ -87,7 +91,7 @@ export function VerificationDossierScreen() {
           if (!controller.signal.aborted) setHistoryLoading(false);
         });
       return () => controller.abort();
-    }, [id, account?.id, page, historyRevision]),
+    }, [id, account?.id, isOwner, page, historyRevision]),
   );
 
   function reload() {
@@ -98,6 +102,7 @@ export function VerificationDossierScreen() {
   async function cancel() {
     if (
       lock.current ||
+      !isOwner ||
       !detail ||
       loading ||
       error ||
@@ -112,7 +117,7 @@ export function VerificationDossierScreen() {
     try {
       const latest = await service.detail(id);
       if (current !== generation.current) return;
-      if (!canCancelVerification(latest))
+      if (!isVerificationOwner(latest, account?.profile?.id) || !canCancelVerification(latest))
         throw new Error("Hồ sơ đã thay đổi và không còn cho phép hủy.");
       const cancelled = await service.cancel(id, reason);
       if (current === generation.current) {
@@ -269,7 +274,7 @@ export function VerificationDossierScreen() {
                 tại đây.
               </Text>
             )}
-            {projectId &&
+            {isOwner && projectId &&
               detail.verification.status === 0 &&
               canChooseMeeting(detail) &&
               remaining <= 0 && (
@@ -284,7 +289,7 @@ export function VerificationDossierScreen() {
                   }
                 />
               )}
-            {v.status === 0 &&
+            {isOwner && v.status === 0 &&
               (remaining > 0 || detail.payments.length > 0) && (
                 <Button
                   title="Xem trạng thái thanh toán"
@@ -328,7 +333,7 @@ export function VerificationDossierScreen() {
         </>
       )}
 
-      {detail && (
+      {isOwner && detail && (
         <DossierCard title="Lịch sử thanh toán">
           {historyLoading && <Text style={ds.small}>Đang tải giao dịch…</Text>}
           {historyError && (
@@ -412,7 +417,7 @@ export function VerificationDossierScreen() {
           disabled={loading || busy}
           onPress={reload}
         />
-        {detail && canCancelVerification(detail) && (
+        {isOwner && detail && canCancelVerification(detail) && (
           <Button
             title="Hủy hồ sơ"
             variant="outline"
@@ -423,7 +428,7 @@ export function VerificationDossierScreen() {
       </View>
 
       <Modal
-        visible={confirming}
+        visible={isOwner && confirming}
         animationType="fade"
         onRequestClose={() => {
           if (!busy) setConfirming(false);
