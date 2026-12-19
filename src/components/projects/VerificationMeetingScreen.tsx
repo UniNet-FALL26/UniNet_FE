@@ -41,7 +41,7 @@ export function VerificationMeetingScreen() {
       )}
       {detail && state && (
         <>
-          <DossierCard
+          <DossierCard icon="calendar"
             title={
               detail.project?.title ||
               detail.verification.projectTitle ||
@@ -80,7 +80,7 @@ export function VerificationMeetingScreen() {
             )}
           </DossierCard>
           {state.assignment && (
-            <DossierCard title="Chuyên gia thẩm định">
+            <DossierCard title="Chuyên gia thẩm định" icon="person">
               <Text style={ds.body}>
                 Chuyên gia thẩm định đã được phân công.
               </Text>
@@ -88,7 +88,7 @@ export function VerificationMeetingScreen() {
           )}
           {state.canJoin && (
             (meeting?.roomName || canCreate) ? (
-            <DossierCard title="Tham gia buổi thẩm định">
+            <DossierCard title="Tham gia buổi thẩm định" icon="play">
               <Text style={ds.body}>
                 Kiểm tra kết nối mạng, camera và micro trước khi tham gia. Phòng
                 họp sẽ mở bên ngoài UniNet.

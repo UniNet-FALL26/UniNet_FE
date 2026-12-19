@@ -56,7 +56,7 @@ const server = http.createServer((req, res) => {
     for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(origin + '/assessor-assessments/fixture');
-      await page.getByRole('heading', { name: 'Kết luận thẩm định', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Tổng điểm', exact: true }).waitFor();
       const hero = page.getByRole('region', { name: 'Chi tiết thẩm định', exact: true });
       assert.equal(await hero.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)', 'Light, neutral project header');
       assert.equal(await page.getByRole('tab', { name: 'Minh chứng', exact: true }).count(), 0);
@@ -126,7 +126,7 @@ const server = http.createServer((req, res) => {
       throw new Error('Expected report confirmation. Alerts: ' + (await page.getByRole('alert').allTextContents()).join(' | '), { cause });
     }
     await confirmation.click();
-    await page.getByRole('heading', { name: 'Kết luận thẩm định', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Tổng điểm', exact: true }).waitFor();
     assert.equal(submitted.assessment.conditions[0].passed, false);
     assert.equal('outcome' in submitted, false);
     assert.ok(submitted.assessment.scores.every(score => !('evidence' in score)));
