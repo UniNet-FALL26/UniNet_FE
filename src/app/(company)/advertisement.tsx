@@ -28,6 +28,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -68,6 +69,8 @@ const getStatusConfig = (status: number) => {
 };
 
 export default function CompanyAdvertisementScreen() {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isWideStatsModal = windowWidth >= 768;
   const params = useLocalSearchParams<{
     orderCode?: string;
     status?: string;
@@ -80,6 +83,13 @@ export default function CompanyAdvertisementScreen() {
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
 
   const [refund, setRefund] = useState<RefundException | null>(null);
+  const [statsModal, setStatsModal] = useState<{
+    visible: boolean;
+    campaign: AdCampaign | null;
+  }>({
+    visible: false,
+    campaign: null,
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -731,6 +741,296 @@ export default function CompanyAdvertisementScreen() {
 
     return { canRefund: false, unlockTimeText: null };
   };
+  // --- CÁC HÀM XỬ LÝ & TÍNH CHỈ SỐ CHO MODAL THỐNG KÊ ---
+  const handleOpenStatsModal = (campaign: AdCampaign) => {
+    setStatsModal({ visible: true, campaign });
+  };
+
+  const handleCloseStatsModal = () => {
+    setStatsModal({ visible: false, campaign: null });
+  };
+
+  const formatDurationMs = (ms: number) => {
+    const safeMs = Math.max(0, ms);
+    const totalMinutes = Math.floor(safeMs / (1000 * 60));
+
+    if (totalMinutes < 60) {
+      return totalMinutes <= 0 ? "Dưới 1 phút" : `${totalMinutes} phút`;
+    }
+
+    const totalHours = Math.floor(totalMinutes / 60);
+    if (totalHours < 24) {
+      const minutes = totalMinutes % 60;
+      return minutes > 0
+        ? `${totalHours} giờ ${minutes} phút`
+        : `${totalHours} giờ`;
+    }
+
+    const days = Math.floor(totalHours / 24);
+    const hours = totalHours % 24;
+    return hours > 0 ? `${days} ngày ${hours} giờ` : `${days} ngày`;
+  };
+
+  const calculateAdMetrics = (campaign: AdCampaign) => {
+    const impressions = Number(campaign.impressionCount ?? 0);
+    const clicks = Number(campaign.clickCount ?? 0);
+    const cost = Number(campaign.budgetCap ?? 0);
+
+    // CTR (%) = (Lượt click / Lượt xem) * 100
+    const ctr = impressions > 0 ? (clicks / impressions) * 100 : null;
+    // CPM (₫) = (Chi phí / Lượt xem) * 1000
+    const cpm = impressions > 0 ? (cost / impressions) * 1000 : null;
+    // CPC (₫) = Chi phí / Lượt click
+    const cpc = clicks > 0 ? cost / clicks : null;
+
+    // --- Thời gian chạy thực tế ---
+    const isCompleted = Number(campaign.status) === CampaignStatus.Completed;
+    const start = campaign.startedAt ? new Date(campaign.startedAt) : null;
+    const end = campaign.expiredAt ? new Date(campaign.expiredAt) : null;
+    const validStart = start && !Number.isNaN(start.getTime()) ? start : null;
+    const validEnd = end && !Number.isNaN(end.getTime()) ? end : null;
+
+    let actualRunText = "—";
+    let plannedRunText: string | null = null;
+    let progressPercent: number | null = null;
+    const dateRangeText = `${
+      validStart ? validStart.toLocaleDateString("vi-VN") : "---"
+    } - ${validEnd ? validEnd.toLocaleDateString("vi-VN") : "---"}`;
+
+    if (validStart) {
+      const nowMs = Date.now();
+      const startMs = validStart.getTime();
+      const endMs = validEnd ? validEnd.getTime() : null;
+
+      // Với chiến dịch đã Hoàn thành nhưng thiếu expiredAt thì giữ "—" thay vì tính tới hiện tại
+      if (isCompleted && endMs === null) {
+        actualRunText = "—";
+      } else {
+        const effectiveEndMs = isCompleted
+          ? (endMs as number)
+          : endMs !== null
+            ? Math.min(nowMs, endMs)
+            : nowMs;
+
+        if (effectiveEndMs < startMs) {
+          actualRunText = "Chưa bắt đầu";
+          progressPercent = 0;
+        } else {
+          actualRunText = formatDurationMs(effectiveEndMs - startMs);
+          if (endMs !== null && endMs > startMs) {
+            const totalMs = endMs - startMs;
+            plannedRunText = formatDurationMs(totalMs);
+            progressPercent = isCompleted
+              ? 100
+              : Math.min(
+                  100,
+                  Math.max(0, ((effectiveEndMs - startMs) / totalMs) * 100),
+                );
+          }
+        }
+      }
+    }
+
+    return {
+      impressions,
+      clicks,
+      cost,
+      ctr,
+      cpm,
+      cpc,
+      isCompleted,
+      actualRunText,
+      plannedRunText,
+      progressPercent,
+      dateRangeText,
+    };
+  };
+  // Mốc CTR tham khảo (tùy chỉnh theo dữ liệu lịch sử thực tế của nền tảng)
+  const CTR_BENCHMARK = {
+    lowMax: 1.0, // < 1%: Thấp
+    mediumMax: 2.5, // 1% - 2.5%: Trung bình | >= 2.5%: Tốt
+    scaleMax: 4.0, // Giới hạn tối đa của thước đo
+  };
+
+  const calculateAdChartData = (
+    campaign: AdCampaign,
+    metrics: ReturnType<typeof calculateAdMetrics>,
+    allCampaigns: AdCampaign[],
+  ) => {
+    const safeImpressions = Math.max(0, metrics.impressions);
+    const safeClicks = Math.max(0, Math.min(metrics.clicks, safeImpressions));
+    const nonClicks = Math.max(0, safeImpressions - safeClicks);
+    const clickShare =
+      safeImpressions > 0 ? (safeClicks / safeImpressions) * 100 : 0;
+    const nonClickShare = safeImpressions > 0 ? 100 - clickShare : 0;
+
+    // --- Đánh giá CTR trên thước đo ---
+    let ctrLevelLabel = "Chưa có dữ liệu";
+    let ctrLevelColor = "#6B7280";
+    let ctrMarkerPercent: number | null = null;
+
+    if (metrics.ctr !== null) {
+      ctrMarkerPercent = Math.min(
+        100,
+        Math.max(0, (metrics.ctr / CTR_BENCHMARK.scaleMax) * 100),
+      );
+      if (metrics.ctr < CTR_BENCHMARK.lowMax) {
+        ctrLevelLabel = "Thấp";
+        ctrLevelColor = "#DC2626";
+      } else if (metrics.ctr < CTR_BENCHMARK.mediumMax) {
+        ctrLevelLabel = "Trung bình";
+        ctrLevelColor = "#D97706";
+      } else {
+        ctrLevelLabel = "Tốt";
+        ctrLevelColor = "#059669";
+      }
+    }
+
+    // --- Hiệu suất trung bình/ngày (chỉ tính khi đã chạy >= 24 giờ) ---
+    const isCompleted = Number(campaign.status) === CampaignStatus.Completed;
+    const startMs = campaign.startedAt
+      ? new Date(campaign.startedAt).getTime()
+      : NaN;
+    const endMs = campaign.expiredAt
+      ? new Date(campaign.expiredAt).getTime()
+      : NaN;
+
+    let elapsedMs = 0;
+    if (!Number.isNaN(startMs)) {
+      const effectiveEndMs = isCompleted
+        ? endMs
+        : !Number.isNaN(endMs)
+          ? Math.min(Date.now(), endMs)
+          : Date.now();
+      if (!Number.isNaN(effectiveEndMs) && effectiveEndMs > startMs) {
+        elapsedMs = effectiveEndMs - startMs;
+      }
+    }
+
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const elapsedDays = elapsedMs >= DAY_MS ? elapsedMs / DAY_MS : null;
+    const avgDailyImpressions =
+      elapsedDays !== null ? metrics.impressions / elapsedDays : null;
+    const avgDailyClicks =
+      elapsedDays !== null ? metrics.clicks / elapsedDays : null;
+
+    // --- So sánh trung bình gia quyền với các chiến dịch đã/đang chạy khác ---
+    const otherCampaigns = allCampaigns.filter((c) => {
+      const status = Number(c.status);
+      return (
+        c.id !== campaign.id &&
+        (status === CampaignStatus.Active ||
+          status === CampaignStatus.Completed)
+      );
+    });
+
+    const comparison =
+      otherCampaigns.length > 0
+        ? (() => {
+            const totals = otherCampaigns.reduce(
+              (acc, item) => {
+                acc.impressions += Number(item.impressionCount ?? 0);
+                acc.clicks += Number(item.clickCount ?? 0);
+                acc.cost += Number(item.budgetCap ?? 0);
+                return acc;
+              },
+              { impressions: 0, clicks: 0, cost: 0 },
+            );
+            return {
+              count: otherCampaigns.length,
+              avgCtr:
+                totals.impressions > 0
+                  ? (totals.clicks / totals.impressions) * 100
+                  : null,
+              avgCpm:
+                totals.impressions > 0
+                  ? (totals.cost / totals.impressions) * 1000
+                  : null,
+              avgCpc: totals.clicks > 0 ? totals.cost / totals.clicks : null,
+            };
+          })()
+        : null;
+
+    return {
+      safeImpressions,
+      safeClicks,
+      nonClicks,
+      clickShare,
+      nonClickShare,
+      ctrLevelLabel,
+      ctrLevelColor,
+      ctrMarkerPercent,
+      avgDailyImpressions,
+      avgDailyClicks,
+      comparison,
+    };
+  };
+
+  // Component nội bộ vẽ từng cặp cột so sánh (Chiến dịch này vs TB khác)
+  const formatCompactCurrency = (v: number) => {
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}tr`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+    return `${Math.round(v)}₫`;
+  };
+
+  const renderComparisonPair = (
+    label: string,
+    hint: string,
+    currentVal: number | null,
+    avgVal: number | null,
+    formatFn: (v: number) => string,
+    currentColor: string,
+    barMaxHeight = 76,
+  ) => {
+    const maxVal = Math.max(currentVal ?? 0, avgVal ?? 0, 0);
+    const getBarHeight = (v: number | null) => {
+      if (v === null || v <= 0 || maxVal <= 0) return 0;
+      return Math.max(6, Math.round((v / maxVal) * barMaxHeight));
+    };
+
+    return (
+      <View key={label} style={styles.compareCol}>
+        <View style={{ alignItems: "center" }}>
+          <Text style={styles.compareMetricTitle}>{label}</Text>
+          <Text style={styles.compareMetricHint}>{hint}</Text>
+        </View>
+
+        <View style={[styles.compareBarsRow, { height: barMaxHeight + 40 }]}>
+          <View style={styles.compareBarSlot}>
+            <Text style={styles.compareBarValue} numberOfLines={1}>
+              {currentVal !== null ? formatFn(currentVal) : "—"}
+            </Text>
+            <View
+              style={[
+                styles.compareBar,
+                {
+                  height: getBarHeight(currentVal),
+                  backgroundColor: currentColor,
+                },
+              ]}
+            />
+            <Text style={styles.compareBarLabel}>CD này</Text>
+          </View>
+
+          <View style={styles.compareBarSlot}>
+            <Text style={styles.compareBarValue} numberOfLines={1}>
+              {avgVal !== null ? formatFn(avgVal) : "—"}
+            </Text>
+            <View
+              style={[
+                styles.compareBar,
+                {
+                  height: getBarHeight(avgVal),
+                  backgroundColor: "#CBD5E1",
+                },
+              ]}
+            />
+            <Text style={styles.compareBarLabel}>Trung bình</Text>
+          </View>
+        </View>
+      </View>
+    );
+  };
   const renderCampaignCard = ({ item }: { item: AdCampaign }) => {
     const statusConfig = getStatusConfig(item.status);
     const remainingDays = getRemainingDays(item.startedAt, item.expiredAt);
@@ -801,7 +1101,7 @@ export default function CompanyAdvertisementScreen() {
             )}
         </View>
 
-        <View style={styles.statsRow}>
+        {/* <View style={styles.statsRow}>
           <View style={styles.statBox}>
             <Text style={styles.statValue}>{item.impressionCount ?? 0}</Text>
             <Text style={styles.statLabel}>Lượt hiển thị</Text>
@@ -811,8 +1111,25 @@ export default function CompanyAdvertisementScreen() {
             <Text style={styles.statValue}>{item.clickCount ?? 0}</Text>
             <Text style={styles.statLabel}>Lượt click</Text>
           </View>
-        </View>
-
+        </View> */}
+        {(Number(item.status) === CampaignStatus.Active ||
+          Number(item.status) === CampaignStatus.Completed) && (
+          <Pressable
+            style={styles.statsBtn}
+            onPress={() => handleOpenStatsModal(item)}
+          >
+            <SymbolView
+              name={{
+                ios: "chart.bar.fill",
+                android: "bar_chart",
+                web: "bar_chart",
+              }}
+              size={16}
+              tintColor="#0284C7"
+            />
+            <Text style={styles.statsBtnText}>Xem thống kê</Text>
+          </Pressable>
+        )}
         {Number(item.status) === CampaignStatus.PendingPayment && (
           <View style={{ marginTop: 12 }}>
             <Button
@@ -1348,7 +1665,713 @@ export default function CompanyAdvertisementScreen() {
           </View>
         </View>
       </Modal>
+      {/* --- MODAL XEM THỐNG KÊ CHIẾN DỊCH --- */}
+      <Modal
+        visible={statsModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCloseStatsModal}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            accessible={false}
+            style={StyleSheet.absoluteFill}
+            onPress={handleCloseStatsModal}
+          />
+          <View
+            style={[
+              styles.statsModalCard,
+              { maxHeight: Math.round(windowHeight * 0.9) },
+              isWideStatsModal && styles.statsModalCardWide,
+            ]}
+          >
+            {statsModal.campaign &&
+              (() => {
+                const metrics = calculateAdMetrics(statsModal.campaign);
+                const chartData = calculateAdChartData(
+                  statsModal.campaign,
+                  metrics,
+                  campaigns,
+                );
+                const lowWidthPct =
+                  (CTR_BENCHMARK.lowMax / CTR_BENCHMARK.scaleMax) * 100;
+                const medWidthPct =
+                  ((CTR_BENCHMARK.mediumMax - CTR_BENCHMARK.lowMax) /
+                    CTR_BENCHMARK.scaleMax) *
+                  100;
+                const compareBarMaxHeight = isWideStatsModal ? 124 : 76;
 
+                // --- Khối tái sử dụng cho cả layout ngang (desktop) và dọc (mobile) ---
+                const costBannerEl = (
+                  <View style={styles.statsCostBanner}>
+                    <Text style={styles.statsCostLabel}>
+                      Chi phí gói quảng cáo
+                    </Text>
+                    <Text style={styles.statsCostValue}>
+                      {metrics.cost.toLocaleString("vi-VN")} ₫
+                    </Text>
+                  </View>
+                );
+
+                const runtimeEl = isWideStatsModal ? (
+                  <View style={styles.statsRuntimeBarWide}>
+                    <View style={styles.statsRuntimeLabelRow}>
+                      <SymbolView
+                        name={{
+                          ios: "clock.fill",
+                          android: "schedule",
+                          web: "schedule",
+                        }}
+                        size={15}
+                        tintColor={metrics.isCompleted ? "#4B5563" : "#0284C7"}
+                      />
+                      <Text style={styles.statsRuntimeLabel}>
+                        Thời gian chạy:
+                      </Text>
+                      <Text style={styles.statsRuntimeMetaInline}>
+                        {metrics.dateRangeText}
+                      </Text>
+                    </View>
+
+                    {metrics.progressPercent !== null && (
+                      <View style={styles.statsRuntimeTrackInline}>
+                        <View
+                          style={[
+                            styles.statsProgressFill,
+                            {
+                              width: `${metrics.progressPercent}%`,
+                              backgroundColor: metrics.isCompleted
+                                ? "#4B5563"
+                                : "#0284C7",
+                            },
+                          ]}
+                        />
+                      </View>
+                    )}
+
+                    <Text
+                      style={[
+                        styles.statsRuntimeValue,
+                        metrics.isCompleted && { color: "#374151" },
+                      ]}
+                    >
+                      {metrics.actualRunText}
+                      {metrics.plannedRunText
+                        ? ` / ${metrics.plannedRunText}`
+                        : ""}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.statsRuntimeCard}>
+                    <View style={styles.statsRuntimeTopRow}>
+                      <View style={styles.statsRuntimeLabelRow}>
+                        <SymbolView
+                          name={{
+                            ios: "clock.fill",
+                            android: "schedule",
+                            web: "schedule",
+                          }}
+                          size={15}
+                          tintColor={
+                            metrics.isCompleted ? "#4B5563" : "#0284C7"
+                          }
+                        />
+                        <Text style={styles.statsRuntimeLabel}>
+                          Thời gian chạy thực tế
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.statsRuntimeValue,
+                          metrics.isCompleted && { color: "#374151" },
+                        ]}
+                      >
+                        {metrics.actualRunText}
+                      </Text>
+                    </View>
+
+                    <View style={styles.statsRuntimeMetaRow}>
+                      <Text style={styles.statsRuntimeMeta}>
+                        {metrics.dateRangeText}
+                      </Text>
+                      {metrics.plannedRunText && (
+                        <Text style={styles.statsRuntimeMeta}>
+                          {metrics.isCompleted
+                            ? `Tổng: ${metrics.plannedRunText}`
+                            : `/ ${metrics.plannedRunText}`}
+                        </Text>
+                      )}
+                    </View>
+
+                    {metrics.progressPercent !== null && (
+                      <View style={styles.statsProgressTrack}>
+                        <View
+                          style={[
+                            styles.statsProgressFill,
+                            {
+                              width: `${metrics.progressPercent}%`,
+                              backgroundColor: metrics.isCompleted
+                                ? "#4B5563"
+                                : "#0284C7",
+                            },
+                          ]}
+                        />
+                      </View>
+                    )}
+                  </View>
+                );
+
+                const funnelCardEl = (
+                  <View style={styles.chartCard}>
+                    <View style={styles.chartHeaderRow}>
+                      <Text style={styles.chartTitle}>Tỷ lệ tương tác</Text>
+                      <Text style={styles.chartBadgeText}>
+                        {chartData.safeImpressions > 0
+                          ? `${chartData.clickShare.toFixed(2)}% nhấp`
+                          : "—"}
+                      </Text>
+                    </View>
+
+                    <View style={styles.funnelGroup}>
+                      <View style={styles.funnelLabelRow}>
+                        <Text style={styles.funnelLabel}>Lượt xem</Text>
+                        <Text style={styles.funnelValue}>
+                          {metrics.impressions.toLocaleString("vi-VN")} (100%)
+                        </Text>
+                      </View>
+                      <View style={styles.funnelTrack}>
+                        <View
+                          style={[
+                            styles.funnelFill,
+                            {
+                              width:
+                                chartData.safeImpressions > 0 ? "100%" : "0%",
+                              backgroundColor: "#0284C7",
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+
+                    <View style={styles.funnelGroup}>
+                      <View style={styles.funnelLabelRow}>
+                        <Text style={styles.funnelLabel}>Lượt click</Text>
+                        <Text style={styles.funnelValue}>
+                          {metrics.clicks.toLocaleString("vi-VN")} (
+                          {metrics.ctr !== null
+                            ? `${metrics.ctr.toFixed(2)}%`
+                            : "0%"}
+                          )
+                        </Text>
+                      </View>
+                      <View style={styles.funnelTrack}>
+                        <View
+                          style={[
+                            styles.funnelFill,
+                            {
+                              width: `${Math.min(100, chartData.clickShare)}%`,
+                              minWidth: metrics.clicks > 0 ? 6 : 0,
+                              backgroundColor: "#059669",
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+
+                    <View style={styles.stackedBarWrapper}>
+                      <View style={styles.stackedBarTrack}>
+                        {chartData.safeImpressions > 0 ? (
+                          <>
+                            <View
+                              style={{
+                                width: `${chartData.clickShare}%`,
+                                minWidth: chartData.safeClicks > 0 ? 4 : 0,
+                                height: "100%",
+                                backgroundColor: "#059669",
+                              }}
+                            />
+                            <View
+                              style={{
+                                flex: 1,
+                                height: "100%",
+                                backgroundColor: "#CBD5E1",
+                              }}
+                            />
+                          </>
+                        ) : (
+                          <View
+                            style={{
+                              flex: 1,
+                              height: "100%",
+                              backgroundColor: "#E2E8F0",
+                            }}
+                          />
+                        )}
+                      </View>
+
+                      <View style={styles.legendRow}>
+                        <View style={styles.legendItem}>
+                          <View
+                            style={[
+                              styles.legendDot,
+                              { backgroundColor: "#059669" },
+                            ]}
+                          />
+                          <Text style={styles.legendText}>
+                            Có click:{" "}
+                            {chartData.safeClicks.toLocaleString("vi-VN")} (
+                            {chartData.clickShare.toFixed(2)}%)
+                          </Text>
+                        </View>
+                        <View style={styles.legendItem}>
+                          <View
+                            style={[
+                              styles.legendDot,
+                              { backgroundColor: "#CBD5E1" },
+                            ]}
+                          />
+                          <Text style={styles.legendText}>
+                            Không click:{" "}
+                            {chartData.nonClicks.toLocaleString("vi-VN")} (
+                            {chartData.nonClickShare.toFixed(2)}%)
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+                );
+
+                const gaugeCardEl = (
+                  <View style={styles.chartCard}>
+                    <View style={styles.chartHeaderRow}>
+                      <Text style={styles.chartTitle}>
+                        Thước đo hiệu quả CTR
+                      </Text>
+                      <View
+                        style={[
+                          styles.ctrLevelBadge,
+                          { backgroundColor: `${chartData.ctrLevelColor}1A` },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.ctrLevelBadgeText,
+                            { color: chartData.ctrLevelColor },
+                          ]}
+                        >
+                          {chartData.ctrLevelLabel}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.gaugeOuter}>
+                      <View style={styles.gaugeTrack}>
+                        <View
+                          style={{
+                            width: `${lowWidthPct}%`,
+                            height: "100%",
+                            backgroundColor: "#FCA5A5",
+                          }}
+                        />
+                        <View
+                          style={{
+                            width: `${medWidthPct}%`,
+                            height: "100%",
+                            backgroundColor: "#FCD34D",
+                          }}
+                        />
+                        <View
+                          style={{
+                            flex: 1,
+                            height: "100%",
+                            backgroundColor: "#6EE7B7",
+                          }}
+                        />
+                      </View>
+
+                      {chartData.ctrMarkerPercent !== null && (
+                        <View
+                          style={[
+                            styles.gaugeMarker,
+                            {
+                              left: `${chartData.ctrMarkerPercent}%`,
+                              borderColor: chartData.ctrLevelColor,
+                            },
+                          ]}
+                        />
+                      )}
+                    </View>
+
+                    <View style={styles.gaugeScaleRow}>
+                      <Text style={styles.gaugeScaleText}>0%</Text>
+                      <Text style={styles.gaugeScaleText}>
+                        {CTR_BENCHMARK.lowMax.toFixed(1)}%
+                      </Text>
+                      <Text style={styles.gaugeScaleText}>
+                        {CTR_BENCHMARK.mediumMax.toFixed(1)}%
+                      </Text>
+                      <Text style={styles.gaugeScaleText}>
+                        {CTR_BENCHMARK.scaleMax.toFixed(0)}%+
+                      </Text>
+                    </View>
+                    <Text style={styles.chartHint}>
+                      Mốc tham khảo tùy chỉnh (Thấp &lt; 1% • TB 1–2.5% • Tốt ≥
+                      2.5%).
+                    </Text>
+                  </View>
+                );
+
+                const comparisonCardEl = (
+                  <View
+                    style={[
+                      styles.chartCard,
+                      isWideStatsModal && styles.statsCompareCardFill,
+                    ]}
+                  >
+                    <View style={styles.chartHeaderRow}>
+                      <Text style={styles.chartTitle}>
+                        So sánh với trung bình của bạn
+                      </Text>
+                      {chartData.comparison && (
+                        <Text style={styles.chartHint}>
+                          vs {chartData.comparison.count} CD khác
+                        </Text>
+                      )}
+                    </View>
+
+                    {chartData.comparison ? (
+                      <>
+                        <View
+                          style={[
+                            styles.compareGrid,
+                            isWideStatsModal && {
+                              flex: 1,
+                              alignItems: "stretch",
+                            },
+                          ]}
+                        >
+                          {renderComparisonPair(
+                            "CTR",
+                            "Cao hơn tốt",
+                            metrics.ctr,
+                            chartData.comparison.avgCtr,
+                            (v) => `${v.toFixed(2)}%`,
+                            "#059669",
+                            compareBarMaxHeight,
+                          )}
+                          {renderComparisonPair(
+                            "CPM",
+                            "Thấp hơn tốt",
+                            metrics.cpm,
+                            chartData.comparison.avgCpm,
+                            formatCompactCurrency,
+                            "#0284C7",
+                            compareBarMaxHeight,
+                          )}
+                          {renderComparisonPair(
+                            "CPC",
+                            "Thấp hơn tốt",
+                            metrics.cpc,
+                            chartData.comparison.avgCpc,
+                            formatCompactCurrency,
+                            "#7C3AED",
+                            compareBarMaxHeight,
+                          )}
+                        </View>
+                        <Text style={styles.chartHint}>
+                          Trung bình tính từ các chiến dịch Đang chạy và Hoàn
+                          thành khác của bạn.
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={styles.chartEmptyNote}>
+                        Cần ít nhất 2 chiến dịch Đang chạy hoặc Hoàn thành để
+                        hiển thị biểu đồ so sánh.
+                      </Text>
+                    )}
+                  </View>
+                );
+
+                return (
+                  <>
+                    {/* Header cố định (+ Chi phí gói khi ở màn hình rộng) */}
+                    <View style={styles.statsModalHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.modalTitle}>
+                          Thống kê hiệu suất
+                        </Text>
+                        <Text style={styles.modalSubtitle} numberOfLines={1}>
+                          {statsModal.campaign.title}
+                        </Text>
+                      </View>
+
+                      <View style={styles.statsHeaderRight}>
+                        {isWideStatsModal && (
+                          <View style={styles.statsCostPill}>
+                            <Text style={styles.statsCostPillLabel}>
+                              Chi phí gói:
+                            </Text>
+                            <Text style={styles.statsCostPillValue}>
+                              {metrics.cost.toLocaleString("vi-VN")} ₫
+                            </Text>
+                          </View>
+                        )}
+                        {/* <Pressable
+                          onPress={handleCloseStatsModal}
+                          style={styles.statsCloseIconBtn}
+                        >
+                          <SymbolView
+                            name={{
+                              ios: "xmark",
+                              android: "close",
+                              web: "close",
+                            }}
+                            size={18}
+                            tintColor="#6B7280"
+                          />
+                        </Pressable> */}
+                      </View>
+                    </View>
+
+                    <ScrollView
+                      style={styles.statsScrollArea}
+                      contentContainerStyle={{ gap: 12, paddingBottom: 2 }}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {isWideStatsModal ? (
+                        <>
+                          {/* Hàng 1: 5 KPI nằm ngang */}
+                          <View style={styles.statsKpiStrip}>
+                            <View style={styles.statsKpiCard}>
+                              <Text style={styles.statsKpiLabel}>Lượt xem</Text>
+                              <Text
+                                style={styles.statsKpiValue}
+                                numberOfLines={1}
+                              >
+                                {metrics.impressions.toLocaleString("vi-VN")}
+                              </Text>
+                              <Text style={styles.statsKpiSub}>
+                                {chartData.avgDailyImpressions !== null
+                                  ? `~${Math.round(chartData.avgDailyImpressions).toLocaleString("vi-VN")}/ngày`
+                                  : "Chưa đủ 24h"}
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsKpiCard}>
+                              <Text style={styles.statsKpiLabel}>
+                                Lượt click
+                              </Text>
+                              <Text
+                                style={styles.statsKpiValue}
+                                numberOfLines={1}
+                              >
+                                {metrics.clicks.toLocaleString("vi-VN")}
+                              </Text>
+                              <Text style={styles.statsKpiSub}>
+                                {chartData.avgDailyClicks !== null
+                                  ? `~${chartData.avgDailyClicks.toFixed(1)}/ngày`
+                                  : "Chưa đủ 24h"}
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsKpiCard}>
+                              <Text style={styles.statsKpiLabel}>CTR</Text>
+                              <Text
+                                style={[
+                                  styles.statsKpiValue,
+                                  { color: "#059669" },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {metrics.ctr !== null
+                                  ? `${metrics.ctr.toFixed(2)}%`
+                                  : "—"}
+                              </Text>
+                              <Text style={styles.statsKpiSub}>Tỷ lệ nhấp</Text>
+                            </View>
+
+                            <View style={styles.statsKpiCard}>
+                              <Text style={styles.statsKpiLabel}>CPM</Text>
+                              <Text
+                                style={[
+                                  styles.statsKpiValue,
+                                  { color: "#0284C7" },
+                                ]}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                              >
+                                {metrics.cpm !== null
+                                  ? `${Math.round(metrics.cpm).toLocaleString("vi-VN")} ₫`
+                                  : "—"}
+                              </Text>
+                              <Text style={styles.statsKpiSub}>
+                                Mỗi 1.000 lượt xem
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsKpiCard}>
+                              <Text style={styles.statsKpiLabel}>CPC</Text>
+                              <Text
+                                style={[
+                                  styles.statsKpiValue,
+                                  { color: "#7C3AED" },
+                                ]}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                              >
+                                {metrics.cpc !== null
+                                  ? `${Math.round(metrics.cpc).toLocaleString("vi-VN")} ₫`
+                                  : "—"}
+                              </Text>
+                              <Text style={styles.statsKpiSub}>
+                                Mỗi lượt click
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Hàng 2: Thời gian chạy 1 dòng ngang */}
+                          {runtimeEl}
+
+                          {/* Hàng 3: Grid 2 cột biểu đồ */}
+                          <View style={styles.statsChartsGridWide}>
+                            <View style={styles.statsChartsLeftCol}>
+                              {funnelCardEl}
+                              {gaugeCardEl}
+                            </View>
+                            <View style={styles.statsChartsRightCol}>
+                              {comparisonCardEl}
+                            </View>
+                          </View>
+                        </>
+                      ) : (
+                        <>
+                          {costBannerEl}
+                          {runtimeEl}
+
+                          <View style={styles.statsGridRow}>
+                            <View style={styles.statsMetricTile}>
+                              <Text style={styles.statsMetricLabel}>
+                                Lượt xem
+                              </Text>
+                              <Text style={styles.statsMetricValue}>
+                                {metrics.impressions.toLocaleString("vi-VN")}
+                              </Text>
+                              <Text style={styles.statsMetricSub}>
+                                {chartData.avgDailyImpressions !== null
+                                  ? `~${Math.round(chartData.avgDailyImpressions).toLocaleString("vi-VN")}/ngày`
+                                  : "Chưa đủ 24h"}
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsMetricTile}>
+                              <Text style={styles.statsMetricLabel}>
+                                Lượt click
+                              </Text>
+                              <Text style={styles.statsMetricValue}>
+                                {metrics.clicks.toLocaleString("vi-VN")}
+                              </Text>
+                              <Text style={styles.statsMetricSub}>
+                                {chartData.avgDailyClicks !== null
+                                  ? `~${chartData.avgDailyClicks.toFixed(1)}/ngày`
+                                  : "Chưa đủ 24h"}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {funnelCardEl}
+                          {gaugeCardEl}
+
+                          <View style={styles.statsCalculatedList}>
+                            <View style={styles.statsCalculatedRow}>
+                              <View>
+                                <Text style={styles.statsCalcName}>CTR</Text>
+                                <Text style={styles.statsCalcDesc}>
+                                  Tỷ lệ nhấp (Click / Lượt xem)
+                                </Text>
+                              </View>
+                              <Text
+                                style={[
+                                  styles.statsCalcValue,
+                                  { color: "#059669" },
+                                ]}
+                              >
+                                {metrics.ctr !== null
+                                  ? `${metrics.ctr.toFixed(2)}%`
+                                  : "—"}
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsCalcDivider} />
+
+                            <View style={styles.statsCalculatedRow}>
+                              <View>
+                                <Text style={styles.statsCalcName}>CPM</Text>
+                                <Text style={styles.statsCalcDesc}>
+                                  Chi phí mỗi 1.000 lượt xem
+                                </Text>
+                              </View>
+                              <Text
+                                style={[
+                                  styles.statsCalcValue,
+                                  { color: "#0284C7" },
+                                ]}
+                              >
+                                {metrics.cpm !== null
+                                  ? `${Math.round(metrics.cpm).toLocaleString("vi-VN")} ₫`
+                                  : "—"}
+                              </Text>
+                            </View>
+
+                            <View style={styles.statsCalcDivider} />
+
+                            <View style={styles.statsCalculatedRow}>
+                              <View>
+                                <Text style={styles.statsCalcName}>CPC</Text>
+                                <Text style={styles.statsCalcDesc}>
+                                  Chi phí mỗi lượt click
+                                </Text>
+                              </View>
+                              <Text
+                                style={[
+                                  styles.statsCalcValue,
+                                  { color: "#7C3AED" },
+                                ]}
+                              >
+                                {metrics.cpc !== null
+                                  ? `${Math.round(metrics.cpc).toLocaleString("vi-VN")} ₫`
+                                  : "—"}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {comparisonCardEl}
+                        </>
+                      )}
+                    </ScrollView>
+
+                    <View
+                      style={
+                        isWideStatsModal
+                          ? styles.statsFooterRowWide
+                          : { marginTop: 4 }
+                      }
+                    >
+                      <View
+                        style={
+                          isWideStatsModal
+                            ? styles.statsFooterBtnWide
+                            : undefined
+                        }
+                      >
+                        <Button title="Đóng" onPress={handleCloseStatsModal} />
+                      </View>
+                    </View>
+                  </>
+                );
+              })()}
+          </View>
+        </View>
+      </Modal>
       {/* --- MODAL SỬA VÀ DUYỆT LẠI CHIẾN DỊCH --- */}
       <Modal
         visible={editModal.visible}
@@ -2068,5 +3091,479 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#DC2626",
     lineHeight: 18,
+  },
+  statsBtn: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: "#F0F9FF",
+    borderWidth: 1,
+    borderColor: "#BAE6FD",
+  },
+  statsBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0284C7",
+  },
+  statsModalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 20,
+    gap: 16,
+    width: "100%",
+    maxWidth: 460,
+    alignSelf: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  statsModalHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  statsCloseIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statsCostBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#F0FDF4",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  statsCostLabel: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: "#166534",
+  },
+  statsCostValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  statsGridRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  statsMetricTile: {
+    flex: 1,
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 14,
+    alignItems: "center",
+    gap: 4,
+  },
+  statsMetricLabel: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: colors.textSecondary,
+  },
+  statsMetricValue: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  statsCalculatedList: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  statsCalculatedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+  },
+  statsCalcDivider: {
+    height: 1,
+    backgroundColor: "#F3F4F6",
+  },
+  statsCalcName: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  statsCalcDesc: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  statsCalcValue: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  statsRuntimeCard: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  statsRuntimeTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  statsRuntimeLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
+  },
+  statsRuntimeLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  statsRuntimeValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0284C7",
+  },
+  statsRuntimeMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  statsRuntimeMeta: {
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  statsProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E2E8F0",
+    overflow: "hidden",
+  },
+  statsProgressFill: {
+    height: "100%",
+    borderRadius: 3,
+  },
+  statsScrollArea: {
+    flexShrink: 1,
+  },
+  statsMetricSub: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  chartCard: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  chartHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  chartTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1E293B",
+  },
+  chartBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  chartHint: {
+    fontSize: 11,
+    color: "#64748B",
+    lineHeight: 15,
+  },
+  chartEmptyNote: {
+    fontSize: 12,
+    color: "#64748B",
+    fontStyle: "italic",
+    lineHeight: 17,
+  },
+  funnelGroup: {
+    gap: 4,
+  },
+  funnelLabelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  funnelLabel: {
+    fontSize: 12,
+    color: "#475569",
+    fontWeight: "500",
+  },
+  funnelValue: {
+    fontSize: 12,
+    color: "#0F172A",
+    fontWeight: "600",
+  },
+  funnelTrack: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#E2E8F0",
+    overflow: "hidden",
+  },
+  funnelFill: {
+    height: "100%",
+    borderRadius: 5,
+  },
+  stackedBarWrapper: {
+    marginTop: 2,
+    gap: 8,
+  },
+  stackedBarTrack: {
+    flexDirection: "row",
+    height: 12,
+    borderRadius: 6,
+    overflow: "hidden",
+    backgroundColor: "#E2E8F0",
+  },
+  legendRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendText: {
+    fontSize: 11.5,
+    color: "#475569",
+  },
+  ctrLevelBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+  },
+  ctrLevelBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  gaugeOuter: {
+    position: "relative",
+    height: 18,
+    justifyContent: "center",
+    marginHorizontal: 6,
+  },
+  gaugeTrack: {
+    flexDirection: "row",
+    height: 10,
+    borderRadius: 5,
+    overflow: "hidden",
+  },
+  gaugeMarker: {
+    position: "absolute",
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 3,
+    marginLeft: -8,
+    top: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  gaugeScaleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: -4,
+  },
+  gaugeScaleText: {
+    fontSize: 10.5,
+    color: "#64748B",
+  },
+  compareGrid: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  compareCol: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 8,
+    alignItems: "center",
+  },
+  compareMetricTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  compareMetricHint: {
+    fontSize: 10,
+    color: "#64748B",
+    marginBottom: 8,
+  },
+  compareBarsRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "center",
+    gap: 8,
+    height: 114,
+  },
+  compareBarSlot: {
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 4,
+    minWidth: 34,
+  },
+  compareBarValue: {
+    fontSize: 9.5,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  compareBar: {
+    width: 20,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+  },
+  compareBarLabel: {
+    fontSize: 9.5,
+    color: "#64748B",
+  },
+  statsModalCardWide: {
+    maxWidth: 940,
+    padding: 20,
+    gap: 12,
+  },
+  statsHeaderRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  statsCostPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#F0FDF4",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  statsCostPillLabel: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    color: "#166534",
+  },
+  statsCostPillValue: {
+    fontSize: 13.5,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  statsKpiStrip: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  statsKpiCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 2,
+  },
+  statsKpiLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  statsKpiValue: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  statsKpiSub: {
+    fontSize: 11,
+    color: "#64748B",
+  },
+  statsRuntimeBarWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  statsRuntimeMetaInline: {
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  statsRuntimeTrackInline: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E2E8F0",
+    overflow: "hidden",
+  },
+  statsChartsGridWide: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 12,
+  },
+  statsChartsLeftCol: {
+    flex: 1,
+    gap: 12,
+  },
+  statsChartsRightCol: {
+    flex: 1,
+  },
+  statsCompareCardFill: {
+    flex: 1,
+    justifyContent: "space-between",
+  },
+  statsFooterRowWide: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    marginTop: 2,
+  },
+  statsFooterBtnWide: {
+    minWidth: 120,
   },
 });
