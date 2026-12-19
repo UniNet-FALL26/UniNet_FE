@@ -1,6 +1,6 @@
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '@/constants/colors';
 import { HubIcon, type HubIconName } from './hub/ProjectHubUI';
@@ -13,7 +13,7 @@ export const hubColors = {
   canvas: '#F8FAFE',
   line: '#E2E8F3',
   blueWash: '#EAF1FF',
-  primary: '#1252FF',
+  primary: colors.primary,
   success: '#198046',
   successBg: '#E6F7EC',
   warningBg: '#FFF6E3',
@@ -42,7 +42,7 @@ export function DossierCard({
       <View style={ds.cardHeaderRow}>
         {icon && (
           <View style={ds.cardEmblem}>
-            <HubIcon name={icon} size={18} color="#1252FF" />
+            <HubIcon name={icon} size={18} color={hubColors.primary} />
           </View>
         )}
         <Text accessibilityRole="header" style={ds.cardTitle}>
@@ -65,10 +65,11 @@ export function DossierLayout({
   children: ReactNode;
   projectId?: string;
 }) {
+  const narrow = useWindowDimensions().width < 700;
   return (
     <SafeAreaView style={ds.safe}>
       <DetailNavigation title={title} projectId={projectId} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ds.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[ds.content, narrow && ds.mobileContent]}>
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -85,16 +86,17 @@ export const ds = StyleSheet.create({
     borderColor: '#E2E8F3',
   },
   back: { minWidth: 52, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
-  backText: { fontSize: 34, color: '#1252FF' },
+  backText: { fontSize: 34, color: hubColors.primary },
   headerTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: '#111A36' },
   content: {
     width: '100%',
-    maxWidth: 960,
+    maxWidth: 1160,
     alignSelf: 'center',
     padding: 20,
     gap: 16,
     paddingBottom: 40,
   },
+  mobileContent: { padding: 12, gap: 12, paddingBottom: 28 },
   hero: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -102,10 +104,9 @@ export const ds = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderColor: '#E2E8F3',
-    boxShadow: '0 4px 18px rgba(17, 26, 54, 0.04)',
   },
   kicker: {
-    color: '#1252FF',
+    color: hubColors.primary,
     fontSize: 12,
     letterSpacing: 1,
     fontWeight: '700',
@@ -130,7 +131,6 @@ export const ds = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 20,
     gap: 14,
-    boxShadow: '0 2px 10px rgba(17, 26, 54, 0.03)',
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -177,7 +177,7 @@ export const ds = StyleSheet.create({
   notice: {
     backgroundColor: '#EAF1FF',
     borderLeftWidth: 3,
-    borderColor: '#1252FF',
+    borderColor: hubColors.primary,
     padding: 14,
     borderRadius: 10,
     color: '#111A36',
@@ -204,7 +204,7 @@ export const ds = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     backgroundColor: '#EAF1FF',
-    color: '#1252FF',
+    color: hubColors.primary,
     fontWeight: '700',
     fontSize: 13,
   },
@@ -241,7 +241,7 @@ export const ds = StyleSheet.create({
     backgroundColor: '#EEF3FA',
     textAlign: 'center',
     lineHeight: 30,
-    color: '#1252FF',
+    color: hubColors.primary,
     fontWeight: '700',
     fontSize: 12,
   },
@@ -287,7 +287,7 @@ export const ds = StyleSheet.create({
   pillWarning: { backgroundColor: '#FFF6E3' },
   pillMuted: { backgroundColor: '#F0F4FA' },
   statusPillText: { fontSize: 12, fontWeight: '700' },
-  textActive: { color: '#1252FF' },
+  textActive: { color: hubColors.primary },
   textSuccess: { color: '#198046' },
   textDanger: { color: '#D64A4A' },
   textWarning: { color: '#8A4F0E' },

@@ -36,8 +36,8 @@ export function DetailHeader({ data, tab, onTab, active, canReport }: { data: As
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabs} accessibilityRole="tablist">{detailTabs(data, active, canReport).map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} onPress={() => onTab(item.key)} style={[styles.tab, narrow && { minHeight: 44 }, tab === item.key && styles.activeTab]}><Text style={[styles.tabText, tab === item.key && styles.activeTabText]}>{item.label}</Text></Pressable>)}</ScrollView>
   </>;
 }
-export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
-  return <View role="region" accessibilityLabel={title} style={styles.section}><View style={styles.sectionHeading}><Text role="heading" aria-level={2} style={styles.sectionTitle}>{title}</Text></View>{children}</View>;
+export function DetailSection({ title, children, embedded = false }: { title: string; children: ReactNode; embedded?: boolean }) {
+  return <View role="region" accessibilityLabel={title} style={[styles.section, embedded && styles.embeddedSection]}><View style={styles.sectionHeading}><Text role="heading" aria-level={2} style={styles.sectionTitle}>{title}</Text></View>{children}</View>;
 }
 function PersonIdentity({ person, role }: { person: Omit<AssignmentUser, 'userId'> & { userId: string | null }; role?: string | null }) {
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
@@ -55,38 +55,59 @@ type ReadableReport = Partial<Pick<AssignmentReport, 'findings' | 'recommendatio
   assessment?: DraftAssessment | AssessmentResult | null;
 };
 
-export function VerificationReportContent({ report, assessor, draftRubric, savedAt }: {
+export function VerificationScore({ report, label = 'Tổng điểm', showOutcome = false }: { report?: ReadableReport; label?: string; showOutcome?: boolean }) {
+  const assessment = report?.assessment;
+  const result = assessment && 'rubric' in assessment ? assessment : null;
+  const score = result?.totalScore;
+  const known = typeof score === 'number' && Number.isFinite(score);
+  const outcome = report?.outcome ?? result?.outcome;
+  const outcomeLabel = outcome == null ? undefined : outcomeLabels[outcome];
+  return <View role="region" accessibilityLabel={label} style={styles.scoreCard}>
+    <View style={styles.scoreHeader}><Text accessibilityRole="header" aria-level={2} style={styles.scoreLabel}>{label}</Text>
+      {showOutcome && outcomeLabel && <Text style={[styles.conditionBadge, outcome === 1 ? styles.passBadge : styles.failBadge]}>{outcomeLabel}</Text>}
+    </View>
+    <Text style={styles.totalScore}>{known ? score.toLocaleString('vi-VN', { maximumFractionDigits: 4 }) : '—'}{known && <Text style={styles.scoreDenominator}>/100</Text>}</Text>
+    {known ? <View style={styles.scoreTrack}><View style={[styles.fill, { width: `${Math.max(0, Math.min(100, score))}%` }]} /></View> : <Text style={styles.small}>Chưa có điểm chính thức</Text>}
+  </View>;
+}
+
+export function VerificationScores({ reports }: { reports: ReadableReport[] }) {
+  return <View style={styles.scoreGrid}>{reports.length ? reports.map((report, index) =>
+    <VerificationScore key={index} report={report} label={reports.length === 1 ? 'Tổng điểm' : `Tổng điểm · Báo cáo ${index + 1}`} showOutcome={reports.length > 1} />
+  ) : <VerificationScore />}</View>;
+}
+
+export function VerificationReportContent({ report, assessor, draftRubric, savedAt, hideScore = false, embedded = false }: {
   report: ReadableReport;
   assessor?: AssignmentUser | null;
   draftRubric?: AssignmentDetail['assessmentRubric'];
   savedAt?: string | null;
+  hideScore?: boolean;
+  embedded?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const narrow = useWindowDimensions().width < 700;
   const assessment = report.assessment;
   const result = assessment && 'rubric' in assessment ? assessment : null;
   const rubric = result?.rubric ?? (assessment && 'rubricVersion' in assessment && assessment.rubricVersion === draftRubric?.version ? draftRubric : null);
-  const outcome = report.outcome ?? result?.outcome;
   const criteria = rubric?.criteria.filter(c => assessment?.scores?.some(row => row?.code === c.code)) ?? [];
   const conditions = rubric?.conditions.filter(c => assessment?.conditions?.some(row => row?.code === c.code)) ?? [];
-  const outcomeLabel = outcome == null ? undefined : outcomeLabels[outcome];
-  const positive = outcome === 1;
   return <View style={styles.stack}>
-    {assessor && <DetailSection title="Người thẩm định"><PersonIdentity person={assessor} /></DetailSection>}
+    {!hideScore && (result || report.outcome != null) && <VerificationScore report={report} showOutcome />}
+    {assessor && <DetailSection embedded={embedded} title="Người thẩm định"><PersonIdentity person={assessor} /></DetailSection>}
     {savedAt && <Text style={styles.small}>Lưu lúc {assessorDate(savedAt)}</Text>}
     {report.submittedAt && <Text style={styles.small}>Nộp lúc {assessorDate(report.submittedAt)}</Text>}
 
     {rubric && <Text style={styles.small}>{rubric.code} · Phiên bản {rubric.version} · Ngưỡng đạt {rubric.passingScore}/100</Text>}
 
-    {!!criteria.length && assessment && <DetailSection title="Đánh giá theo tiêu chí"><View style={styles.rows}>{criteria.map((c, i) => {
+    {!!criteria.length && assessment && <DetailSection embedded={embedded} title="Đánh giá theo tiêu chí"><View style={styles.rows}>{criteria.map(c => {
       const row = assessment.scores?.find(row => row?.code === c.code)!;
       const open = !assessor || expanded.includes(c.code), canExpand = hasText(row.reason) || hasText(row.evidence);
-      return <View key={c.code} style={styles.criterion}><Pressable accessibilityRole="button" accessibilityLabel={`Chi tiết tiêu chí ${c.name}`} accessibilityState={{ expanded: open }} disabled={!canExpand || !assessor} onPress={() => setExpanded(previous => open ? previous.filter(code => code !== c.code) : [...previous, c.code])} style={styles.criterionHeading}><Text style={styles.index}>{String(i + 1).padStart(2, '0')}</Text><View style={styles.criterionCopy}><Text style={styles.bold}>{c.name}</Text><Text style={styles.small}>Trọng số: {c.weight}%</Text></View><Text style={styles.points}>{row.score == null ? 'Chưa chấm' : `${row.score.toLocaleString('vi-VN')}/100`}</Text>{!narrow && row.score != null && <View style={styles.track}><View style={[styles.fill, { width: `${Math.max(0, Math.min(100, row.score))}%` }]} /></View>}{canExpand && <SymbolView name={{ ios: open ? 'chevron.up' : 'chevron.down', android: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down', web: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down' }} size={18} tintColor={colors.textSecondary} />}</Pressable>{open && <View style={styles.reason}>{hasText(row.reason) && <Text selectable style={styles.body}>Nhận xét: {row.reason}</Text>}{hasText(row.evidence) && <><Text style={styles.bold}>Minh chứng</Text><Text style={styles.body}>{row.evidence}</Text></>}</View>}</View>;
+      return <View key={c.code} style={styles.criterion}><Pressable accessibilityRole="button" accessibilityLabel={`Chi tiết tiêu chí ${c.name}`} accessibilityState={{ expanded: open }} disabled={!canExpand || !assessor} onPress={() => setExpanded(previous => open ? previous.filter(code => code !== c.code) : [...previous, c.code])} style={styles.criterionHeading}><View style={styles.criterionCopy}><Text style={styles.bold}>{c.name}</Text><Text style={styles.small}>Trọng số: {c.weight}%</Text></View><Text style={styles.points}>{row.score == null ? 'Chưa chấm' : `${row.score.toLocaleString('vi-VN')}/100`}</Text>{!narrow && row.score != null && <View style={styles.track}><View style={[styles.fill, { width: `${Math.max(0, Math.min(100, row.score))}%` }]} /></View>}{canExpand && assessor && <SymbolView name={{ ios: open ? 'chevron.up' : 'chevron.down', android: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down', web: open ? 'keyboard_arrow_up' : 'keyboard_arrow_down' }} size={18} tintColor={colors.textSecondary} />}</Pressable>{open && canExpand && <View style={styles.reason}>{hasText(row.reason) && <Text selectable style={styles.body}>Nhận xét: {row.reason}</Text>}{hasText(row.evidence) && <><Text style={styles.bold}>Minh chứng</Text><Text style={styles.body}>{row.evidence}</Text></>}</View>}</View>;
     })}</View></DetailSection>}
-    {!!conditions.length && assessment && <DetailSection title="Điều kiện bắt buộc"><View style={styles.rows}>{conditions.map(c => { const row = assessment.conditions?.find(row => row?.code === c.code)!; return <View key={c.code} style={styles.condition}><View style={styles.conditionHeading}><Text style={[styles.conditionMark, row.passed === true && styles.success]}>{row.passed === true ? '✓' : row.passed === false ? '✕' : '–'}</Text><Text style={[styles.body, styles.flex]}>{c.description}</Text><Text style={[styles.conditionBadge, row.passed === true ? styles.passBadge : row.passed === false ? styles.failBadge : styles.unknownBadge]}>{row.passed === true ? 'Đạt' : row.passed === false ? 'Không đạt' : 'Chưa đánh giá'}</Text></View>{hasText(row.reason) && <Text selectable style={styles.conditionReason}>Nhận xét: {row.reason}</Text>}</View>; })}</View></DetailSection>}
-    {hasText(report.recommendations) && <DetailSection title="Khuyến nghị"><Text selectable style={styles.body}>{report.recommendations}</Text></DetailSection>}
-    {hasText(report.findings) && <DetailSection title="Kết quả kiểm tra"><Text selectable style={styles.body}>{report.findings}</Text></DetailSection>}
-    {(result?.totalScore != null || outcomeLabel) && <DetailSection title="Kết luận thẩm định"><View style={[styles.resultBanner, !positive && styles.neutralBanner, narrow && styles.mobileResult]}>{result?.totalScore != null && <View style={styles.scoreBlock}><Text style={styles.bold}>Tổng điểm</Text><Text style={styles.totalScore}>{result.totalScore.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}<Text style={styles.scoreDenominator}>/100</Text></Text></View>}{outcomeLabel && <View style={styles.outcomeCopy}><Text style={[styles.outcome, positive && styles.success]}>{positive ? '✓  ' : ''}{outcomeLabel}</Text></View>}</View></DetailSection>}
+    {!!conditions.length && assessment && <DetailSection embedded={embedded} title="Điều kiện bắt buộc"><View style={styles.rows}>{conditions.map(c => { const row = assessment.conditions?.find(row => row?.code === c.code)!; return <View key={c.code} style={styles.condition}><View style={styles.conditionHeading}><Text style={[styles.conditionMark, row.passed === true && styles.success]}>{row.passed === true ? '✓' : row.passed === false ? '✕' : '–'}</Text><Text style={[styles.body, styles.flex]}>{c.description}</Text><Text style={[styles.conditionBadge, row.passed === true ? styles.passBadge : row.passed === false ? styles.failBadge : styles.unknownBadge]}>{row.passed === true ? 'Đạt' : row.passed === false ? 'Không đạt' : 'Chưa đánh giá'}</Text></View>{hasText(row.reason) && <Text selectable style={styles.conditionReason}>Nhận xét: {row.reason}</Text>}</View>; })}</View></DetailSection>}
+    {hasText(report.recommendations) && <DetailSection embedded={embedded} title="Khuyến nghị"><Text selectable style={styles.body}>{report.recommendations}</Text></DetailSection>}
+    {hasText(report.findings) && <DetailSection embedded={embedded} title="Kết quả kiểm tra"><Text selectable style={styles.body}>{report.findings}</Text></DetailSection>}
   </View>;
 }
 export function ProjectInformation({ data, onLinkError }: { data: AssignmentDetail; onLinkError: (message: string) => void }) {
@@ -134,7 +155,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-export function ProjectDossier({ project, onLinkError }: { project: AssessorProject; onLinkError: (message: string) => void }) {
+export function ProjectDossier({ project, onLinkError, embedded = false }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;
@@ -168,23 +189,23 @@ export function ProjectDossier({ project, onLinkError }: { project: AssessorProj
   );
 
   return <>
-    {hasText(details?.description) && details?.description !== project.description && <DetailSection title="Mô tả chi tiết"><Text style={styles.body}>{details?.description}</Text></DetailSection>}
-    {!!project.technologies?.length && <DetailSection title="Công nghệ"><View style={styles.skillList}>{project.technologies.map((name, index) => <View key={`${name}-${index}`} style={styles.skillChip}><ProfileSkillIcon name={name} bundledFallback style={styles.skillIcon} /><Text style={styles.bold}>{name}</Text></View>)}</View></DetailSection>}
-    {!!features.length && <DetailSection title="Tính năng chính">{features.map(feature => <Text key={feature} style={styles.body}>{feature}</Text>)}</DetailSection>}
-    {!!fields.length && <DetailSection title="Kết quả dự án">{fields.map(field => <View key={field.label}>
+    {hasText(details?.description) && details?.description !== project.description && <DetailSection embedded={embedded} title="Mô tả chi tiết"><Text style={styles.body}>{details?.description}</Text></DetailSection>}
+    {!!project.technologies?.length && <DetailSection embedded={embedded} title="Công nghệ"><View style={styles.skillList}>{project.technologies.map((name, index) => <View key={`${name}-${index}`} style={styles.skillChip}><ProfileSkillIcon name={name} bundledFallback style={styles.skillIcon} /><Text style={styles.bold}>{name}</Text></View>)}</View></DetailSection>}
+    {!!features.length && <DetailSection embedded={embedded} title="Tính năng chính">{features.map(feature => <Text key={feature} style={styles.body}>{feature}</Text>)}</DetailSection>}
+    {!!fields.length && <DetailSection embedded={embedded} title="Kết quả dự án">{fields.map(field => <View key={field.label}>
       <Text style={styles.bold}>{field.label}</Text>
       {field.values.map((value, index) => <Text key={index} style={styles.body}>{value}</Text>)}
     </View>)}</DetailSection>}
-    {!!dates.length && <DetailSection title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
+    {!!dates.length && <DetailSection embedded={embedded} title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
       <Text style={styles.small}>{label}</Text><Text style={styles.infoValue}>{value}</Text>
     </View>)}</DetailSection>}
-    <DetailSection title="Tài liệu đính kèm">{documents.length
+    <DetailSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
       ? documents.map((file, index) => resource(file.name, file.url, String(index)))
       : <Text style={styles.small}>Chưa có tài liệu đính kèm</Text>}
     </DetailSection>
-    {!!media.length && <DetailSection title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index)))}</DetailSection>}
-    {!!links.length && <DetailSection title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
-    {recruitment && <DetailSection title="Tuyển thành viên">
+    {!!media.length && <DetailSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index)))}</DetailSection>}
+    {!!links.length && <DetailSection embedded={embedded} title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
+    {recruitment && <DetailSection embedded={embedded} title="Tuyển thành viên">
       <Text style={styles.bold}>{['Bản nháp', 'Đang tuyển', 'Đã đóng'][recruitment.status]}</Text>
       {!!recruitment.description && <Text style={styles.body}>{recruitment.description}</Text>}
       {!!recruitment.deadline && <Text style={styles.body}>Hạn tuyển: {projectDate(recruitment.deadline)}</Text>}
@@ -210,40 +231,46 @@ export function AssignmentHistory({ data }: { data: AssignmentDetail }) {
   return events.length ? <DetailSection title="Nhật ký thẩm định">{events.map(event => <View key={event.title} style={styles.historyRow}><View style={styles.historyDot} /><View style={styles.stepCopy}><Text style={styles.bold}>{event.title}</Text><Text style={styles.small}>{assessorDate(event.at)}</Text></View></View>)}</DetailSection> : null;
 }
 const styles = StyleSheet.create({
-  hero: { backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  hero: { backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   mobileHero: { padding: 12, flexDirection: 'column', alignItems: 'stretch', gap: 10 },
   heroMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 }, heroCopy: { flex: 1, gap: 4 },
-  projectImage: { width: 44, height: 44, borderRadius: 6 }, eyebrow: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
-  heroTitle: { color: colors.textPrimary, fontSize: 20, lineHeight: 27, fontWeight: '600' }, mobileHeroTitle: { fontSize: 18, lineHeight: 25 },
+  projectImage: { width: 56, height: 56, borderRadius: 10 }, eyebrow: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
+  heroTitle: { color: colors.textPrimary, fontSize: 22, lineHeight: 30, fontWeight: '700' }, mobileHeroTitle: { fontSize: 18, lineHeight: 25 },
   heroSubtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 18 }, heroStatus: { alignItems: 'flex-start', gap: 4 },
-  steps: { flexDirection: 'row', gap: 10, borderRadius: 8, padding: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border },
+  steps: { flexDirection: 'row', gap: 12, borderRadius: 14, padding: 16, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border },
   step: { flex: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, mobileStep: { flexDirection: 'column', gap: 6 },
   progressStepCopy: { minWidth: 0, flexShrink: 1, gap: 2 }, mobileStepCopy: { alignItems: 'center' }, stepCopy: { flex: 1, gap: 3 },
   stepMark: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F3F7' }, stepNumber: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
-  blueMark: { backgroundColor: '#68788F' }, greenMark: { backgroundColor: '#21845A' }, stepTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
+  blueMark: { backgroundColor: colors.primary }, greenMark: { backgroundColor: '#21845A' }, stepTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
   tabScroll: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: colors.border }, tabs: { gap: 8, flexDirection: 'row' },
-  tab: { minHeight: 36, paddingHorizontal: 12, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' }, activeTab: { borderBottomColor: colors.primary },
-  tabText: { fontSize: 12, fontWeight: '500', color: colors.textSecondary }, activeTabText: { color: colors.primary, fontWeight: '600' }, white: { color: 'white' },
-  resource: { minHeight: 36, justifyContent: 'center' },
+  tab: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' }, activeTab: { borderBottomColor: colors.primary },
+  tabText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary }, activeTabText: { color: colors.primary, fontWeight: '600' }, white: { color: 'white' },
+  resource: { minHeight: 42, paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#F3F6FC', justifyContent: 'center' },
   resourceLabel: { color: colors.primary, fontSize: 12, textDecorationLine: 'underline' },
-  stack: { gap: 12 }, section: { backgroundColor: 'white', borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 10 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center' }, sectionTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary, flex: 1 },
+  stack: { gap: 16 }, section: { backgroundColor: 'white', borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center' }, sectionTitle: { fontSize: 16, lineHeight: 23, fontWeight: '700', color: colors.textPrimary, flex: 1 },
+  embeddedSection: { borderWidth: 0, padding: 0, paddingTop: 12, borderTopWidth: 1, borderRadius: 0 },
+  scoreGrid: { gap: 12 },
+  scoreCard: { minWidth: 0, padding: 16, gap: 10, borderRadius: 12, backgroundColor: '#F1F6FF', borderWidth: 1, borderColor: '#DCE8FD' },
+  scoreHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  scoreLabel: { fontSize: 13, fontWeight: '600', color: colors.primaryDark },
+  scoreTrack: { height: 6, backgroundColor: '#DCE8FD', borderRadius: 3, overflow: 'hidden' },
   resultBanner: { padding: 12, borderRadius: 6, backgroundColor: '#F7F9FC', flexDirection: 'row', alignItems: 'center', gap: 20 }, neutralBanner: { backgroundColor: '#F7F9FC' },
-  mobileResult: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 }, scoreBlock: { minWidth: 120, gap: 3 }, totalScore: { fontSize: 26, lineHeight: 34, fontWeight: '600', color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  scoreDenominator: { fontSize: 14, fontWeight: '500', color: colors.textSecondary }, outcomeCopy: { flex: 1 }, outcome: { color: colors.textPrimary, fontSize: 14, lineHeight: 20, fontWeight: '600' }, success: { color: colors.success },
-  rows: { borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: 'hidden' }, criterion: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  criterionHeading: { padding: 8, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'white', minHeight: 44 }, index: { width: 20, fontWeight: '500', color: colors.textMuted, fontSize: 11, fontVariant: ['tabular-nums'] },
-  criterionCopy: { flex: 1, gap: 2 }, bold: { color: colors.textPrimary, fontSize: 12, lineHeight: 19, fontWeight: '600' }, small: { color: colors.textSecondary, fontSize: 11, lineHeight: 17 },
-  points: { color: colors.textPrimary, fontWeight: '600', fontSize: 12, fontVariant: ['tabular-nums'] }, track: { width: 80, height: 3, backgroundColor: colors.primaryLight, borderRadius: 2, overflow: 'hidden' }, fill: { height: '100%', borderRadius: 2, backgroundColor: colors.primary },
-  reason: { padding: 10, gap: 6 }, body: { color: '#344257', fontSize: 12, lineHeight: 19 },
-  condition: { padding: 8, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border }, conditionHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  conditionMark: { width: 14, fontSize: 14, color: colors.textSecondary }, flex: { flex: 1, minWidth: 0 }, conditionBadge: { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, fontSize: 10, fontWeight: '500' },
-  passBadge: { backgroundColor: '#EDF6F0', color: '#21845A' }, failBadge: { backgroundColor: '#FCF1F2', color: '#BD3542' }, unknownBadge: { backgroundColor: '#F0F3F7', color: colors.textSecondary }, conditionReason: { fontSize: 11, lineHeight: 18, color: colors.textSecondary, paddingLeft: 20 },
+  mobileResult: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 }, scoreBlock: { minWidth: 120, gap: 3 }, totalScore: { fontSize: 34, lineHeight: 42, fontWeight: '700', color: colors.primaryDark, fontVariant: ['tabular-nums'] },
+  scoreDenominator: { fontSize: 14, fontWeight: '500', color: colors.textSecondary }, success: { color: colors.success },
+  rows: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, overflow: 'hidden' }, criterion: { borderBottomWidth: 1, borderBottomColor: colors.border },
+  criterionHeading: { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'white', minHeight: 44 },
+  criterionCopy: { flex: 1, minWidth: 0, gap: 2 }, bold: { color: colors.textPrimary, fontSize: 13, lineHeight: 20, fontWeight: '600' }, small: { color: colors.textSecondary, fontSize: 12, lineHeight: 19 },
+  points: { color: colors.primaryDark, fontWeight: '700', fontSize: 13, fontVariant: ['tabular-nums'] }, track: { width: 72, height: 5, backgroundColor: colors.primaryLight, borderRadius: 2, overflow: 'hidden' }, fill: { height: '100%', borderRadius: 2, backgroundColor: colors.primary },
+  reason: { padding: 12, gap: 6, backgroundColor: '#F8FAFE' }, body: { color: '#344257', fontSize: 14, lineHeight: 22 },
+  condition: { padding: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }, conditionHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  conditionMark: { width: 14, fontSize: 14, color: colors.textSecondary }, flex: { flex: 1, minWidth: 0 }, conditionBadge: { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, fontSize: 12, fontWeight: '600' },
+  passBadge: { backgroundColor: '#EDF6F0', color: '#21845A' }, failBadge: { backgroundColor: '#FCF1F2', color: '#BD3542' }, unknownBadge: { backgroundColor: '#F0F3F7', color: colors.textSecondary }, conditionReason: { fontSize: 13, lineHeight: 20, color: colors.textSecondary, paddingLeft: 20 },
   conclusions: { flexDirection: 'row', gap: 10 }, mobileConclusions: { flexDirection: 'column' }, conclusion: { flex: 1, borderRadius: 6, padding: 12, gap: 8, borderWidth: 1, borderColor: colors.border }, greenPanel: { backgroundColor: 'white' }, bluePanel: { backgroundColor: 'white' },
   panelTitle: { color: colors.textPrimary, fontSize: 13, lineHeight: 20, fontWeight: '600' }, findings: { gap: 6 },
-  personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, personCopy: { flex: 1, minWidth: 0, gap: 2 }, avatar: { width: 28, height: 28, borderRadius: 14 },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, personCopy: { flex: 1, minWidth: 0, gap: 2 }, avatar: { width: 38, height: 38, borderRadius: 19 },
   avatarFallback: { backgroundColor: '#F0F3F7', alignItems: 'center', justifyContent: 'center' }, avatarInitials: { color: colors.textSecondary, fontWeight: '600', fontSize: 11 },
-  skillList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, skillChip: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, flexGrow: 1, flexBasis: 160 }, skillIcon: { width: 20, height: 20, resizeMode: 'contain' },
+  skillList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, skillChip: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 9, backgroundColor: '#F3F6FC', flexGrow: 1, flexBasis: 140 }, skillIcon: { width: 20, height: 20, resizeMode: 'contain' },
   infoLayout: { gap: 12 }, wideInfo: { flexDirection: 'row', alignItems: 'flex-start' }, infoMain: { flex: 1, minWidth: 0, gap: 12 }, sidebar: { gap: 12 }, wideSidebar: { width: 260 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }, infoValue: { flex: 1, textAlign: 'right', fontSize: 12, lineHeight: 18, color: colors.textPrimary },
   file: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6 }, historyRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 6 }, historyDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#8190A4', marginTop: 7 },

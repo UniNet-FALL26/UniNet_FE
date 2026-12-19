@@ -195,18 +195,14 @@ export function VerificationDossierScreen() {
 
       {detail && v && (
         <>
-          <DossierCard title="Tiến trình hồ sơ">
+          <DossierCard title="Tiến trình hồ sơ" icon="check">
             <View style={ds.stepsList}>
               {dossierSteps(detail).map((step, index) => (
                 <View key={step.title} style={ds.step}>
                   <Text style={[ds.number, step.done && ds.stepDone]}>
                     {step.done ? "✓" : String(index + 1).padStart(2, "0")}
                   </Text>
-                  <Text style={ds.stepText}>
-                    {step.title} ·{" "}
-                    {step.statusText ??
-                      (step.done ? "Đã ghi nhận" : "Chưa hoàn tất")}
-                  </Text>
+                  <View style={{ flex: 1, gap: 3 }}><Text style={ds.heading}>{step.title}</Text><Text style={ds.small}>{step.statusText ?? (step.done ? "Đã ghi nhận" : "Chưa hoàn tất")}</Text></View>
                 </View>
               ))}
             </View>
@@ -221,7 +217,7 @@ export function VerificationDossierScreen() {
             </View>
           </DossierCard>
 
-          <DossierCard title="Lịch hẹn và chuyên viên">
+          <DossierCard title="Lịch hẹn và chuyên viên" icon="calendar">
             <View style={ds.scheduleBox}>
               <Text style={ds.heading}>Thời gian thẩm định dự kiến</Text>
               <Text style={ds.body}>
@@ -240,12 +236,6 @@ export function VerificationDossierScreen() {
               </Text>
             )}
 
-            {detail.project && <DossierCard title="Dự án dùng để thẩm định">
-              {detail.projectSnapshotCapturedAt && <Text style={ds.small}>Lưu phiên bản lúc {date(detail.projectSnapshotCapturedAt)}</Text>}
-              {!!detail.project.description && <Text selectable style={ds.body}>{detail.project.description}</Text>}
-              {!!detail.project.specialization?.name && <Text style={ds.body}>Chuyên ngành: {detail.project.specialization.name}</Text>}
-              <ProjectDossier project={detail.project} onLinkError={setNotice} />
-            </DossierCard>}
             <View style={ds.meetingBox}>
               <Text style={ds.body}>
                 {detail.meetingEndAt
@@ -319,8 +309,14 @@ export function VerificationDossierScreen() {
             />
           </DossierCard>
 
+          {detail.project && <DossierCard title="Dự án dùng để thẩm định" icon="folder">
+            {detail.projectSnapshotCapturedAt && <Text style={ds.small}>Lưu phiên bản lúc {date(detail.projectSnapshotCapturedAt)}</Text>}
+            {!!detail.project.description && <Text selectable style={ds.body}>{detail.project.description}</Text>}
+            {!!detail.project.specialization?.name && <Text style={ds.body}>Chuyên ngành: {detail.project.specialization.name}</Text>}
+            <ProjectDossier project={detail.project} onLinkError={setNotice} embedded />
+          </DossierCard>}
           {v.status === 3 && (
-            <DossierCard title="Thông tin hủy">
+            <DossierCard title="Thông tin hủy" icon="info">
               <Text style={ds.body}>
                 {detail.cancellationReason || "Chưa có lý do hiển thị."}
               </Text>
@@ -334,7 +330,7 @@ export function VerificationDossierScreen() {
       )}
 
       {isOwner && detail && (
-        <DossierCard title="Lịch sử thanh toán">
+        <DossierCard title="Lịch sử thanh toán" icon="document">
           {historyLoading && <Text style={ds.small}>Đang tải giao dịch…</Text>}
           {historyError && (
             <>
@@ -443,7 +439,7 @@ export function VerificationDossierScreen() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={ds.content}
             >
-              <DossierCard title="Xác nhận hủy hồ sơ">
+              <DossierCard title="Xác nhận hủy hồ sơ" icon="warning">
                 <Text style={ds.body}>
                   Nhập lý do hủy. Hệ thống sẽ kiểm tra lại điều kiện trước khi
                   xác nhận. Hủy hồ sơ không tự đồng nghĩa hoàn tiền.

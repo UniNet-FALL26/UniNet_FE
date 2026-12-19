@@ -5,7 +5,7 @@ import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { VerificationFinalResult } from '@/types/project-verification';
-import { VerificationReportContent } from '@/components/assessor/AssignmentDetailContent';
+import { VerificationReportContent, VerificationScores } from '@/components/assessor/AssignmentDetailContent';
 import { ds, verificationDate } from '@/components/projects/VerificationDossierUI';
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
 import { projectDisplayMembers } from '@/utils/project-members';
@@ -256,14 +256,15 @@ export function VerificationResultPanel({ result }: { result: VerificationFinalR
     : ds.resultFailed;
   return <View style={{ gap: 14 }}>
     <HubPanel title="Kết quả thẩm định" icon="check">
-      <Text style={[ds.resultBadge, badgeStyle]}>
-        {label}
-      </Text>
-      {result.finalizedAt && <Text style={ds.body}>Thời điểm kết luận {verificationDate(result.finalizedAt)}</Text>}
+      <View style={ds.heroHeader}>
+        <Text style={[ds.resultBadge, badgeStyle]}>{label}</Text>
+        {result.finalizedAt && <Text style={ds.small}>Hoàn tất lúc {verificationDate(result.finalizedAt)}</Text>}
+      </View>
+      <VerificationScores reports={result.reports} />
     </HubPanel>
     {result.reports.map((report, index) => (
       <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
-        <VerificationReportContent report={report} />
+        <VerificationReportContent report={report} hideScore embedded />
       </HubPanel>
     ))}
   </View>;

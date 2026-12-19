@@ -57,3 +57,28 @@ test('document links reject executable schemes and credentials and open valid fi
   await out.openEvidence('https://example.com/file.pdf', e => errors.push(e));
   assert.equal(links[0], 'https://example.com/file.pdf');
 });
+
+test('final score summary preserves backend scores without a duplicate conclusion', () => {
+  const rubric = { criteria: [], conditions: [] };
+  const report = { assessment: { rubric, totalScore: 82.5, outcome: 2 }, findings: 'Kết quả đầy đủ' };
+  const summary = text(out.VerificationScores({ reports: [report] }));
+  assert.match(summary, /Tổng điểm/);
+  assert.match(summary, /82,5/);
+  const details = text(out.VerificationReportContent({ report, hideScore: true, embedded: true }));
+  assert.doesNotMatch(details, /Tổng điểm|Kết luận thẩm định/);
+  assert.match(details, /Kết quả đầy đủ/);
+  const standalone = text(out.VerificationReportContent({ report }));
+  assert.match(standalone, /Không đạt thẩm định/);
+  assert.doesNotMatch(standalone, /Kết luận thẩm định/);
+});
+test('multiple reports retain each score and missing scores are not fabricated as zero', () => {
+  const rubric = { criteria: [], conditions: [] };
+  const rendered = text(out.VerificationScores({ reports: [
+    { assessment: { rubric, totalScore: 0, outcome: 2 } },
+    { assessment: { rubric, totalScore: 90, outcome: 1 } },
+    { assessment: null },
+  ] }));
+  for (const label of ['Báo cáo 1', 'Báo cáo 2', 'Báo cáo 3', '0/100', '90/100', 'Chưa có điểm chính thức']) {
+    assert.ok(rendered.replace(/\s*\/\s*/g, '/').includes(label), label);
+  }
+});

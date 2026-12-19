@@ -142,7 +142,7 @@ async function checkReport(page, rubric, useMismatch = false) {
   assert.equal(submitted, null);
   await button('Xác nhận gửi báo cáo').click();
   if (!useMismatch && rubric.version === '2.0') {
-    await page.getByRole('region', { name: 'Kết luận thẩm định', exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Tổng điểm', exact: true }).waitFor();
     assert.equal(submitted.assessment.conditions.find(c => c.code === 'no_copyright_violation').passed, true);
   }
   if (useMismatch) {
@@ -156,7 +156,7 @@ async function checkReport(page, rubric, useMismatch = false) {
     await readyToConfirm();
     await button('Xác nhận gửi báo cáo').click();
   }
-  const result = page.getByRole('region', { name: 'Kết luận thẩm định', exact: true });
+  const result = page.getByRole('region', { name: 'Tổng điểm', exact: true });
   await result.getByText('Không đạt thẩm định', { exact: true }).waitFor();
   assert.match(await result.innerText(), /62,25/);
   const version = data.assessmentRubric.version;
