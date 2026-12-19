@@ -51,7 +51,12 @@ async function fetchResponse(
     throw new ApiError("Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.");
   }
 }
-function apiFailure(path: string, method: string, status: number, body: unknown) {
+function apiFailure(
+  path: string,
+  method: string,
+  status: number,
+  body: unknown,
+) {
   const message = apiErrorMessage(path, status, body);
   const code =
     body &&
@@ -75,7 +80,9 @@ function apiFailure(path: string, method: string, status: number, body: unknown)
     originalMessage,
   );
   return new ApiError(
-    (projectMessage !== originalMessage && readableApiMessage(projectMessage)) || message,
+    (projectMessage !== originalMessage &&
+      readableApiMessage(projectMessage)) ||
+      message,
     status,
     code,
   );
