@@ -9,7 +9,7 @@ function load(path, dependencies = {}) {
   return exports;
 }
 const booking = load('utils/verification-booking');
-const rules = load('utils/verification-payment', { '@/utils/verification-booking': booking });
+const rules = load('utils/verification-payment', { '@/utils/verification-booking': booking, './verification-dossier': load('utils/verification-dossier') });
 const now = Date.parse('2026-10-21T01:00:00Z');
 const until = '2026-10-21T01:30:00Z';
 const detail = () => ({ verification: { id: 'v', status: 0, bookingStatus: 1, scheduledStartAt: '2026-10-22T02:00:00Z', reservedUntil: until }, assignments: [], payments: [], meetingEndAt: null });

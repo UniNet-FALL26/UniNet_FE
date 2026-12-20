@@ -2,7 +2,7 @@ import type { DraftData } from '@/types/external-project-draft';
 import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
 import type { HubDetails, HubRecruitment } from '@/types/project-hub';
 import { ApiError, apiRequest } from '@/services/api';
-export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null }
+export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null; cancelledReason?: string | null; updatedAt?: string | null; replacedAt?: string | null }
 export interface AssignmentUser { userId: string; fullName: string | null; avatarUrl: string | null; nickname: string | null }
 export interface AssignmentProjectMember extends AssignmentUser { role: string | null; status: number; joinedAt: string | null }
 export interface AssignmentProjectSkill { skillId: string; skillName: string; category: string | null; iconUrl: string | null; minLevel: number | null }
@@ -55,6 +55,8 @@ export interface AssessorMeeting { roomName?: string | null; assignmentId: strin
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
 
 const reportErrors: Record<string, string> = {
+  INVALID_CANCEL_REASON: 'Lý do hủy phải có từ 1 đến 2.000 ký tự.',
+  ASSIGNMENT_CONFLICT: 'Phân công vừa thay đổi. Vui lòng tải lại và kiểm tra trạng thái.',
   ASSIGNMENT_NOT_FOUND: 'Không tìm thấy phân công thẩm định hoặc bạn không còn được phân công.',
   REPORT_NOT_FOUND: 'Không tìm thấy báo cáo thẩm định.',
   ASSIGNMENT_LOCKED: 'Phân công này đã đóng hoặc đã được thay thế.',
@@ -91,6 +93,7 @@ const draftPath = (id: string) => `/reports/assignments/${encodeURIComponent(id)
 export const assessorService = {
   list: (page: number, status: number | undefined, signal?: AbortSignal) => apiRequest<AssignmentPage>(`/assignments/me?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`, { signal }),
   detail: (id: string, signal?: AbortSignal, feedback?: false) => apiRequest<AssignmentDetail>(`/assignments/${encodeURIComponent(id)}`, { signal, feedback }),
+  cancel: (id: string, reason: string) => apiRequest<AssessorAssignment>(`/assignments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }), feedback: false }),
   meeting: (id: string, signal?: AbortSignal) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { signal, feedback: false }),
   createMeeting: (id: string) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { method: 'POST', feedback: false }),
   getReport: (id: string, signal?: AbortSignal) => apiRequest<ReportResponse>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),

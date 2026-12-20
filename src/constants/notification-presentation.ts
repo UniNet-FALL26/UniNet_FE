@@ -31,6 +31,7 @@ export const notificationTypeVisuals: Readonly<Record<string, keyof typeof notif
   'community.mentioned': 'mention', 'community.post.mentioned': 'mention',
   'community.comment.replied': 'reply', 'community.user.followed': 'follow',
   'community.report.submitted': 'community', 'systemannouncement': 'system',
+  'verification.assignment.cancelled': 'verification', 'verification.assignment.replaced': 'verification', 'verification.refund.requested': 'payment',
   'system.promotion': 'promotion', 'payment.succeeded': 'payment',
 };
 

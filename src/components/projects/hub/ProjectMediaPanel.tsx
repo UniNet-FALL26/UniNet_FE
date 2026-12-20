@@ -9,7 +9,7 @@ import { downloadProjectFile, fileSize, uploadDate } from './ProjectResourceFile
 import { ProjectMediaPlayer } from './ProjectMediaPlayer';
 
 export function ProjectMediaPanel({ project, busy, error, onAdd, onUpdate }: {
-  project: HubProject; busy: boolean; error: string; onAdd: () => void; onUpdate: (media: HubFile[]) => Promise<void>;
+  project: Pick<HubProject, 'details' | 'isOwner' | 'isMember'>; busy: boolean; error: string; onAdd: () => void; onUpdate: (media: HubFile[]) => Promise<void>;
 }) {
   const { width, height } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(0);

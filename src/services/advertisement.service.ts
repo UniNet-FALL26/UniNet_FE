@@ -98,7 +98,6 @@ export interface TransactionResponse {
 }
 export interface RequestRefundRequest {
   reason: string;
-  manualPayingAccount: string;
   requestKey?: string;
 }
 export interface RefundException {
@@ -115,7 +114,7 @@ export interface RefundTransactionResponse {
   approval: number; // 0: NotRequired, 1: Pending, 2: Approved, 3: Rejected
   status: number; // 0: Pending, 1: Success, 2: Failed
   reason: string;
-  manualPayingAccount: string;
+  manualPayingAccount?: string | null;
   reviewReason?: string | null;
   manualBankReference?: string | null;
   requestedAt?: string | null;
@@ -222,11 +221,11 @@ export const advertisementService = {
   },
   requestRefund: (
     campaignId: string,
-    data: { reason: string; manualPayingAccount: string; requestKey?: string },
+    { reason, requestKey }: RequestRefundRequest,
   ) => {
     return apiRequest(`/advertisements/campaigns/${campaignId}/refund`, {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ reason: reason.trim(), requestKey }),
     });
   },
 };

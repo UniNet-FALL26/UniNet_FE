@@ -155,7 +155,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-export function ProjectDossier({ project, onLinkError, embedded = false }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean }) {
+export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;
@@ -199,11 +199,11 @@ export function ProjectDossier({ project, onLinkError, embedded = false }: { pro
     {!!dates.length && <DetailSection embedded={embedded} title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
       <Text style={styles.small}>{label}</Text><Text style={styles.infoValue}>{value}</Text>
     </View>)}</DetailSection>}
-    <DetailSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
+    {!hideResources && <DetailSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
       ? documents.map((file, index) => resource(file.name, file.url, String(index)))
       : <Text style={styles.small}>Chưa có tài liệu đính kèm</Text>}
-    </DetailSection>
-    {!!media.length && <DetailSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index)))}</DetailSection>}
+    </DetailSection>}
+    {!hideResources && !!media.length && <DetailSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index)))}</DetailSection>}
     {!!links.length && <DetailSection embedded={embedded} title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
     {recruitment && <DetailSection embedded={embedded} title="Tuyển thành viên">
       <Text style={styles.bold}>{['Bản nháp', 'Đang tuyển', 'Đã đóng'][recruitment.status]}</Text>

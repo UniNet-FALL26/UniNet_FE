@@ -82,10 +82,10 @@ export const projectService = {
     return response;
   },
 
-  async getProjectById(projectId: string, signal?: AbortSignal): Promise<ProjectDetail> {
+  async getProjectById(projectId: string, signal?: AbortSignal, feedback?: false): Promise<ProjectDetail> {
     if (!projectId.trim()) throw new Error("Không tìm thấy mã dự án.");
     const path = API_URL.endsWith("/api") ? "/projects" : "/api/projects";
-    const response = await apiRequest<ProjectDetail>(`${path}/${encodeURIComponent(projectId)}`, { method: "GET", signal });
+    const response = await apiRequest<ProjectDetail>(`${path}/${encodeURIComponent(projectId)}`, { method: "GET", signal, ...(feedback === false ? { feedback } : {}) });
     if (!response || response.id !== projectId || !response.creator || !Array.isArray(response.roleRequirements) || !Array.isArray(response.skills) || !Array.isArray(response.members) || typeof response.isCreator !== "boolean" || typeof response.isMember !== "boolean") {
       throw new Error("Phản hồi chi tiết dự án không hợp lệ.");
     }
