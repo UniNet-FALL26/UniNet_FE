@@ -6,6 +6,14 @@ export type AssessorDetails = {
   jobTitle: string | null; companyName: string | null; yearsOfExperience: number; expertise: string[];
   education: string | null; university: string | null; linkedInUrl: string | null; gitHubUrl: string | null; portfolioUrl: string | null;
 };
+export type AssessorPublicProfile = {
+  id: string; accountId: string; role: 2; fullName: string; nickname: string;
+  avatarUrl: string | null; coverUrl: string | null; bio: string | null;
+  contactEmail: string | null; phone: string | null; address: string | null; isVerified: boolean;
+  assessorJson: AssessorDetails | null;
+  specializations: { id: string; code: string; name: string; isActive: boolean }[];
+  createdAt: string; updatedAt: string;
+};
 export type AssessorProfile = NonNullable<AuthAccount['profile']> & {
   bio: string | null; contactEmail: string | null; phone: string | null; address: string | null;
   universityName?: string | null; major?: string | null; assessorJson?: AssessorDetails | null;
@@ -49,6 +57,7 @@ export function profileSectionInput(profile: AssessorProfile, section: AssessorP
   return input;
 }
 export const assessorProfileService = {
+  getPublic: (profileId: string, signal?: AbortSignal) => apiRequest<AssessorPublicProfile>(`/profile/assessor/${encodeURIComponent(profileId)}`, { method: 'GET', signal, feedback: false }),
   get: (signal?: AbortSignal) => apiRequest<AssessorAccount>('/profile/me', { signal }),
   save: (input: AssessorProfileInput, signal?: AbortSignal) => apiRequest<AssessorAccount>('/profile/assessor', { method: 'PUT', body: JSON.stringify(input), signal, feedback: false }),
   clear: () => apiRequest<AssessorAccount>('/profile/assessor', { method: 'DELETE', feedback: false }),
