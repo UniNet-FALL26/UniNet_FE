@@ -9,6 +9,7 @@ import { ProfileTemplateRenderer } from '@/components/profile/ProfileTemplateRen
 import { getProfileTemplate, getProfileTheme } from '@/data/profile-templates';
 import { portfolioService } from '@/services/portfolio.service';
 import { publicProfileService, type PublicRoleProfile } from '@/services/public-profile.service';
+import { assessorProfileService, type AssessorPublicProfile } from '@/services/assessor-profile.service';
 import { colors } from '@/constants/colors';
 import type { PortfolioResponse } from '@/types/portfolio';
 import { useAuthStore } from '@/store/auth.store';
@@ -21,7 +22,9 @@ import { AssessorProfileHero } from '@/components/assessor/AssessorProfileHero';
 import { AssessorProfileCards } from '@/components/assessor/AssessorProfileCards';
 import { ApiError } from '@/services/api';
 
-type LoadedProfile = { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse };
+type LoadedProfile =
+  | { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse; assessorProfile?: never }
+  | { assessorProfile: AssessorPublicProfile; publicProfile?: never; studentPortfolio?: never };
 
 export default function RoleProfileViewer() {
   const safeAreaEdges = useScreenSafeAreaEdges();
@@ -38,13 +41,18 @@ export default function RoleProfileViewer() {
     const controller = new AbortController(); setLoaded(null); setError('');
     void (async () => {
       try {
+        if (fromAssessment) {
+          const assessorProfile = await assessorProfileService.getPublic(id, controller.signal);
+          if (assessorProfile.role !== 2) throw new ApiError('Không tìm thấy hồ sơ thẩm định viên.', 404, 'ASSESSOR_NOT_FOUND');
+          if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { assessorProfile } });
+          return;
+        }
         const publicProfile = await publicProfileService.getById(id, controller.signal);
-        if (fromAssessment && publicProfile.role !== 2) throw new ApiError('Không tìm thấy hồ sơ thẩm định viên.', 404, 'PROFILE_NOT_FOUND');
         const studentPortfolio = publicProfile.role === 0 ? await portfolioService.getById(id, controller.signal) : undefined;
         if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { publicProfile, studentPortfolio } });
       } catch (cause) {
         if (controller.signal.aborted) return;
-        const missingAssessor = fromAssessment && cause instanceof ApiError && (cause.status === 404 || cause.code === 'PROFILE_NOT_FOUND');
+        const missingAssessor = fromAssessment && cause instanceof ApiError && (cause.status === 404 || cause.code === 'PROFILE_NOT_FOUND' || cause.code === 'ASSESSOR_NOT_FOUND');
         setError(missingAssessor ? 'Không tìm thấy hồ sơ thẩm định viên.' : cause instanceof Error ? cause.message : 'Không thể xem hồ sơ này.');
       }
     })();
@@ -53,7 +61,7 @@ export default function RoleProfileViewer() {
 
   const data = loaded?.id === id && loaded.viewerKey === viewerKey ? loaded.data : null;
   const profile = data?.publicProfile;
-  const viewedRole = profile?.role ?? (account?.profile?.id === id ? account.role : null);
+  const viewedRole = data?.assessorProfile?.role ?? profile?.role ?? (account?.profile?.id === id ? account.role : null);
   const title = fromAssessment ? 'Hồ sơ thẩm định viên' : viewedRole === 0 ? 'Hồ sơ sinh viên' : viewedRole === 1 ? 'Hồ sơ đối tác' : viewedRole === null ? 'Hồ sơ' : 'Hồ sơ thành viên';
   const isOwnPartner = profile?.role === 1 && account?.role === 1 && account.profile?.id === id;
   const partnerProfile: CompanyProfileData | null = profile?.role === 1 ? {
@@ -80,7 +88,7 @@ export default function RoleProfileViewer() {
       : error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data ? <View style={s.state}><ActivityIndicator accessibilityLabel="Đang tải hồ sơ" color={colors.primary} /></View>
       : profile?.role === 0 && data.studentPortfolio ? <StudentPortfolioView id={id} portfolio={data.studentPortfolio} isAuthenticated={isAuthenticated} viewerKey={viewerKey} width={width} frameWidth={frameWidth} setFrameWidth={setFrameWidth} />
-      : profile?.role === 2 ? <PublicAssessorProfile key={`${viewerKey}:${profile.id}`} profile={profile} />
+      : data.assessorProfile ? <PublicAssessorProfile key={`${viewerKey}:${data.assessorProfile.id}`} profile={data.assessorProfile} />
       : profile ? <ScrollView contentContainerStyle={s.readOnlyContent}>
         <View testID="public-role-profile" style={s.identity}>
           {profile.coverUrl ? <Image accessibilityLabel="Ảnh bìa hồ sơ" source={{ uri: profile.coverUrl }} style={s.cover} /> : <View style={s.coverFallback} />}
@@ -99,19 +107,20 @@ export default function RoleProfileViewer() {
   </SafeAreaView>;
 }
 
-function PublicAssessorProfile({ profile }: { profile: PublicRoleProfile }) {
+function PublicAssessorProfile({ profile }: { profile: AssessorPublicProfile }) {
   const [tab, setTab] = useState<'info' | 'posts'>('info');
   const details = profile.assessorJson;
   const sections = [
     'bio',
-    ...(details && (details.jobTitle || details.companyName || details.expertise?.length || details.yearsOfExperience) ? ['work'] as const : []),
+    ...(details ? ['work'] as const : []),
     ...(details && (details.education || details.university) ? ['education'] as const : []),
+    ...(profile.contactEmail || profile.phone || profile.address ? ['contact'] as const : []),
     ...(details && (details.linkedInUrl || details.gitHubUrl || details.portfolioUrl) ? ['links'] as const : []),
   ] as const;
 
   return <ScrollView contentContainerStyle={s.readOnlyContent}>
     <View testID="public-role-profile">
-      <AssessorProfileHero fullName={profile.fullName} avatarUrl={profile.avatarUrl} coverUrl={profile.coverUrl} isVerified={profile.isVerified}>
+      <AssessorProfileHero fullName={profile.fullName || profile.nickname} avatarUrl={profile.avatarUrl} coverUrl={profile.coverUrl} isVerified={profile.isVerified}>
         <View role="tablist" aria-label="Hồ sơ thẩm định viên" style={s.toolbar}>
           {([{ id: 'info', label: 'Thông tin thẩm định viên' }, { id: 'posts', label: 'Bài đăng cộng đồng' }] as const).map(item => (
             <Pressable key={item.id} role="tab" aria-selected={tab === item.id} style={[s.tab, tab === item.id && s.activeTab]} onPress={() => setTab(item.id)}>
@@ -123,7 +132,7 @@ function PublicAssessorProfile({ profile }: { profile: PublicRoleProfile }) {
     </View>
     <View role="tabpanel" aria-label={tab === 'info' ? 'Thông tin thẩm định viên' : 'Bài đăng cộng đồng'} style={s.posts}>
       {tab === 'info'
-        ? <AssessorProfileCards profile={profile} sections={[...sections]} joinedAt={profile.createdAt} embedded />
+        ? <AssessorProfileCards profile={profile} sections={[...sections]} specializations={profile.specializations} embedded />
         : <CommunityProfilePosts profileId={profile.id} readOnly showHeading={false} title="Bài đăng cộng đồng" emptyMessage="Chưa có bài đăng cộng đồng công khai." communityHref="/(tabs)/community" />}
     </View>
   </ScrollView>;
