@@ -94,10 +94,11 @@ function hookHarness({ dossier, room, joinRoom, createRoom, openURL, web = false
     exports, Date: Clock, Error, URL, AbortController, document, window,
     setTimeout: (fn, delay) => { timers.set(++timerId, fn); deadlines.set(timerId, time + delay); return timerId; }, clearTimeout: id => { timers.delete(id); deadlines.delete(id); },
     require: name => ({
-      react: { useCallback: fn => fn, useRef: value => ({ current: value }), useState: initial => { const index = state.length; state.push(initial); return [initial, value => { state[index] = value; }]; } },
+      react: { useCallback: fn => fn, useEffect() {}, useRef: value => ({ current: value }), useState: initial => { const index = state.length; state.push(initial); return [initial, value => { state[index] = value; }]; } },
       'react-native': { Platform: { OS: web ? 'web' : 'android' }, AppState: appState },
       'expo-router': { useFocusEffect: fn => { focus = fn; } },
       'expo-linking': { openURL: openURL ?? (async () => {}) },
+      '@/components/notifications/NotificationsProvider': { useNotificationUpdates: () => ({ revision: 0 }) },
       '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'student', profile: { id: 'student-profile' } } }) },
       '@/services/api': { ApiError: TestApiError },
       '@/services/project-verification.service': { projectVerificationService: { detail: dossier ?? (async () => detail()) } },

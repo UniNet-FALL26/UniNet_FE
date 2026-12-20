@@ -1,3 +1,5 @@
+import type { AssessorProject } from '@/services/assessor.service';
+import type { VerificationFinalResult } from '@/types/project-verification';
 import { API_URL } from '@/constants/config';
 import { ApiError, apiRequest } from '@/services/api';
 import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest } from '@/types/project-hub';
@@ -26,7 +28,11 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   }
 }
 
+export type PartnerVerifiedVersion = { verificationId: string; capturedAt: string | null; project: AssessorProject; result: VerificationFinalResult | null };
+
 export const projectHubService = {
+  partnerGet: (projectId: string, signal?: AbortSignal) => apiRequest<HubProject>(`${currentRoot}/${id(projectId)}`, { signal, feedback: false }),
+  partnerVerifiedVersion: (projectId: string, signal?: AbortSignal) => apiRequest<PartnerVerifiedVersion>(`${currentRoot}/${id(projectId)}/verified-version`, { signal, feedback: false }),
   mine: (page = 1, q = '', signal?: AbortSignal) => read<HubPage>(`/mine?${new URLSearchParams({ page: String(page), pageSize: '12', q })}`, signal),
   discover: (page = 1, q = '', signal?: AbortSignal) => read<HubPage>(`/discover?${new URLSearchParams({ page: String(page), pageSize: '12', q })}`, signal),
   get: (projectId: string, signal?: AbortSignal) => read<HubProject>(`/${id(projectId)}`, signal),

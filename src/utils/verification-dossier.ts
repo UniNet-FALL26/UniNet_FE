@@ -1,5 +1,15 @@
 import type { VerificationDetail } from '@/types/project-verification';
 
+export function awaitingReplacement(detail: VerificationDetail | null | undefined) {
+  if (!detail || detail.verification.status !== 0 || detail.verification.bookingStatus !== 2 ||
+      detail.assignments.some(a => a.status === 0 || a.status === 2)) return false;
+  const latest = [...detail.assignments].sort((a, b) =>
+    (Date.parse(b.assignedAt ?? b.updatedAt ?? '') || 0) - (Date.parse(a.assignedAt ?? a.updatedAt ?? '') || 0))[0];
+  return latest?.status === 3 && !!latest.cancelledReason?.trim();
+}
+export function refundStatusLabel(status: number) {
+  return ['Chờ xử lý hoàn tiền', 'Đã hoàn tiền', 'Hoàn tiền thất bại'][status] ?? 'Trạng thái hoàn tiền chưa xác định';
+}
 export function isVerificationOwner(detail: VerificationDetail | null | undefined, profileId: string | null | undefined) {
   const ownerId = detail?.project?.ownerUserId ?? detail?.project?.leaderId;
   return !!ownerId && !!profileId && ownerId.toLowerCase() === profileId.toLowerCase();
@@ -34,7 +44,7 @@ export function dossierSteps(detail: VerificationDetail) {
   return [
     { title: 'Tạo hồ sơ', done: true },
     { title: 'Xác nhận lịch và thanh toán', done: bookingConfirmed && paid && !review, statusText: paymentProgress },
-    { title: 'Phân công chuyên viên', done: detail.assignments.some(a => [0, 1, 2].includes(a.status)) },
+    { title: 'Phân công chuyên viên', done: detail.assignments.some(a => [0, 1, 2].includes(a.status)), statusText: awaitingReplacement(detail) ? 'Chờ phân công lại' : undefined },
     { title: 'Buổi xác minh', done: !!detail.meetingEndAt },
     { title: 'Kết luận thẩm định', done: final },
   ];

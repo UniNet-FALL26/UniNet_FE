@@ -1,4 +1,5 @@
 import type { AssessmentResult } from '@/services/assessor.service';
+import { awaitingReplacement } from './verification-dossier';
 import type { VerificationDetail } from '@/types/project-verification';
 
 export function verificationTotalScoreLabel(totalScore: number | null | undefined): string {
@@ -31,6 +32,7 @@ export function level2Label(detail: VerificationDetail | null, eligible: boolean
   if (v.status === 2) return 'Không đạt thẩm định';
   if (v.status === 3) return 'Hồ sơ đã hủy';
   if (v.status !== 0 || detail.payments.some(p => p.requiresManualReview) || v.bookingStatus === 5) return 'Cần hỗ trợ xử lý';
+  if (awaitingReplacement(detail)) return 'Chờ phân công lại';
   if (detail.meetingEndAt) return 'Buổi xác minh đã kết thúc — chờ kết luận';
   if (detail.assignments.some(a => a.status === 0 || a.status === 2)) return 'Đã phân công — xem lịch hẹn';
   if (detail.payments.some(p => p.status === 0)) return 'Đang chờ thanh toán hoặc xác nhận';

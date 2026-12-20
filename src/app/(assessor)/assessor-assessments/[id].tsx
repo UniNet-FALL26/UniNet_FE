@@ -39,6 +39,8 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
     setDraftSaved(false);
     setActionError('');
   };
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [meetingLocked, setMeetingLocked] = useState(false);
   const running = useRef(false);
   const mounted = useRef(false);
@@ -114,6 +116,16 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
   const roomReady = !!(meeting?.roomName || meeting?.joinUrl);
   const canUseMeeting = assigned && active && !meetingLocked && !data?.report && !meetingEndAt && now >= scheduledStart;
   const canReport = assigned && active && !data?.report;
+  const canCancel = canReport && !meetingLocked && !!meeting && !meetingStartAt && !meetingEndAt && !!assignment?.scheduledStartAt;
+  const cancelAssignment = () => {
+    if (!canCancel || !cancelReason.trim() || cancelReason.trim().length > 2000) return;
+    void mutate(async () => {
+      const cancelled = await assessorService.cancel(id, cancelReason);
+      if (cancelled.status !== 3) throw new Error('Chưa xác nhận được việc hủy. Vui lòng tải lại.');
+      assessorReportDrafts.remove(key);
+      if (mounted.current) router.replace('/(assessor)/assessor-assessments');
+    }, false);
+  };
   const [draftLoading, setDraftLoading] = useState(true);
   const [draftError, setDraftError] = useState('');
   const [draftSaved, setDraftSaved] = useState(false);
@@ -227,6 +239,16 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       {tab === 'history' && <AssignmentHistory data={data} />}
       {tab === 'schedule' && <View role="region" accessibilityLabel="Lịch và phòng thẩm định" style={s.detailMeetingCard}><SectionHeading title="Lịch và phòng thẩm định" caption="Trao đổi, xác minh và hoàn tất buổi thẩm định" /><Text style={s.muted}>{room?.key === key ? room.data.meetingEndAt ? 'Phòng họp đã kết thúc' : roomReady ? 'Phòng họp đã sẵn sàng' : 'Chưa có đường dẫn tham gia' : 'Tạo / lấy phòng để chuẩn bị buổi thẩm định.'}</Text>{assignment.scheduledStartAt && <Text style={s.body}>Bắt đầu: {assessorDate(assignment.scheduledStartAt)}</Text>}{assignment.scheduledEndAt && <Text style={s.muted}>Kết thúc dự kiến: {assessorDate(assignment.scheduledEndAt)}</Text>}<Text style={s.muted}>Lịch dự kiến không phải thời lượng tối thiểu. Thoát phòng họp không tự kết thúc buổi thẩm định; hãy bấm “Kết thúc buổi thẩm định” khi hoàn tất trao đổi. Bạn có thể lưu bản nháp trước buổi thẩm định và gửi báo cáo sau khi buổi thẩm định bắt đầu.</Text>{meetingStartAt && <Text style={s.muted}>Đã bắt đầu: {assessorDate(meetingStartAt)}</Text>}{meetingEndAt && <Text style={s.muted}>Đã kết thúc: {assessorDate(meetingEndAt)}</Text>}
         {canUseMeeting && <View style={s.actions}><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tạo / lấy phòng họp" variant="outline" disabled={busy} onPress={() => void mutate(() => assessorService.createMeeting(id))} /><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tham gia phòng họp" disabled={busy || !roomReady} onPress={() => void join()} />{!meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Bắt đầu buổi thẩm định" disabled={busy || !roomReady} onPress={() => void mutate(() => assessorService.meetingAction(id, 'start'))} />}{meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Kết thúc buổi thẩm định" variant="outline" disabled={busy || !meetingStartAt} onPress={() => void mutate(() => assessorService.meetingAction(id, 'end'))} />}</View>}
+        {canCancel && <View style={{ gap: 10, marginTop: 12 }}>
+          {!cancelOpen ? <Button title="Hủy lịch thẩm định" variant="outline" disabled={busy} onPress={() => { setCancelOpen(true); setCancelReason(''); }} /> : <>
+            <Text style={s.label}>Lý do hủy lịch (bắt buộc)</Text>
+            <Text style={s.muted}>Hệ thống sẽ xử lý phân công lại hoặc hoàn tiền cho sinh viên. Sau khi hủy, bạn không thể tiếp tục thẩm định hồ sơ này.</Text>
+            <AutoGrowingTextInput accessibilityLabel="Lý do hủy lịch" placeholder="Nhập lý do hủy" multiline minHeight={84} style={s.input} value={cancelReason} onChangeText={setCancelReason} editable={!busy} />
+            <Text style={s.muted}>{cancelReason.trim().length}/2000 ký tự</Text>
+            <Button title="Xác nhận hủy lịch" disabled={busy || !cancelReason.trim() || cancelReason.trim().length > 2000} onPress={cancelAssignment} />
+            <Button title="Giữ lịch" variant="outline" disabled={busy} onPress={() => setCancelOpen(false)} />
+          </>}
+        </View>}
       </View>}
       {tab === 'report' && canReport && (draftLoading || draftError) && <AssessorState loading={draftLoading} error={draftError} retry={() => setDraftAttempt(v => v + 1)} />}
       {tab === 'report' && canReport && !draftLoading && !draftError && <View role="region" accessibilityLabel="Báo cáo thẩm định" style={s.detailReportCard}><SectionHeading title="Báo cáo thẩm định" caption="Tổng hợp nhận định và đánh giá chuyên môn" />

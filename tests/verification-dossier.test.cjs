@@ -8,7 +8,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 function load(file, imports = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
-    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : require(name) });
+    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : name === './verification-dossier' ? load('src/utils/verification-dossier.ts') : require(name) });
   return exports;
 }
 const helper = load('src/utils/verification-dossier.ts');
@@ -213,6 +213,7 @@ test('S07 resumes existing dossier, hides locked cancellation and exposes final 
       '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'account', profile: { id: profileId } } }) },
       '@/components/ui/Button': { Button: ({ title }) => React.createElement('button', null, title) },
       '@/hooks/useVerificationDossier': { useVerificationDossier: () => ({ detail: value, loading: false, error: null, refresh() {} }) },
+      '@/services/public-profile.service': { publicProfileService: { getById: async () => null } },
       '@/services/project-verification.service': { projectVerificationService: {} },
       '@/services/verification-payment.service': { verificationPaymentService: { history: (...args) => { historyCalls.push(args); return Promise.resolve({ transactions: [], totalPages: 1 }); } } },
       '@/services/api': { ApiError: Error },
@@ -275,6 +276,7 @@ test('dossier polling performs GET only, pauses in background and aborts on blur
     react: { useCallback: fn => fn, useRef: value => ({ current: value }), useState: value => { const index = cursor++; states[index] = typeof value === 'function' ? value() : value; return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }]; } },
     'expo-router': { useFocusEffect: fn => { focus = fn; } },
     'react-native': { AppState: app, Platform: { OS: 'android' } },
+    '@/components/notifications/NotificationsProvider': { useNotificationUpdates: () => ({ revision: 0 }) },
     '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'owner' } }) },
     '@/services/api': { ApiError: Error },
     '@/services/project-verification.service': { projectVerificationService: { detail: async (_, signal) => { calls++; abortedSignal = signal; return detail(); } } },

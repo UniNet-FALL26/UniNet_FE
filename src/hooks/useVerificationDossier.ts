@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { useNotificationUpdates } from '@/components/notifications/NotificationsProvider';
 import { useAuthStore } from '@/store/auth.store';
 import { ApiError } from '@/services/api';
 import { projectVerificationService as service } from '@/services/project-verification.service';
@@ -8,6 +9,7 @@ import type { VerificationDetail, VerificationFinalResult } from '@/types/projec
 
 export function useVerificationDossier(id: string, withResult = false) {
   const { account } = useAuthStore();
+  const { revision: notificationRevision } = useNotificationUpdates();
   const [detail, setDetail] = useState<VerificationDetail | null>(null);
   const [result, setResult] = useState<VerificationFinalResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function useVerificationDossier(id: string, withResult = false) {
         const next = await service.detail(id, controller.signal);
         if (controller.signal.aborted) return;
         setDetail(next); setError(null);
-        pending = next.verification.status === 0;
+        pending = next.verification.status === 0 || next.payments.some(p => p.refunds?.some(r => r.status === 0));
         if (withResult) {
           try {
             const report = next.finalResult ?? await service.result(id, controller.signal, false);
@@ -81,6 +83,6 @@ export function useVerificationDossier(id: string, withResult = false) {
         window.removeEventListener('focus', foreground);
       }
     };
-  }, [key, id, revision, withResult]));
+  }, [key, id, revision, withResult, notificationRevision]));
   return { detail, result, error, resultError, loading, refresh };
 }

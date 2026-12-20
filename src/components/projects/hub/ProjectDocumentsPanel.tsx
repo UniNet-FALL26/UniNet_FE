@@ -22,7 +22,7 @@ function Checkbox({ label, checked, disabled, onPress }: { label: string; checke
 }
 
 export function ProjectDocumentsPanel({ project, busy, error, onAdd, onUpdate }: {
-  project: HubProject; busy: boolean; error: string; onAdd: () => void; onUpdate: (documents: HubFile[]) => Promise<void>;
+  project: Pick<HubProject, 'details' | 'isOwner' | 'isMember'>; busy: boolean; error: string; onAdd: () => void; onUpdate: (documents: HubFile[]) => Promise<void>;
 }) {
   const files = project.details.documents;
   const [page, setPage] = useState(1), [tableWidth, setTableWidth] = useState(0);

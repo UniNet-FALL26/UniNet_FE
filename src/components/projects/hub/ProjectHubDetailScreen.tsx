@@ -56,6 +56,7 @@ export function ProjectHubDetailScreen() {
   const [addingResource, setAddingResource] = useState<'documents' | 'media' | null>(null);
   const [resourceError, setResourceError] = useState<{ kind: 'documents' | 'media'; message: string } | null>(null);
   const [verification, setVerification] = useState<{ key: string; result: VerificationFinalResult } | null>(null);
+  const [cancelledVerification, setCancelledVerification] = useState<{ key: string; id: string } | null>(null);
   const [pendingVerification, setPendingVerification] = useState<{ key: string; id: string } | null>(null);
   const [specialization, setSpecialization] = useState<ProjectSpecialization | null | undefined>(undefined);
   const [recruitmentClock, setRecruitmentClock] = useState<{ deadline: string; now: number } | null>(null);
@@ -74,11 +75,18 @@ export function ProjectHubDetailScreen() {
   useFocusEffect(useCallback(() => {
     setVerification(null);
     setPendingVerification(null);
+    setCancelledVerification(null);
     if (!verificationKey || !projectId) return;
     const controller = new AbortController();
-    void projectVerificationService.list(projectId, true, controller.signal, false).then(page => {
+    void projectVerificationService.list(projectId, true, controller.signal, false).then(async page => {
       const pending = page.verifications.find(item => item.status === 0);
-      if (pending && !controller.signal.aborted) setPendingVerification({ key: verificationKey, id: pending.id });
+      if (controller.signal.aborted) return;
+      if (pending) setPendingVerification({ key: verificationKey, id: pending.id });
+      else {
+        const history = await projectVerificationService.list(projectId, false, controller.signal, false);
+        const latest = history.verifications[0];
+        if (!controller.signal.aborted && latest?.status === 3) setCancelledVerification({ key: verificationKey, id: latest.id });
+      }
     }).catch(() => {
       // A missing or inaccessible dossier should not interrupt project details.
     });
@@ -195,6 +203,7 @@ export function ProjectHubDetailScreen() {
       <HubPanel compact title="Thông tin dự án" icon="info"><InfoRow icon="person" label="Chủ dự án"><View style={styles.creator}><PersonAvatar person={project.creator} size={22} /><Text style={[styles.infoValue, { flexShrink: 1 }]}>{project.creator.fullName}</Text></View></InfoRow><InfoRow icon="calendar" label="Ngày bắt đầu"><Text style={styles.infoValue}>{date(project.details.startDate)}</Text></InfoRow><InfoRow icon="calendar" label="Ngày kết thúc"><Text style={styles.infoValue}>{date(project.details.actualEndDate ?? null)}</Text></InfoRow><InfoRow icon="people" label="Thành viên"><Text style={styles.infoValue}>{activeMembers.length} thành viên</Text></InfoRow><InfoRow icon="clock" label="Cập nhật gần đây"><Text testID="project-last-updated" style={styles.infoValue}>{formatProjectUpdatedAt(project.updatedAt)}</Text></InfoRow>{specialization !== undefined && <InfoRow icon="tag" label="Chuyên ngành"><Text testID="project-specialization-value" style={styles.infoValue}>{specialization ? specialization.name : 'Chưa chọn chuyên ngành'}</Text></InfoRow>}<InfoRow icon="info" label="Trạng thái"><HubStatus compact status={project.status} /></InfoRow>{project.isOwner && <HubAction compact testID="project-specialization-trigger" title="Cập nhật chuyên ngành" icon="tag" onPress={() => show('specialization')} style={{ marginTop: 6 }} />}</HubPanel>
       <ProjectTechnologiesCard key={project.id} project={project} canEdit={project.isOwner} onSaved={saved} />
       <HubPanel compact title="Liên kết" icon="link" style={{ paddingRight: project.isOwner ? 42 : 16 }}>{project.isOwner && <ProjectPencilButton corner label="Chỉnh sửa liên kết dự án" disabled={addingResource !== null} onPress={() => show('links')} />}{project.details.links.length ? project.details.links.map((link, i) => <Pressable key={i} accessibilityRole="link" onPress={() => openProjectUrl(link.url)} style={styles.link}><ProjectLinkIcon label={link.label} size={19} /><Text numberOfLines={1} style={[styles.infoValue, { flex: 1 }]}>{link.label}</Text><HubIcon name="external" size={16} color={c.textSecondary} /></Pressable>) : <Text style={styles.muted}>Chưa có liên kết dự án.</Text>}</HubPanel>
+        {verificationKey && cancelledVerification?.key === verificationKey && <HubPanel compact title="Hồ sơ thẩm định đã hủy" icon="document"><Text style={ui.muted}>Xem lý do hủy và trạng thái hoàn tiền (nếu có).</Text><HubAction compact title="Xem hồ sơ đã hủy" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: cancelledVerification.id } })} /></HubPanel>}
         {(pendingVerificationId || (!verificationResult && project.isOwner && project.status === 2)) && <ProjectVerificationCard project={project} pendingVerificationId={pendingVerificationId} />}
     </View></View>
 

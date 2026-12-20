@@ -210,9 +210,6 @@ export default function CompanyAdvertisementScreen() {
     campaign: null,
   });
   const [refundForm, setRefundForm] = useState({
-    bankName: "",
-    accountNumber: "",
-    accountHolderName: "",
     reason: "",
     requestKey: "",
   });
@@ -462,9 +459,6 @@ export default function CompanyAdvertisementScreen() {
   // --- CÁC HÀM XỬ LÝ CHO MODAL YÊU CẦU HOÀN TIỀN ---
   const handleOpenRefundModal = (campaign: AdCampaign) => {
     setRefundForm({
-      bankName: "",
-      accountNumber: "",
-      accountHolderName: "",
       reason: "",
       requestKey: generateRequestKey(),
     });
@@ -472,28 +466,12 @@ export default function CompanyAdvertisementScreen() {
   };
 
   const handleSubmitRefund = async () => {
-    if (!refundModal.campaign) return;
+    if (!refundModal.campaign || submittingRefund) return;
 
-    const bankName = refundForm.bankName.trim();
-    const accountNumber = refundForm.accountNumber.trim();
-    const accountHolderName = refundForm.accountHolderName.trim().toUpperCase();
     const reason = refundForm.reason.trim();
-
-    if (!bankName || !accountNumber || !accountHolderName) {
-      toast.error("Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng.");
-      return;
-    }
 
     if (!reason) {
       toast.error("Vui lòng nhập lý do yêu cầu hoàn tiền.");
-      return;
-    }
-
-    const manualPayingAccount = `${bankName} - ${accountNumber} - ${accountHolderName}`;
-    if (manualPayingAccount.length > 255) {
-      toast.error(
-        "Thông tin tài khoản ngân hàng không được vượt quá 255 ký tự.",
-      );
       return;
     }
 
@@ -503,8 +481,7 @@ export default function CompanyAdvertisementScreen() {
         refundModal.campaign.id,
         {
           reason,
-          manualPayingAccount,
-          requestKey: refundForm.requestKey || undefined,
+          requestKey: refundForm.requestKey,
         },
       );
       setRefund(refundRequest as any);
@@ -2609,52 +2586,7 @@ export default function CompanyAdvertisementScreen() {
               contentContainerStyle={{ gap: 14 }}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.formGroup}>
-                <Text style={styles.inputLabel}>
-                  Tên ngân hàng <Text style={styles.asterisk}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="VD: Vietcombank, MB Bank, Techcombank..."
-                  placeholderTextColor={colors.textSecondary}
-                  value={refundForm.bankName}
-                  onChangeText={(txt) =>
-                    setRefundForm({ ...refundForm, bankName: txt })
-                  }
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.inputLabel}>
-                  Số tài khoản nhận tiền <Text style={styles.asterisk}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="Nhập chính xác số tài khoản..."
-                  placeholderTextColor={colors.textSecondary}
-                  keyboardType="numeric"
-                  value={refundForm.accountNumber}
-                  onChangeText={(txt) =>
-                    setRefundForm({ ...refundForm, accountNumber: txt })
-                  }
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.inputLabel}>
-                  Tên chủ tài khoản <Text style={styles.asterisk}>*</Text>
-                </Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="NGUYEN VAN A (Viết hoa không dấu)"
-                  placeholderTextColor={colors.textSecondary}
-                  autoCapitalize="characters"
-                  value={refundForm.accountHolderName}
-                  onChangeText={(txt) =>
-                    setRefundForm({ ...refundForm, accountHolderName: txt })
-                  }
-                />
-              </View>
+              <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>Tiền sẽ được hoàn về nguồn thanh toán ban đầu sau khi hệ thống đối soát. Bạn không cần cung cấp tài khoản ngân hàng khác.</Text>
 
               <View style={styles.formGroup}>
                 <Text style={styles.inputLabel}>
@@ -2697,9 +2629,6 @@ export default function CompanyAdvertisementScreen() {
                   onPress={handleSubmitRefund}
                   disabled={
                     submittingRefund ||
-                    !refundForm.bankName.trim() ||
-                    !refundForm.accountNumber.trim() ||
-                    !refundForm.accountHolderName.trim() ||
                     !refundForm.reason.trim()
                   }
                 />

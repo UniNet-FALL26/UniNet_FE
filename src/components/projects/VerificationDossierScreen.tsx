@@ -8,12 +8,15 @@ import type { VerificationTransactions } from "@/types/project-verification";
 import { level2Label } from "@/utils/project-verification";
 import { canChooseMeeting, holdSeconds } from "@/utils/verification-booking";
 import {
+  awaitingReplacement,
+  refundStatusLabel,
   canCancelVerification,
   dossierSteps,
   isVerificationOwner,
   readableDraftAssignments,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { publicProfileService, type PublicRoleProfile } from '@/services/public-profile.service';
 import { ProjectDossier } from '@/components/assessor/AssignmentDetailContent';
 import { scheduleTimestamp } from '@/utils/verification-date';
 import { useScheduleClock } from '@/hooks/useScheduleClock';
@@ -149,9 +152,19 @@ export function VerificationDossierScreen() {
   const projectId = detail?.project?.id ?? v?.projectId;
   const activeAssignments = detail?.assignments.filter(a => a.status === 0 || a.status === 2) ?? [];
   const activeAssignment = activeAssignments.length === 1 ? activeAssignments[0] : undefined;
+  const [assignee, setAssignee] = useState<PublicRoleProfile | null>(null);
+  const assigneeId = activeAssignment?.assignedToUserId;
+  useFocusEffect(useCallback(() => {
+    setAssignee(null);
+    if (!assigneeId) return;
+    const controller = new AbortController();
+    publicProfileService.getById(assigneeId, controller.signal).then(value => { if (!controller.signal.aborted) setAssignee(value); }).catch(() => {});
+    return () => controller.abort();
+  }, [assigneeId, account?.id]));
   const canAct = !loading && !error && !busy;
   const now = useScheduleClock(scheduleTimestamp(v?.scheduledStartAt));
   const remaining = detail ? holdSeconds(detail, now) : 0;
+  const replacing = awaitingReplacement(detail);
   const final = v?.status === 1 || v?.status === 2;
 
   return (
@@ -236,6 +249,8 @@ export function VerificationDossierScreen() {
               </Text>
             )}
 
+            {replacing && <Text style={ds.notice}>Thẩm định viên đã hủy lịch. Hệ thống đang xử lý phân công lại theo lịch hẹn ban đầu. Bạn không cần thanh toán lần nữa.</Text>}
+            {detail.assignments.filter(a => a.status === 3 && a.cancelledReason).map(a => <View key={a.id} style={ds.meetingBox}><Text style={ds.body}>Lý do hủy: {a.cancelledReason}</Text></View>)}
             <View style={ds.meetingBox}>
               <Text style={ds.body}>
                 {detail.meetingEndAt
@@ -248,8 +263,7 @@ export function VerificationDossierScreen() {
               </Text>
               {activeAssignment && (
                 <Text style={ds.small}>
-                  Phân công lúc: {date(activeAssignment.assignedAt)}. Hệ thống
-                  chưa cung cấp tên chuyên viên trong hồ sơ.
+                  {assignee?.id === assigneeId && assignee?.fullName ? `Thẩm định viên: ${assignee.fullName}. ` : ''}Phân công lúc: {date(activeAssignment.assignedAt)}.
                 </Text>
               )}
             </View>
@@ -279,7 +293,7 @@ export function VerificationDossierScreen() {
                   }
                 />
               )}
-            {isOwner && v.status === 0 &&
+            {isOwner && v.status === 0 && !replacing &&
               (remaining > 0 || detail.payments.length > 0) && (
                 <Button
                   title="Xem trạng thái thanh toán"
@@ -318,7 +332,7 @@ export function VerificationDossierScreen() {
           {v.status === 3 && (
             <DossierCard title="Thông tin hủy" icon="info">
               <Text style={ds.body}>
-                {detail.cancellationReason || "Chưa có lý do hiển thị."}
+                {detail.cancellationReason === "ASSESSOR_CANCELLED_NO_REPLACEMENT" ? "Không có thẩm định viên thay thế phù hợp." : detail.cancellationReason || "Chưa có lý do hiển thị."}
               </Text>
               <Text style={ds.small}>Hủy lúc: {date(detail.cancelledAt)}</Text>
               <Text style={ds.notice}>
@@ -329,6 +343,17 @@ export function VerificationDossierScreen() {
         </>
       )}
 
+      {detail && detail.payments.some(p => p.refunds?.length) && (
+        <DossierCard title="Thông tin hoàn tiền" icon="document">
+          {detail.payments.flatMap(p => p.refunds ?? []).map(refund => <View key={refund.id} style={ds.transactionItem}>
+            <Text style={ds.body}>{refundStatusLabel(refund.status)}</Text>
+            <Text style={ds.txAmount}>{refund.amount.toLocaleString("vi-VN")} ₫</Text>
+            <Text style={ds.small}>Lý do: {refund.reason === 'ASSESSOR_CANCELLED_NO_REPLACEMENT' ? 'Không có thẩm định viên thay thế' : refund.reason}</Text>
+            {!!refund.completedAt && <Text style={ds.small}>Hoàn tất: {date(refund.completedAt)}</Text>}
+          </View>)}
+          <Text style={ds.small}>Tiền được hoàn về nguồn thanh toán ban đầu sau đối soát.</Text>
+        </DossierCard>
+      )}
       {isOwner && detail && (
         <DossierCard title="Lịch sử thanh toán" icon="document">
           {historyLoading && <Text style={ds.small}>Đang tải giao dịch…</Text>}

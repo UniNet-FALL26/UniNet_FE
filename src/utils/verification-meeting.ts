@@ -17,7 +17,7 @@ export function meetingState(detail: VerificationDetail, meeting: MeetingRespons
   else if (detail.payments.some(p => p.requiresManualReview)) message = 'Giao dịch cần đối soát. Vui lòng xem hồ sơ và liên hệ hỗ trợ.';
   else if (v.bookingStatus !== 2 || !v.bookingConfirmedAt) message = 'Lịch chưa được xác nhận. Vui lòng kiểm tra hồ sơ và thanh toán.';
   else if (active.length > 1) message = 'Có nhiều phân công đang hoạt động. Vui lòng liên hệ hỗ trợ để kiểm tra.';
-  else if (!assignment) message = 'Đang chờ phân công chuyên gia thẩm định.';
+  else if (!assignment) message = detail.assignments.some(a => a.status === 3 && a.cancelledReason) ? 'Đang chờ phân công lại thẩm định viên. Bạn không cần thanh toán lần nữa.' : 'Đang chờ phân công chuyên gia thẩm định.';
   else if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) message = 'Lịch thẩm định không hợp lệ. Vui lòng liên hệ hỗ trợ.';
   const canRead = !message && !!assignment;
   const waitingSeconds = canRead ? Math.max(0, Math.ceil((start - now) / 1000)) : 0;

@@ -1,4 +1,5 @@
 import type { VerificationDetail, VerificationTransaction } from '@/types/project-verification';
+import { awaitingReplacement, refundStatusLabel } from './verification-dossier';
 import { canChooseMeeting, holdSeconds } from '@/utils/verification-booking';
 
 export function canCreateCheckout(detail: VerificationDetail, transaction: VerificationTransaction | null, now: number) {
@@ -36,6 +37,11 @@ export function paymentQrPayload(transaction: VerificationTransaction | null, de
   return typeof payload === 'string' && payload.trim().length > 0 && payload.length <= 4096 ? payload : null;
 }
 export function paymentPresentation(detail: VerificationDetail, transaction: VerificationTransaction | null, now: number) {
+  if (awaitingReplacement(detail)) return { title: 'Chờ phân công lại', message: 'Lịch đã được xác nhận. Hệ thống đang tìm thẩm định viên thay thế. Bạn không cần thanh toán lại.' };
+  if (detail.verification.status === 3) {
+    const refunds = detail.payments.flatMap(p => p.refunds ?? []);
+    return { title: 'Hồ sơ đã hủy', message: refunds.length ? refunds.map(r => refundStatusLabel(r.status)).join(' · ') : 'Không thể tiếp tục thanh toán cho hồ sơ đã hủy.' };
+  }
   if (transaction?.requiresReview || transaction?.reconciliationRequired || detail.payments.some(p => p.requiresManualReview)) return { title: 'Thanh toán cần đối soát', message: transaction?.status === 1 || detail.payments.some(p => p.status === 1)
     ? 'Đã ghi nhận thanh toán nhưng lịch hẹn cần được hỗ trợ xử lý. Vui lòng liên hệ hỗ trợ, không thanh toán thêm.'
     : 'Giao dịch cần được hỗ trợ đối soát và xử lý lịch hẹn. Vui lòng liên hệ hỗ trợ, không thanh toán thêm.' };

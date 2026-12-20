@@ -32,6 +32,7 @@ export type Verification = {
   scheduledStartAt: string | null; scheduledEndAt: string | null;
 };
 export type VerificationPage = { page: number; pageSize: number; totalPages: number; totalItems: number; verifications: Verification[] };
+export type VerificationRefund = { id: string; amount: number; status: number; reason: string; completedAt: string | null };
 export type VerificationDetail = {
   project?: AssessorProject;
   projectSnapshotCapturedAt?: string | null;
@@ -41,12 +42,12 @@ export type VerificationDetail = {
   packageId?: string;
   meetingStartAt?: string | null;
   verification: Verification; meetingEndAt: string | null;
-  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; hasReportDraft?: boolean; report?: VerificationReport | null }[];
-  payments: { transactionId?: string; amount?: number; status: number; requiresManualReview: boolean }[];
+  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; cancelledReason?: string | null; updatedAt?: string | null; hasReportDraft?: boolean; report?: VerificationReport | null }[];
+  payments: { transactionId?: string; amount?: number; status: number; requiresManualReview: boolean; refunds?: VerificationRefund[] }[];
 };
 export type VerificationReport = {
   id: string; assignmentId: string; findings: string | null;
-  recommendations: string | null; submittedAt: string;
+  recommendations: string | null; submittedAt: string; submittedByUserId?: string | null;
   outcome?: number | null; assessment?: AssessmentResult | null;
 };
 export type VerificationFinalResult = {

@@ -41,7 +41,11 @@ export function useNotificationsInbox(filter: NotificationFilter = {}, pageSize 
     try {
       const direct = safeNotificationTarget(notification.targetUrl);
       if (!direct && !notification.targetType && !notification.targetUrl) return;
-      const target = direct ?? await notificationsService.target(notification.id);
+      const resolved = direct ?? await notificationsService.target(notification.id);
+      const dossierEvent = ['verification.assignment.cancelled', 'verification.assignment.replaced', 'verification.refund.requested'].includes(notification.type.toLowerCase());
+      // Backend legacy targets point to registration. Open the actual dossier for these events only after target resolution.
+      const target = account?.role === 0 && dossierEvent && notification.targetType === 'ProjectVerification' && resolved?.startsWith('/group/verification/')
+        ? safeNotificationTarget(`/group/verification-dossier/${notification.targetId ?? ''}`) ?? resolved : resolved;
       if (!current() || !target) return;
       afterNavigate?.(); router.push(target as Href);
     } catch (cause) {

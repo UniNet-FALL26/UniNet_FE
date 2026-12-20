@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import { useFocusEffect } from 'expo-router';
+import { useNotificationUpdates } from '@/components/notifications/NotificationsProvider';
 import { useAuthStore } from '@/store/auth.store';
 import { ApiError } from '@/services/api';
 import { projectVerificationService as dossiers } from '@/services/project-verification.service';
@@ -12,6 +13,7 @@ import { meetingState } from '@/utils/verification-meeting';
 
 export function useVerificationMeeting(id: string) {
   const { account } = useAuthStore();
+  const { revision: notificationRevision } = useNotificationUpdates();
   const accountId = account?.id;
   const profileId = account?.profile?.id;
   const key = `${accountId ?? ''}:${id}`;
@@ -22,6 +24,13 @@ export function useVerificationMeeting(id: string) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const coordinator = useRef<{ refresh: () => void; join: () => Promise<void> } | null>(null);
+  const lastNotificationRevision = useRef(notificationRevision);
+  useEffect(() => {
+    if (lastNotificationRevision.current !== notificationRevision) {
+      lastNotificationRevision.current = notificationRevision;
+      coordinator.current?.refresh();
+    }
+  }, [notificationRevision]);
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
     const signal = controller.signal;
