@@ -1,9 +1,10 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript');
 const out = {}, links = [];
+let measuredWidth = 0;
 const element = (type, props) => typeof type === 'function' ? type(props) : ({ type, props });
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/assessor/AssignmentDetailContent.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
   exports: out, URL, require: name => ({
-    react: { useState: initial => [initial, () => {}] },
+    react: { useState: initial => [initial === 0 ? measuredWidth : initial, () => {}] },
     'react/jsx-runtime': { jsx: element, jsxs: element },
     'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', StyleSheet: { create: v => v }, useWindowDimensions: () => ({ width: 390 }), Linking: { openURL: async url => links.push(url) } },
     '@/components/profile/ProfileSkillIcon': { ProfileSkillIcon: 'SkillIcon' },
@@ -81,4 +82,26 @@ test('multiple reports retain each score and missing scores are not fabricated a
   for (const label of ['Báo cáo 1', 'Báo cáo 2', 'Báo cáo 3', '0/100', '90/100', 'Chưa có điểm chính thức']) {
     assert.ok(rendered.replace(/\s*\/\s*/g, '/').includes(label), label);
   }
+});
+
+test('technology cards keep a fixed column width on incomplete rows and adapt to the available container', () => {
+  const names = ['React', 'TypeScript', 'Node.js', 'Docker', 'PostgreSQL', 'GitHub'];
+  const data = base();
+  data.project.technologies = names;
+  const collect = node => Array.isArray(node) ? node.flatMap(collect) : node?.props?.testID === 'assessment-technology-item' ? [node] : node && typeof node === 'object' ? collect(node.props?.children) : [];
+  try {
+    for (const [width, columns] of [[800, 5], [640, 5], [520, 4], [350, 2], [256, 2], [210, 1]]) {
+      measuredWidth = width;
+      const layout = out.technologyGridLayout(width);
+      assert.equal(layout.columns, columns);
+      assert.ok(layout.itemWidth * columns + 8 * (columns - 1) <= width);
+      const cards = collect(out.ProjectInformation({ data, onLinkError() {} }));
+      assert.equal(cards.length, names.length);
+      for (const card of cards) {
+        assert.equal(card.props.style[0].flexGrow, 0);
+        assert.equal(card.props.style[0].flexShrink, 0);
+        assert.equal(card.props.style[1].width, layout.itemWidth);
+      }
+    }
+  } finally { measuredWidth = 0; }
 });
