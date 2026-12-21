@@ -114,7 +114,7 @@ const origin = process.env.FRIEND_TEST_ORIGIN || 'http://localhost:8084';
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     const searchBox = await page.getByTestId('friends-search').boundingBox();
-    assert.ok(searchBox.width <= 200 && searchBox.height <= 38);
+    assert.ok(searchBox.width <= (await page.getByTestId('friends-panel').boundingBox()).width && searchBox.height <= 46);
     await page.screenshot({ path: 'C:/Users/minec/UniNet/friends-desktop.png', animations: 'disabled' });
     await page.getByTestId('friend-person-Friend').getByRole('button', { name: 'Tùy chọn bạn bè với Friend', exact: true }).click(); await page.getByRole('menuitem', { name: 'Hủy kết bạn', exact: true }).click();
     assert.equal(removals, 0); await page.getByRole('button', { name: 'Giữ kết bạn', exact: true }).click(); assert.equal(removals, 0);
@@ -149,7 +149,7 @@ const origin = process.env.FRIEND_TEST_ORIGIN || 'http://localhost:8084';
     await page.screenshot({ path: 'C:/Users/minec/UniNet/friends-mobile.png', animations: 'disabled' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (let i = 0; i < 21; i++) people.push(person('Paged ' + i, 'friends'));
-    await page.getByRole('textbox', { name: 'Tìm bạn theo tên hoặc nickname', exact: true }).fill('Paged');
+    await page.getByRole('textbox', { name: 'Tìm bạn', exact: true }).fill('Paged');
     await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
     await page.getByTestId('friend-person-Paged 20').getByRole('button', { name: 'Tùy chọn bạn bè với Paged 20', exact: true }).click(); await page.getByRole('menuitem', { name: 'Hủy kết bạn', exact: true }).click();
     await page.getByRole('button', { name: 'Xác nhận hủy kết bạn', exact: true }).click();

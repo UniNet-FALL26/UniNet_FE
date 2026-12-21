@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -10,6 +10,8 @@ import { FriendActions } from './FriendActions';
 import { PersonAvatar } from '@/components/projects/hub/PersonAvatar';
 import { HubAction, HubIcon, hubColors as c, ui } from '@/components/projects/hub/ProjectHubUI';
 import { ACCOUNT_ROLE } from '@/constants/roles';
+import { parseFriendSearch } from '@/utils/friend-search';
+import { messageRoute } from '@/messaging/device';
 
 const tabs: { id: FriendList; label: string }[] = [{ id: 'friends', label: 'Bạn bè' }, { id: 'received', label: 'Lời mời kết bạn' }];
 export function FriendsPanel() {
@@ -17,15 +19,23 @@ export function FriendsPanel() {
   const { account } = useAuthStore(), { revision } = useNotificationUpdates();
   const [kind, setKind] = useState<FriendList>('friends'), [q, setQ] = useState(''), [page, setPage] = useState(1), [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<FriendPage | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const origin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+  const search = useMemo(() => parseFriendSearch(q, origin), [q, origin]);
+  const discovering = search.kind === 'text';
+  function submit() {
+    if (search.kind === 'profile') router.push({ pathname: '/profile/view/[id]', params: { id: search.profileId } });
+    else if (search.kind === 'text') { setPage(1); setAttempt(value => value + 1); }
+  }
   const generation = useRef(0);
   useFocusEffect(useCallback(() => { setAttempt(value => value + 1); }, []));
   useEffect(() => {
     const controller = new AbortController(), request = ++generation.current;
     setLoading(true); setError('');
     if (account?.role !== ACCOUNT_ROLE.STUDENT) { setData(null); setLoading(false); return () => controller.abort(); }
-    const timer = setTimeout(() => friendshipService.list(kind, q.trim(), page, controller.signal).then(result => { if (!controller.signal.aborted && request === generation.current) { const last = Math.max(1, Math.ceil(result.total / 20)); if (page > last) setPage(last); else setData(result); } }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Không tải được danh sách bạn bè.'); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }), q ? 250 : 0);
+    if (search.kind === 'invalid' || search.kind === 'profile') { setData(null); setLoading(false); return () => controller.abort(); }
+    const timer = setTimeout(() => friendshipService.list(search.kind === 'text' ? 'people' : kind, search.kind === 'text' ? search.term : '', page, controller.signal).then(result => { if (!controller.signal.aborted && request === generation.current) { const last = Math.max(1, Math.ceil(result.total / 20)); if (page > last) setPage(last); else setData(result); } }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Không tải được danh sách bạn bè.'); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }), search.kind === 'text' ? 250 : 0);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [account?.id, account?.role, kind, q, page, attempt, revision]);
+  }, [account?.id, account?.role, kind, search, page, attempt, revision]);
   if (account?.role !== ACCOUNT_ROLE.STUDENT) return null;
   return <ScrollView testID="friends-panel" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
     <View style={[s.header, compact && s.headerCompact]}>
@@ -36,15 +46,21 @@ export function FriendsPanel() {
       <View role="tablist" accessibilityLabel="Danh sách bạn bè" style={[s.tabs, compact && s.tabsCompact]}>{tabs.map(tab => <Pressable key={tab.id} role="tab" accessibilityLabel={tab.label} aria-selected={kind === tab.id} onPress={() => { if (kind !== tab.id) { setKind(tab.id); setPage(1); setData(null); } }} style={[s.tab, kind === tab.id && s.selected]}><Text style={[s.tabText, kind === tab.id && s.selectedText]}>{tab.label}</Text></Pressable>)}</View>
     </View>
     <View style={s.list}>
-      <View style={s.listHead}><Text accessibilityRole="header" aria-level={2} style={s.heading}>{kind === 'friends' ? 'Bạn bè' : 'Lời mời kết bạn'}{!loading && !error && data ? ` (${data.total})` : ''}</Text>
-        <View testID="friends-search" style={s.search}><HubIcon name="search" size={16} /><TextInput accessibilityLabel="Tìm bạn theo tên hoặc nickname" placeholder="Tìm kiếm…" placeholderTextColor={c.textSecondary} value={q} maxLength={100} onChangeText={value => { setQ(value); setPage(1); setData(null); }} style={s.input} /></View>
+      <View style={s.searchRow}>
+        <View testID="friends-search" style={s.search}><HubIcon name="search" size={17} /><TextInput accessibilityLabel="Tìm bạn" placeholder="Nhập tên, nickname hoặc dán liên kết hồ sơ…" placeholderTextColor={c.textSecondary} value={q} maxLength={2048} returnKeyType="search" onSubmitEditing={submit} onChangeText={value => { setQ(value); setPage(1); setData(null); }} style={s.input} />
+          {!!q && <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm" onPress={() => { setQ(''); setPage(1); setData(null); }} style={s.clear}><HubIcon name="close" size={15} color={c.textSecondary} /></Pressable>}
+        </View>
+        <HubAction compact title="Tìm" variant="primary" disabled={search.kind === 'empty' || search.kind === 'invalid'} onPress={submit} />
       </View>
+      {search.kind === 'invalid' ? <Text accessibilityRole="alert" style={ui.error}>{search.error}</Text> : search.kind === 'profile' ? <View style={s.empty}><HubIcon name="person" size={28} /><Text style={s.hint}>Nhấn Tìm hoặc Enter để mở hồ sơ từ liên kết.</Text></View> : <>
+      <View style={s.listHead}><Text accessibilityRole="header" aria-level={2} style={s.heading}>{discovering ? 'Kết quả tìm kiếm' : kind === 'friends' ? 'Bạn bè' : 'Lời mời kết bạn'}{!loading && !error && data ? ` (${data.total})` : ''}</Text></View>
       {error ? <View style={s.empty}><Text accessibilityRole="alert" style={ui.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(v => v + 1)} /></View> : loading ? <View style={s.empty}><ActivityIndicator color={c.primary} accessibilityLabel="Đang tải bạn bè" /></View> : <>
-        {!data?.items.length ? <View style={s.empty}><HubIcon name="people" size={34} /><Text style={s.hint}>{q ? 'Không tìm thấy người dùng phù hợp.' : kind === 'friends' ? 'Bạn chưa có bạn bè. Kết nối với mọi người từ trang hồ sơ của họ.' : 'Bạn chưa có lời mời kết bạn mới.'}</Text></View> : data.items.map(person => <View key={person.accountId} testID={`friend-person-${person.accountId}`} style={s.person}>
-          <Pressable accessibilityRole="link" accessibilityLabel={`Xem hồ sơ ${person.fullName}`} onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: person.profileId } } as never)} style={s.identity}><PersonAvatar person={person} size={48} /><View style={s.personInfo}><Text style={s.name}>{person.fullName}</Text><View style={s.mutual}><HubIcon name="people" size={15} color={c.textSecondary} /><Text style={s.mutualText}>{person.mutualFriendsCount ?? 0} bạn chung</Text></View></View></Pressable>
-          <FriendActions list person={person} onChanged={() => { setData(null); setAttempt(v => v + 1); }} />
+        {!data?.items.length ? <View style={s.empty}><HubIcon name="people" size={34} /><Text style={s.hint}>{discovering ? 'Không tìm thấy người dùng phù hợp.' : kind === 'friends' ? 'Bạn chưa có bạn bè. Kết nối với mọi người từ trang hồ sơ của họ.' : 'Bạn chưa có lời mời kết bạn mới.'}</Text></View> : data.items.map(person => <View key={person.accountId} testID={`friend-person-${person.accountId}`} style={s.person}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`Xem hồ sơ ${person.fullName}`} onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: person.profileId } } as never)} style={s.identity}><PersonAvatar person={person} size={48} /><View style={s.personInfo}><Text style={s.name}>{person.fullName}</Text>{!!person.nickname && <Text style={s.nickname}>@{person.nickname}</Text>}<View style={s.mutual}><HubIcon name="people" size={15} color={c.textSecondary} /><Text style={s.mutualText}>{person.mutualFriendsCount ?? 0} bạn chung{discovering ? ` · ${{ friends: 'Bạn bè', incoming: 'Đã gửi lời mời cho bạn', outgoing: 'Đã gửi lời mời', none: 'Chưa kết bạn', self: 'Bạn' }[person.relationship]}` : ''}</Text></View></View></Pressable>
+          <View style={s.personActions}>{discovering && person.relationship === 'friends' && <HubAction compact title="Nhắn tin" icon="message" onPress={() => router.push({ pathname: messageRoute(account?.role), params: { profileId: person.profileId } })} />}<FriendActions list person={person} onChanged={() => { setData(null); setAttempt(v => v + 1); }} /></View>
         </View>)}
         {!!data && data.total > 20 && <View style={s.pagination}><HubAction compact title="Trang trước" disabled={page === 1} onPress={() => setPage(v => v - 1)} /><Text style={s.hint}>{page} / {Math.ceil(data.total / 20)}</Text><HubAction compact title="Trang sau" disabled={page * 20 >= data.total} onPress={() => setPage(v => v + 1)} /></View>}
+      </>}
       </>}
     </View>
   </ScrollView>;
@@ -67,8 +83,12 @@ const s = StyleSheet.create({
   list: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, gap: 10, borderWidth: 1, borderColor: c.line },
   listHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 4 },
   heading: { color: c.ink, fontSize: 16, fontWeight: '700' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: c.line, borderRadius: 8, backgroundColor: c.canvas, flexGrow: 1, flexBasis: 140, maxWidth: 200 },
-  input: { flex: 1, minWidth: 0, minHeight: 36, color: c.ink, fontSize: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  search: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: c.line, borderRadius: 8, backgroundColor: c.canvas },
+  input: { flex: 1, minWidth: 0, minHeight: 42, color: c.ink, fontSize: 13 },
+  clear: { minWidth: 32, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  nickname: { color: c.textSecondary, fontSize: 12 },
+  personActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   person: { padding: 12, borderWidth: 1, borderColor: '#E6EDF8', borderRadius: 12, backgroundColor: '#FFFFFF', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   identity: { flex: 1, minWidth: 152, flexDirection: 'row', alignItems: 'center', gap: 12 },
   personInfo: { flex: 1, minWidth: 0, gap: 5 },
