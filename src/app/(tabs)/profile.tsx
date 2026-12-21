@@ -2,6 +2,7 @@ import { CommunityProfilePosts } from "@/components/community/CommunityProfilePo
 import { CompanyProfilePostsLiked } from "@/components/company/CompanyProfilePostsLiked";
 import { FriendsPanel } from "@/components/friends/FriendsPanel";
 import { ProfileTemplateRenderer } from "@/components/profile/ProfileTemplateRenderer";
+import { ProfileShareDialog } from "@/components/profile/ProfileShareDialog";
 import { VerificationBanner } from "@/components/profile/VerificationBanner";
 import { ProfileProjectsPanel } from "@/components/projects/hub/ProfileProjectsPanel";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
@@ -43,6 +44,8 @@ export default function ProfileScreen() {
   } | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [shareProfileId, setShareProfileId] = useState<string | null>(null);
+  const profileId = account?.profile?.id;
   const activeTab =
     params.tab === "posts" ||
     params.tab === "likes" ||
@@ -171,8 +174,6 @@ export default function ProfileScreen() {
             ref={profileTabsRef}
             horizontal
             showsHorizontalScrollIndicator={false}
-            role="tablist"
-            aria-label="Nội dung hồ sơ"
             style={styles.profileTabs}
             contentContainerStyle={{ alignItems: "center", gap: 4 }}
             onContentSizeChange={() => {
@@ -180,6 +181,7 @@ export default function ProfileScreen() {
                 profileTabsRef.current?.scrollToEnd({ animated: false });
             }}
           >
+            <View role="tablist" aria-label="Nội dung hồ sơ" style={styles.profileTabList}>
             {(
               [
                 {
@@ -248,6 +250,18 @@ export default function ProfileScreen() {
                 </Text>
               </Pressable>
             ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chia sẻ hồ sơ"
+              accessibilityState={{ disabled: !isAuthenticated || !profileId }}
+              disabled={!isAuthenticated || !profileId}
+              onPress={() => profileId && setShareProfileId(profileId)}
+              style={({ pressed }) => [styles.profileTab, pressed && styles.pressed]}
+            >
+              <SymbolView name={{ ios: "square.and.arrow.up", android: "share", web: "share" }} size={18} tintColor={colors.textSecondary} accessible={false} />
+              <Text style={styles.profileTabText}>Chia sẻ</Text>
+            </Pressable>
           </ScrollView>
         ) : (
           <View style={styles.reminderSlot}>{reminderBanner}</View>
@@ -298,6 +312,9 @@ export default function ProfileScreen() {
     );
   return (
     <SafeAreaView style={styles.safe} edges={safeAreaEdges}>
+      {isAuthenticated && profileId && shareProfileId === profileId && (
+        <ProfileShareDialog key={profileId} profileId={profileId} fullName={account.profile?.fullName || data?.profile.fullName || "bạn"} onClose={() => setShareProfileId(null)} />
+      )}
       <View style={[styles.body, desktop && styles.desktopBody]}>
         <View
           testID="profile-main-column"
@@ -476,6 +493,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   profileTabs: { flex: 1, minWidth: 0 },
+  profileTabList: { flexDirection: "row", alignItems: "center", gap: 4 },
   profileTab: {
     minHeight: 44,
     paddingHorizontal: 16,
