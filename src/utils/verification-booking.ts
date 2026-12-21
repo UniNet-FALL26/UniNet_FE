@@ -1,4 +1,4 @@
-import type { VerificationDetail } from '@/types/project-verification';
+import type { MeetingSlots, VerificationDetail } from '@/types/project-verification';
 
 export function canChooseMeeting(detail: VerificationDetail, now = Date.now()) {
   const v = detail.verification;
@@ -17,4 +17,23 @@ export function slotDate(value: string, zone: string) {
 }
 export function slotTime(value: string, zone: string) {
   return new Intl.DateTimeFormat('vi-VN', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+}
+
+// The meeting-slots API accepts at most 31 days per request.
+export async function loadMeetingCalendar(fetchRange: (from: string, to: string, signal: AbortSignal) => Promise<MeetingSlots>, from: Date, to: Date, signal: AbortSignal): Promise<MeetingSlots> {
+  const slots = new Map<string, MeetingSlots['slots'][number]>();
+  let timeZoneId = '';
+  const maxRange = 31 * 86400000;
+  for (let start = from.getTime(); start < to.getTime(); start += maxRange) {
+    if (signal.aborted) { const error = new Error('Calendar request aborted'); error.name = 'AbortError'; throw error; }
+    const end = Math.min(start + maxRange, to.getTime());
+    const result = await fetchRange(new Date(start).toISOString(), new Date(end).toISOString(), signal);
+    timeZoneId = result.timeZoneId;
+    for (const slot of result.slots) slots.set(slot.startAt + '|' + slot.endAt, slot);
+  }
+  return { timeZoneId, slots: [...slots.values()].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt)) };
+}
+
+export function availableMeetingSlots(slots: MeetingSlots['slots'], now: number) {
+  return slots.filter(slot => slot.remainingCapacity > 0 && Date.parse(slot.startAt) > now);
 }

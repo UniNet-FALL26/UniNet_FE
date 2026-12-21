@@ -39,6 +39,9 @@ function setup(width = 1440, reply = {}, detail = false) {
     if (name === 'react') return { ...React, useCallback: fn => fn, useState: initial => { const index = cursor++; if (!(index in state)) state[index] = initial; return [state[index], next => { state[index] = typeof next === 'function' ? next(state[index]) : next; }]; } };
     if (name === 'react-native') return { ...web, useWindowDimensions: () => ({ width, height: 800 }), Platform: { OS: 'web' } };
     if (name === 'expo-router') return { router: { push: route => routes.push(route), replace: route => routes.push(route), back: () => routes.push('back') }, useLocalSearchParams: () => ({ jobId: sampleJob.id }), useFocusEffect: fn => { effect = fn; } };
+    if (name === '@/components/navigation/DetailNavigation') return { DetailNavigation: ({ mobileActions }) => React.createElement(web.View, { testID: 'detail-navigation' }, mobileActions) };
+    if (name === '@/constants/roles') return { ACCOUNT_ROLE: { PARTNER: 1 } };
+    if (name === '@/messaging/device') return { messageRoute: () => '/company-messages' };
     if (name === 'react-native-safe-area-context') return { SafeAreaView: box };
     if (name === '@/components/profile/ProfileTemplateRenderer') return { ProfileTemplateRenderer: box };
     if (name === '@/data/profile-templates') return { getProfileTemplate: () => ({ id: 'default' }), getProfileTheme: () => ({}) };
@@ -60,7 +63,7 @@ function setup(width = 1440, reply = {}, detail = false) {
   function find(tree, predicate) {
     if (!tree || typeof tree !== 'object' || tree.props?.visible === false) return;
     if (predicate(tree.props ?? {})) return tree;
-    for (const child of React.Children.toArray(tree.props?.children)) { const match = find(child, predicate); if (match) return match; }
+    for (const child of React.Children.toArray([tree.props?.children, tree.props?.mobileActions])) { const match = find(child, predicate); if (match) return match; }
   }
   const textContent = children => React.Children.toArray(children).map(child => typeof child === 'object' ? textContent(child.props?.children) : child).join('');
   return { state, requests, routes, actions, render, html: () => renderToStaticMarkup(render()),
@@ -153,10 +156,9 @@ test('detail header actions edit and confirm close/reopen/delete', async () => {
 test('phone detail header stays outside scrolling content with back and job actions', async () => {
   const app = setup(390, {}, true); await app.load();
   const children = React.Children.toArray(app.render().props.children);
-  assert.equal(children[0].props.testID, 'job-detail-mobile-header');
+  assert.ok(children[0].props.mobileActions);
   assert.equal(children[1].type, web.ScrollView);
   assert.ok(!app.html().includes('Quản lý bài đăng'));
-  app.click('Quay lại'); assert.equal(app.routes.at(-1), 'back');
   app.click('Chỉnh sửa bài đăng'); assert.equal(app.routes.at(-1).params.jobId, sampleJob.id);
   app.click('Đóng bài đăng'); assert.equal(app.actions.length, 0);
 });
@@ -167,7 +169,7 @@ test('compact applicant cards open submitted CV and confirm status transitions',
   const app = setup(390, { applicants: [sampleApplicant] }, true); await app.load();
   for (const text of [sampleApplicant.fullName, sampleApplicant.universityName, 'Lần 1', 'Xem hồ sơ đã nộp', 'CẬP NHẬT TRẠNG THÁI']) assert.ok(app.html().includes(text), text);
   assert.ok(!app.html().includes('Quản lý hồ sơ'));
-  app.click(`Xem hồ sơ đã nộp của ${sampleApplicant.fullName}`); app.click('Đóng CV');
+  app.click(`Xem hồ sơ đã nộp của ${sampleApplicant.fullName}`); assert.equal(app.routes.at(-1).pathname, '/submitted-cv'); assert.equal(app.routes.at(-1).params.jobId, sampleJob.id); assert.equal(app.routes.at(-1).params.applicantId, sampleApplicant.id);
   const viewed = `Chuyển ${sampleApplicant.fullName} sang Đã xem`;
   app.click(viewed); assert.equal(app.actions.length, 0);
   app.click('Hủy cập nhật trạng thái'); assert.equal(app.actions.length, 0);

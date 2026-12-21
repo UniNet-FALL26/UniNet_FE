@@ -127,13 +127,19 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
   return <View testID="assessment-project-info" onLayout={event => setLayoutWidth(event.nativeEvent.layout.width)} style={[styles.infoLayout, wide && styles.wideInfo]}>
     <View style={styles.infoMain}>
       {hasText(summary) && <DetailSection projectSection title="Giới thiệu dự án"><Text selectable style={styles.body}>{summary}</Text></DetailSection>}
+      <ProjectDossier project={project} onLinkError={onLinkError} column="main" />
+    </View>
+    <View style={[styles.sidebar, wide && styles.wideSidebar]}>
+      {!!info.length && <DetailSection projectSection title="Thông tin chung">{info.map(([label, value]) => (
+        <View key={label} style={styles.infoRow}><Text style={styles.small}>{label}</Text><Text selectable style={styles.infoValue}>{value}</Text></View>
+      ))}</DetailSection>}
       {external && (externalDates.length > 0 || hasText(external.submitterRole) || hasText(external.submitterContribution)) &&
         <DetailSection projectSection title="Thông tin thực hiện">
           {!!externalDates.length && <Text style={styles.body}>{externalDates.join(' → ')}</Text>}
           {hasText(external.submitterRole) && <Text style={styles.body}>Vai trò người nộp: {external.submitterRole}</Text>}
           {hasText(external.submitterContribution) && <Text style={styles.body}>{external.submitterContribution}</Text>}
         </DetailSection>}
-      <ProjectDossier project={project} onLinkError={onLinkError} />
+      <ProjectDossier project={project} onLinkError={onLinkError} column="sidebar" />
       {!!external?.members?.length && <DetailSection projectSection title="Thành viên được khai báo">
         {external.members.map((member, index) => <View key={index} style={styles.memberCard}>
           <Text style={styles.bold}>{member.name}</Text><Text style={styles.small}>{member.role}</Text>
@@ -144,11 +150,6 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
           : <Text style={styles.small}>Chưa có thông tin thành viên.</Text>}
       </DetailSection>
     </View>
-    {!!info.length && <View style={[styles.sidebar, wide && styles.wideSidebar]}>
-      <DetailSection projectSection title="Thông tin chung">{info.map(([label, value]) => (
-        <View key={label} style={styles.infoRow}><Text style={styles.small}>{label}</Text><Text selectable style={styles.infoValue}>{value}</Text></View>
-      ))}</DetailSection>
-    </View>}
   </View>;
 }
 const technologyGap = 8;
@@ -178,7 +179,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean }) {
+export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false, column = 'all' }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean; column?: 'all' | 'main' | 'sidebar' }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;
@@ -217,11 +218,12 @@ export function ProjectDossier({ project, onLinkError, embedded = false, hideRes
     </Pressable>
   );
 
+  const main = column !== 'sidebar', sidebar = column !== 'main';
   return <>
-    {hasText(details?.description) && details?.description !== project.description && <DetailSection projectSection embedded={embedded} title="Mô tả chi tiết"><Text selectable style={styles.body}>{details?.description}</Text></DetailSection>}
-    {!!project.technologies?.length && <DetailSection projectSection embedded={embedded} title="Công nghệ"><TechnologyGrid technologies={project.technologies} /></DetailSection>}
-    {!!features.length && <DetailSection projectSection embedded={embedded} title="Tính năng chính"><DossierValues values={features} bullets /></DetailSection>}
-    {!!fields.length && <DetailSection projectSection embedded={embedded} title="Kết quả dự án">
+    {main && hasText(details?.description) && details?.description !== project.description && <DetailSection projectSection embedded={embedded} title="Mô tả chi tiết"><Text selectable style={styles.body}>{details?.description}</Text></DetailSection>}
+    {sidebar && !!project.technologies?.length && <DetailSection projectSection embedded={embedded} title="Công nghệ"><TechnologyGrid technologies={project.technologies} /></DetailSection>}
+    {main && !!features.length && <DetailSection projectSection embedded={embedded} title="Tính năng chính"><DossierValues values={features} bullets /></DetailSection>}
+    {main && !!fields.length && <DetailSection projectSection embedded={embedded} title="Kết quả dự án">
       {!!problemSolution.length && <View style={styles.problemSolution}>{problemSolution.map(field => <View key={field.label} style={[styles.contextTile, field.label === 'Vấn đề' ? styles.problemTile : styles.solutionTile]}>
         <Text style={[styles.dossierFieldTitle, { color: field.label === 'Vấn đề' ? colors.error : colors.success }]}>{field.label}</Text>
         <DossierValues values={field.values} />
@@ -230,16 +232,16 @@ export function ProjectDossier({ project, onLinkError, embedded = false, hideRes
         <Text style={styles.dossierFieldTitle}>{field.label}</Text>
         <DossierValues values={field.values} bullets={field.label === 'Mục tiêu' || field.label === 'Kết quả đạt được' || field.values.length > 1} />
       </View>)}</DetailSection>}
-    {!!dates.length && <DetailSection projectSection embedded={embedded} title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
+    {sidebar && !!dates.length && <DetailSection projectSection embedded={embedded} title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
       <Text style={styles.small}>{label}</Text><Text style={styles.infoValue}>{value}</Text>
     </View>)}</DetailSection>}
-    {!hideResources && <DetailSection projectSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
+    {main && !hideResources && <DetailSection projectSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
       ? documents.map((file, index) => resource(file.name, file.url, String(index), 'document'))
       : <Text style={styles.small}>Chưa có tài liệu đính kèm</Text>}
     </DetailSection>}
-    {!hideResources && !!media.length && <DetailSection projectSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index), 'media'))}</DetailSection>}
-    {!!links.length && <DetailSection projectSection embedded={embedded} title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
-    {recruitment && <DetailSection projectSection embedded={embedded} title="Tuyển thành viên">
+    {main && !hideResources && !!media.length && <DetailSection projectSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index), 'media'))}</DetailSection>}
+    {main && !!links.length && <DetailSection projectSection embedded={embedded} title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
+    {sidebar && recruitment && <DetailSection projectSection embedded={embedded} title="Tuyển thành viên">
       <Text style={styles.bold}>{['Bản nháp', 'Đang tuyển', 'Đã đóng'][recruitment.status]}</Text>
       {!!recruitment.description && <Text style={styles.body}>{recruitment.description}</Text>}
       {!!recruitment.deadline && <Text style={styles.body}>Hạn tuyển: {projectDate(recruitment.deadline)}</Text>}
@@ -319,7 +321,7 @@ const styles = StyleSheet.create({
   dossierField: { gap: 7, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F8' },
   dossierFieldTitle: { color: colors.primaryDark, fontSize: 13, lineHeight: 20, fontWeight: '700' },
   memberCard: { padding: 10, borderWidth: 1, borderColor: '#EDF2F8', borderRadius: 9, backgroundColor: '#F8FAFE', gap: 4 },
-  infoLayout: { gap: 16, width: '100%' }, wideInfo: { flexDirection: 'row', alignItems: 'flex-start' }, infoMain: { flex: 1, minWidth: 0, gap: 14 }, sidebar: { gap: 14, minWidth: 0 }, wideSidebar: { width: 280, flexShrink: 0 },
+  infoLayout: { gap: 16, width: '100%' }, wideInfo: { flexDirection: 'row', alignItems: 'flex-start' }, infoMain: { flex: 1, minWidth: 0, gap: 14 }, sidebar: { gap: 14, minWidth: 0 }, wideSidebar: { flex: 0.7, minWidth: 300 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, paddingVertical: 5, borderBottomWidth: 1, borderColor: '#EDF2F8' }, infoValue: { flex: 1, textAlign: 'right', fontSize: 12, lineHeight: 18, color: colors.textPrimary },
   file: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6 }, historyRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 6 }, historyDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#8190A4', marginTop: 7 },
 });

@@ -13,9 +13,11 @@ import { ApiError } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
 import { ApiProjectStatus } from '@/types/project';
 import type { MeetingSlot, MeetingSlots, VerificationDetail, VerificationPackage } from '@/types/project-verification';
-import { canChooseMeeting, holdSeconds, slotDate, slotTime } from '@/utils/verification-booking';
+import { availableMeetingSlots, canChooseMeeting, holdSeconds, loadMeetingCalendar, slotDate, slotTime } from '@/utils/verification-booking';
 import { level2Label } from '@/utils/project-verification';
 import { VerificationCheckoutScreen } from './VerificationCheckoutScreen';
+import { WorkMonthCalendar } from '@/components/assessor/WorkMonthCalendar';
+import { calendarDays, vietnamCalendarDay, vietnamDayStart } from '@/utils/assessor-calendar';
 import { VerificationRegistrationPanel } from './VerificationRegistrationPanel';
 
 const theme = {
@@ -50,7 +52,7 @@ export function VerificationBookingScreen() {
   const [packagePages, setPackagePages] = useState(1);
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [slots, setSlots] = useState<MeetingSlots | null>(null);
-  const [week, setWeek] = useState(0);
+  const [month, setMonth] = useState(() => vietnamCalendarDay(new Date()));
   const [day, setDay] = useState('');
   const [selectedSlot, setSelectedSlot] = useState<MeetingSlot | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -83,12 +85,14 @@ export function VerificationBookingScreen() {
           uncertain.current = false;
           return;
         }
-        const from = new Date(Date.now() + week * 7 * 86400000);
-        const result = await service.slots(resumed.verification.id, from.toISOString(), new Date(from.getTime() + 7 * 86400000).toISOString(), controller.signal);
-        slotDate(new Date().toISOString(), VERIFICATION_TIME_ZONE);
+        const grid = calendarDays(month);
+        const from = new Date(Math.max(Date.now(), vietnamDayStart(grid[0]).getTime()));
+        const to = new Date(vietnamDayStart(grid[grid.length - 1]).getTime() + 86400000);
+        const result = await loadMeetingCalendar((start, end, signal) => service.slots(resumed.verification.id, start, end, signal), from, to, controller.signal);
         if (!controller.signal.aborted) {
+          setNow(Date.now());
           setSlots(result);
-          setDay(previous => result.slots.some(s => slotDate(s.startAt, VERIFICATION_TIME_ZONE) === previous) ? previous : result.slots[0] ? slotDate(result.slots[0].startAt, VERIFICATION_TIME_ZONE) : '');
+          setDay(previous => previous && grid.some(date => slotDate(vietnamDayStart(date).toISOString(), VERIFICATION_TIME_ZONE) === previous) ? previous : "");
         }
       } else {
         const result = await service.packages(packagePage, controller.signal);
@@ -105,7 +109,7 @@ export function VerificationBookingScreen() {
     const timer = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 1000);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') { setNow(Date.now()); } });
     return () => { controller.abort(); generation.current = current + 1; clearInterval(timer); subscription.remove(); };
-  }, [id, account?.id, week, packagePage, revision, editingSlotFor]));
+  }, [id, account?.id, month, packagePage, revision, editingSlotFor]));
 
   const remaining = detail ? holdSeconds(detail, now) : 0;
   const expired = detail?.verification.bookingStatus === 1 && remaining === 0;
@@ -115,7 +119,7 @@ export function VerificationBookingScreen() {
 
   async function submit() {
     if (lock.current || loading || error || uncertain.current) return;
-    if ((!detail && !selectedPackage) || (detail && (!selectedSlot || !canChooseMeeting(detail)))) return;
+    if ((!detail && !selectedPackage) || (detail && (!selectedSlot || !canChooseMeeting(detail) || selectedSlot.remainingCapacity <= 0 || Date.parse(selectedSlot.startAt) <= Date.now()))) return;
     lock.current = true; setBusy(true); setError(null); setNotice(null);
     const current = generation.current;
     try {
@@ -139,7 +143,6 @@ export function VerificationBookingScreen() {
     } finally { lock.current = false; setBusy(false); }
   }
 
-  const dates = slots ? [...new Set(slots.slots.map(s => slotDate(s.startAt, VERIFICATION_TIME_ZONE)))] : [];
   const hasPaymentStep = detail && (held || detail.payments.length > 0);
   if (hasPaymentStep && !error && (!choosing || editingSlotFor !== detail.verification.id)) {
     return <VerificationCheckoutScreen
@@ -152,6 +155,16 @@ export function VerificationBookingScreen() {
     />;
   }
 
+  const today = vietnamCalendarDay(new Date(now));
+  const calendarKey = (date: Date) => slotDate(vietnamDayStart(date).toISOString(), VERIFICATION_TIME_ZONE);
+  const available = availableMeetingSlots(slots?.slots ?? [], now);
+  const dates = new Set(available.map(slot => slotDate(slot.startAt, VERIFICATION_TIME_ZONE)));
+  const selectedDay = day ? vietnamCalendarDay(day + "T00:00:00+07:00") : null;
+  const daySlots = available.filter(slot => slotDate(slot.startAt, VERIFICATION_TIME_ZONE) === day);
+  const validSelection = selectedSlot && daySlots.some(slot => slot.startAt === selectedSlot.startAt && slot.endAt === selectedSlot.endAt);
+  const changeMonth = (direction: number) => {
+    setSelectedSlot(null); setSlots(null); setDay(""); setMonth(new Date(month.getFullYear(), month.getMonth() + direction, 1));
+  };
   return <SafeAreaView style={s.safe}>
     <DetailNavigation title={detail ? 'Chọn lịch thẩm định' : 'Đăng ký thẩm định dự án'} crumbs={[{ label: 'Dự án của tôi', href: '/profile/projects' }, { label: 'Chi tiết dự án', href: `/group/${encodeURIComponent(id ?? '')}` }, { label: detail ? 'Chọn lịch thẩm định' : 'Đăng ký thẩm định dự án' }]} />
     <ScrollView contentContainerStyle={s.content}>
@@ -183,44 +196,22 @@ export function VerificationBookingScreen() {
               </View>
             </View>
 
-            <View style={s.row}>
-              <Button textStyle={s.buttonText} title="Tuần trước" style={{ ...s.compactButton, minHeight: wide ? 36 : 44 }} variant="outline" disabled={week === 0 || busy} onPress={() => setWeek(v => v - 1)} />
-              <View style={s.weekBadge}>
-                <Text style={s.weekBadgeText}>Tuần {week + 1}</Text>
-              </View>
-              <Button textStyle={s.buttonText} title="Tuần sau" style={{ ...s.compactButton, minHeight: wide ? 36 : 44 }} variant="outline" disabled={busy} onPress={() => setWeek(v => v + 1)} />
-            </View>
-
-            {!dates.length && <Text style={s.notice}>Không còn lịch trống trong khoảng này. Hãy xem tuần khác hoặc làm mới.</Text>}
-
-            {!!dates.length && (
-              <View style={s.wrap}>
-                {dates.map(d => {
-                  const isDaySelected = day === d;
-                  return (
-                    <Pressable
-                      key={d}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: isDaySelected }}
-                      onPress={() => { setDay(d); setSelectedSlot(null); }}
-                      style={[s.chip, wide && { minHeight: 36 }, isDaySelected && s.chipSelected]}
-                    >
-                      <BookingIcon name="calendar" size={14} color={isDaySelected ? '#FFFFFF' : theme.primary} />
-                      <Text style={[s.body, isDaySelected && s.chipTextSelected]}>
-                        {d.split('-').reverse().join('/')}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
+            <WorkMonthCalendar month={month} selected={selectedDay} today={today} disabled={busy}
+              disablePrevious={month.getFullYear() * 12 + month.getMonth() <= today.getFullYear() * 12 + today.getMonth()}
+              disableDay={date => date < today}
+              availabilityLabel="Có lịch thẩm định còn chỗ"
+              hasAvailableSlots={date => dates.has(calendarKey(date))}
+              onSelect={date => { setDay(calendarKey(date)); setSelectedSlot(null); }}
+              onMonthChange={changeMonth} />
+            {!dates.size && <View style={{ gap: 8 }}><Text style={s.notice}>Không còn lịch trống trong khoảng này. Hãy xem tháng khác hoặc tải lại.</Text><Button title="Tải lại lịch" variant="outline" style={s.compactButton} textStyle={s.buttonText} onPress={reload} disabled={busy} /></View>}
+            {day ? <Text style={s.heading}>Khung giờ ngày {day.split("-").reverse().join("/")}</Text> : <Text style={s.small}>Chọn một ngày có chấm xanh để xem các khung giờ còn trống.</Text>}
+            {!!day && !daySlots.length && <Text style={s.small}>Không có khung giờ còn trống trong ngày này.</Text>}
             <View style={s.wrap}>
-              {slots?.slots.filter(slot => slotDate(slot.startAt, VERIFICATION_TIME_ZONE) === day && slot.remainingCapacity > 0 && Date.parse(slot.startAt) > now).map(slot => {
-                const isSlotSelected = selectedSlot?.startAt === slot.startAt;
+              {daySlots.map(slot => {
+                const isSlotSelected = selectedSlot?.startAt === slot.startAt && selectedSlot?.endAt === slot.endAt;
                 return (
                   <Pressable
-                    key={slot.startAt}
+                    key={slot.startAt + "|" + slot.endAt}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: isSlotSelected }}
                     onPress={() => setSelectedSlot(slot)}
@@ -240,7 +231,7 @@ export function VerificationBookingScreen() {
               })}
             </View>
 
-            {selectedSlot && slots && (
+            {selectedSlot && validSelection && (
               <View style={s.selectedConfirmation}>
                 <BookingIcon name="check" size={18} color={theme.primary} />
                 <Text style={[s.notice, { flex: 1, backgroundColor: 'transparent', padding: 0, borderLeftWidth: 0 }]}>
@@ -297,7 +288,7 @@ export function VerificationBookingScreen() {
         <Button textStyle={s.buttonText}
           title={detail ? 'Xác nhận giữ lịch' : 'Tiếp tục chọn lịch'}
           loading={busy}
-          disabled={loading || !!error || (detail ? !selectedSlot || Date.parse(selectedSlot.startAt) <= now : !packages.some(p => p.id === selectedPackage))}
+          disabled={loading || !!error || (detail ? !validSelection : !packages.some(p => p.id === selectedPackage))}
           style={s.primaryButton}
 
           onPress={submit}
@@ -458,49 +449,10 @@ const s = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  weekBadge: {
-    backgroundColor: '#EAF1FF',
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  weekBadgeText: {
-    color: theme.primary,
-    fontWeight: '700',
-    fontSize: 12,
-  },
   wrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: '#E2E8F3',
-    borderRadius: 7,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  chipSelected: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
-
-  },
-  chipTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '700',
   },
   slot: {
     width: '100%',
