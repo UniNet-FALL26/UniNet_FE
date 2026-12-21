@@ -38,9 +38,9 @@ export default function AssessorProfileScreen() {
   const data = loaded && loaded.owner === account?.id ? loaded.profile : null;
   const name = data?.fullName || account?.profile?.fullName || 'Thẩm định viên';
   const avatar = data?.avatarUrl || account?.profile?.avatarUrl;
-  const saveSection = async (section: AssessorProfileSection, values: AssessorProfileSectionValues, signal: AbortSignal, summary = false) => {
+  const saveSection = async (section: AssessorProfileSection, values: AssessorProfileSectionValues, signal: AbortSignal, summary = false, clear = false) => {
     const owner = account?.id; if (!owner) return;
-    const result = await assessorProfileService.saveSection(section, values, signal, summary);
+    const result = await assessorProfileService.saveSection(section, values, signal, summary, clear);
     if (signal.aborted || !alive.current || identity.current !== owner) return;
     setLoaded({ owner, profile: result.profile }); authStore.updateAccount(result);
   };
@@ -82,7 +82,7 @@ export default function AssessorProfileScreen() {
       {!data && !error && <AssessorState loading />}
       {data && <AssessorProfileContent key={owner} profile={data} accountEmail={account?.email} joinedAt={account?.createdAt} onEdit={section => { if (owner) setEditing({ owner, section, summary: true }); }} />}
     </ScrollView>{wide && <View testID="assessor-profile-settings-column" style={s.settingsRail}><SettingsPanel embedded /></View>}</View>
-    {editing && editing.owner === account?.id && !!data && <AssessorSectionEditor key={`${editing.owner}:${editing.section}`} section={editing.section} summary={editing.summary} profile={data} onSave={(values, signal) => saveSection(editing.section, values, signal, editing.summary)} onClose={() => setEditing(null)} />}
+    {editing && editing.owner === account?.id && !!data && <AssessorSectionEditor key={`${editing.owner}:${editing.section}`} section={editing.section} summary={editing.summary} profile={data} onSave={(values, signal, clear) => saveSection(editing.section, values, signal, editing.summary, clear)} onClose={() => setEditing(null)} />}
     {editingNameOwner === account?.id && !!data && <AssessorNameEditor key={editingNameOwner} fullName={data.fullName} onSave={saveName} onClose={() => setEditingNameOwner(null)} />}
     {photo && photo.owner === account?.id && <CompanyPhotoDialog key={`${photo.owner}:${photo.target}`} initialAsset={photo.asset} target={photo.target} onSave={savePhoto} onClose={() => setPhoto(null)} />}
   </View>;
