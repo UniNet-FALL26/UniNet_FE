@@ -22,7 +22,10 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8081';
       if (path.endsWith('/auth/login')) return ok({ account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false });
       if (path.endsWith('/auth/me')) return ok(account);
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
-      if (path.endsWith('/profile/public/' + data.profile.id)) return ok({ ...data.profile, role: 0, websites: [] });
+      if (path.endsWith('/profile/public/' + data.profile.id)) {
+        if (!request.headers().authorization) return route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } });
+        return ok({ ...data.profile, role: 0, websites: [] });
+      }
       if (path.endsWith('/profile/portfolio/' + data.profile.id)) return ok({ ...data, isOwner: false });
       if (path.endsWith('/notifications')) return ok({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 1 });
       if (path.endsWith('/notifications/unread-count')) return ok({ count: 0 });

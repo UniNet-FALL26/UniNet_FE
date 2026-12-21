@@ -24,6 +24,7 @@ import { ApiError } from '@/services/api';
 
 type LoadedProfile =
   | { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse; assessorProfile?: never }
+  | { studentPortfolio: PortfolioResponse; publicProfile?: never; assessorProfile?: never }
   | { assessorProfile: AssessorPublicProfile; publicProfile?: never; studentPortfolio?: never };
 
 export default function RoleProfileViewer() {
@@ -47,6 +48,11 @@ export default function RoleProfileViewer() {
           if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { assessorProfile } });
           return;
         }
+        if (!isAuthenticated) {
+          const studentPortfolio = await portfolioService.getById(id, controller.signal);
+          if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { studentPortfolio } });
+          return;
+        }
         const publicProfile = await publicProfileService.getById(id, controller.signal);
         const studentPortfolio = publicProfile.role === 0 ? await portfolioService.getById(id, controller.signal) : undefined;
         if (!controller.signal.aborted) setLoaded({ id, viewerKey, data: { publicProfile, studentPortfolio } });
@@ -61,7 +67,7 @@ export default function RoleProfileViewer() {
 
   const data = loaded?.id === id && loaded.viewerKey === viewerKey ? loaded.data : null;
   const profile = data?.publicProfile;
-  const viewedRole = data?.assessorProfile?.role ?? profile?.role ?? (account?.profile?.id === id ? account.role : null);
+  const viewedRole = data?.assessorProfile?.role ?? profile?.role ?? (data?.studentPortfolio ? 0 : account?.profile?.id === id ? account.role : null);
   const title = fromAssessment ? 'Hồ sơ thẩm định viên' : viewedRole === 0 ? 'Hồ sơ sinh viên' : viewedRole === 1 ? 'Hồ sơ đối tác' : viewedRole === null ? 'Hồ sơ' : 'Hồ sơ thành viên';
   const isOwnPartner = profile?.role === 1 && account?.role === 1 && account.profile?.id === id;
   const partnerProfile: CompanyProfileData | null = profile?.role === 1 ? {
@@ -87,7 +93,7 @@ export default function RoleProfileViewer() {
     {fromAssessment && !isLoading && !isAuthenticated ? <View style={s.state}><Text>Vui lòng đăng nhập để xem hồ sơ thẩm định viên.</Text><Button title="Đăng nhập" onPress={() => router.push('/(auth)/login')} /></View>
       : error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data ? <View style={s.state}><ActivityIndicator accessibilityLabel="Đang tải hồ sơ" color={colors.primary} /></View>
-      : profile?.role === 0 && data.studentPortfolio ? <StudentPortfolioView id={id} portfolio={data.studentPortfolio} isAuthenticated={isAuthenticated} viewerKey={viewerKey} width={width} frameWidth={frameWidth} setFrameWidth={setFrameWidth} />
+      : data.studentPortfolio ? <StudentPortfolioView id={id} portfolio={data.studentPortfolio} isAuthenticated={isAuthenticated} viewerKey={viewerKey} width={width} frameWidth={frameWidth} setFrameWidth={setFrameWidth} />
       : data.assessorProfile ? <PublicAssessorProfile key={`${viewerKey}:${data.assessorProfile.id}`} profile={data.assessorProfile} />
       : profile ? <ScrollView contentContainerStyle={s.readOnlyContent}>
         <View testID="public-role-profile" style={s.identity}>
