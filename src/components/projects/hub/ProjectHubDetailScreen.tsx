@@ -2,6 +2,8 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
+import { ApiError } from '@/services/api';
+import { projectService } from '@/services/project.service';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { VerificationFinalResult } from '@/types/project-verification';
@@ -10,10 +12,10 @@ import { ds, verificationDate } from '@/components/projects/VerificationDossierU
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
 import { projectDisplayMembers } from '@/utils/project-members';
 import { useAuthStore } from '@/store/auth.store';
-import type { ProjectSpecialization } from '@/types/project';
+import type { ProjectDetail, ProjectSpecialization } from '@/types/project';
 import type { HubFile, HubMember, HubProject } from '@/types/project-hub';
 import { HubAction, HubIcon, HubModal, HubPanel, HubStatus, ProjectCover, hubColors as c, ui, type HubIconName } from './ProjectHubUI';
-import { BulletList, messageOf, openProjectUrl } from './ProjectHubFields';
+import { BulletList, messageOf, openProjectUrl, safeUrl } from './ProjectHubFields';
 import { ProjectOverviewModal } from './ProjectOverviewModal';
 import { ProjectOverviewHelp } from './ProjectOverviewHelp';
 import { overviewGuides, type OverviewGuideId } from '@/utils/project-overview-content';
@@ -43,12 +45,12 @@ const overviewTabs: { id: Tab; label: string; icon: HubIconName }[] = [
   { id: 'overview', label: 'Tổng quan', icon: 'folder' }, { id: 'members', label: 'Thành viên', icon: 'people' },
   { id: 'documents', label: 'Tài liệu', icon: 'document' }, { id: 'media', label: 'Hình ảnh & Video demo', icon: 'image' }, { id: 'settings', label: 'Cài đặt', icon: 'settings' }, { id: 'contribution', label: 'Đóng góp', icon: 'trophy' }, { id: 'insights', label: 'Git Insights', icon: 'chart' },
 ];
-export function ProjectHubDetailScreen() {
+export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean } = {}) {
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const projectId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { account } = useAuthStore();
   const [project, setProject] = useState<HubProject | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'members' || params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights' ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
+  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
   const [member, setMember] = useState<HubMember | null>(null), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), [mutationError, setMutationError] = useState('');
   const [imageFile, setImageFile] = useState<ProjectImageAsset | null>(null), [pickingImage, setPickingImage] = useState(false), [imageError, setImageError] = useState('');
@@ -63,15 +65,42 @@ export function ProjectHubDetailScreen() {
   const recruitmentDeadline = project?.recruitment?.deadline;
   const verificationKey = project?.id === projectId && (project?.isOwner || project?.isMember) && account?.id
     ? `${account.id}:${projectId}` : null;
-  const verificationResult = verificationKey && verification?.key === verificationKey ? verification.result : null;
+  const [externalDetails, setExternalDetails] = useState<ProjectDetail['externalDetails']>(null);
+  const [partnerResult, setPartnerResult] = useState<{ key: string; result: VerificationFinalResult } | null>(null);
+  const partnerKey = partner && account?.id && projectId ? `${account.id}:${projectId}` : null;
+  const verificationResult = partner ? (partnerKey && partnerResult?.key === partnerKey ? partnerResult.result : null) : verificationKey && verification?.key === verificationKey ? verification.result : null;
   const pendingVerificationId = verificationKey && pendingVerification?.key === verificationKey ? pendingVerification.id : undefined;
   const { width } = useWindowDimensions(); const compact = width < 800; const columns = width >= 1050;
   useFocusEffect(useCallback(() => {
-    const controller = new AbortController(); setLoading(true); setProject(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'settings' || params.tab === 'members' || params.tab === 'contribution' || params.tab === 'insights' ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
-    if (!projectId) { setLoading(false); setError('Không tìm thấy mã dự án.'); return () => controller.abort(); }
-    projectHubService.get(projectId, controller.signal).then(value => { if (!controller.signal.aborted) { setProject(value); if (value.specialization !== undefined) setSpecialization(value.specialization); } }).catch(cause => { if (!controller.signal.aborted) setError(messageOf(cause)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    const controller = new AbortController(); setLoading(true); setProject(null); setPartnerResult(null); setExternalDetails(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
+    if (!projectId || (partner && account?.role !== 1)) { setLoading(false); setError('Không tìm thấy mã dự án.'); return () => controller.abort(); }
+    const signal = controller.signal;
+    const load = partner ? projectHubService.partnerGet : projectHubService.get;
+    void load(projectId, signal).then(value => {
+      if (signal.aborted) return;
+      if (partner && (value.id?.toLowerCase() !== projectId.toLowerCase() || value.visibility !== 1 || ![0, 1, 2].includes(value.status))) throw new Error('Không tìm thấy dự án công khai.');
+      const visible = partner ? partnerPublicProject(value) : value;
+      setProject(visible);
+      if (value.specialization !== undefined) setSpecialization(value.specialization);
+      if (partner && partnerKey) {
+        // Only use the public verified-version endpoint for the finalized result, not its snapshot UI.
+        void projectHubService.partnerVerifiedVersion(projectId, signal).then(version => {
+          if (!signal.aborted && version.project?.id?.toLowerCase() === projectId.toLowerCase() && version.result?.status === 1 && version.result.finalizedAt) setPartnerResult({ key: partnerKey, result: version.result });
+        }).catch(cause => {
+          if (!signal.aborted && cause instanceof ApiError && ([401, 403].includes(cause.status ?? 0) || cause.code === 'PROJECT_NOT_FOUND')) {
+            setProject(null); setError('Dự án không còn khả dụng.');
+          }
+        });
+        void projectService.getProjectById(projectId, signal, false).then(legacy => {
+          if (!signal.aborted && legacy.id?.toLowerCase() === projectId.toLowerCase() && legacy.visibility === 1 && [0, 1, 2].includes(legacy.status)) {
+            setExternalDetails(legacy.externalDetails);
+            if (legacy.skills?.length) setProject(current => current && !current.technologies.length ? { ...current, technologies: legacy.skills.map(skill => skill.skillName) } : current);
+          }
+        }).catch(() => {});
+      }
+    }).catch(cause => { if (!signal.aborted) setError(messageOf(cause)); }).finally(() => { if (!signal.aborted) setLoading(false); });
     return () => { controller.abort(); imageRequest.current++; };
-  }, [projectId, account?.id, attempt, params.tab]));
+  }, [projectId, account?.id, attempt, params.tab, partner, partnerKey, account?.role]));
   useFocusEffect(useCallback(() => {
     setVerification(null);
     setPendingVerification(null);
@@ -156,7 +185,7 @@ export function ProjectHubDetailScreen() {
     } catch (cause) { setMutationError(messageOf(cause)); } finally { setBusy(false); }
   }
   if (loading) return <View style={styles.state}><ActivityIndicator color={c.primary} accessibilityLabel="Đang tải dự án" /><Text style={styles.muted}>Đang tải thông tin dự án…</Text></View>;
-  if (error || !project) return <View style={styles.state}><HubIcon name="folder" size={38} /><Text accessibilityRole="alert" style={ui.error}>{error || 'Dự án không còn khả dụng.'}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(value => value + 1)} /><HubAction compact title="Về dự án của tôi" variant="quiet" onPress={() => router.replace('/profile/projects' as never)} /></View>;
+  if (error || !project) return <View style={styles.state}><HubIcon name="folder" size={38} /><Text accessibilityRole="alert" style={ui.error}>{error || 'Dự án không còn khả dụng.'}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(value => value + 1)} /><HubAction compact title={partner ? "Về trang đối tác" : "Về dự án của tôi"} variant="quiet" onPress={() => router.replace((partner ? '/(company)/profile' : '/profile/projects') as never)} /></View>;
   const displayMembers = projectDisplayMembers(project, account?.profile?.id);
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3;
@@ -164,7 +193,7 @@ export function ProjectHubDetailScreen() {
   if (verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
   const deadlineOpen = !recruitmentDeadline || (recruitmentClock?.deadline === recruitmentDeadline &&
     Date.parse(recruitmentDeadline) > recruitmentClock.now);
-  const canApply = !project.isOwner && !project.isMember && (project.status === 0 || project.status === 1) &&
+  const canApply = !partner && !project.isOwner && !project.isMember && (project.status === 0 || project.status === 1) &&
     project.recruitment?.status === 1 && deadlineOpen;
   const actions = canApply ? <View style={styles.toolbarActions}>
       {canApply && <HubAction compact title="Ứng tuyển tham gia" icon="people" variant="primary" onPress={() => show('apply')} />}
@@ -172,8 +201,8 @@ export function ProjectHubDetailScreen() {
   const memberActions = project.isOwner ? <View style={styles.memberActions}>
     <HubAction compact title="Lời mời" icon={compact ? undefined : 'invite'} style={compact ? styles.memberActionCompact : undefined} onPress={() => show('requests')} />
   </View> : null;
-  return <View style={styles.screen}><DetailNavigation title={project.title} crumbs={[{ label: 'Hồ sơ', href: '/(tabs)/profile' }, { label: 'Dự án', href: '/profile/projects' }, { label: project.title }]} fallback="/profile/projects" /><ScrollView contentContainerStyle={[styles.page, compact && styles.compactPage]} showsVerticalScrollIndicator={false}>
-    <ProjectReceivedInvitation project={project} onChanged={refresh} />
+  return <View style={styles.screen}><DetailNavigation title={project.title} crumbs={partner ? [{ label: project.title }] : [{ label: 'Hồ sơ', href: '/(tabs)/profile' }, { label: 'Dự án', href: '/profile/projects' }, { label: project.title }]} fallback={partner ? '/(company)/profile' : '/profile/projects'} /><ScrollView contentContainerStyle={[styles.page, compact && styles.compactPage]} showsVerticalScrollIndicator={false}>
+    {!partner && <ProjectReceivedInvitation project={project} onChanged={refresh} />}
     <View testID="project-detail-hero" style={[styles.hero, compact && styles.heroCompact]}>
       <View style={[styles.heroCover, compact && { width: '100%' }]}>
         <ProjectCover url={project.logoUrl} title={project.title} height={compact ? 170 : 160} style={{ borderRadius: 10 }} />
@@ -191,13 +220,20 @@ export function ProjectHubDetailScreen() {
       {tab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} onManage={show} onSaved={saved} />}
       {tab === 'insights' && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} onOpenSettings={() => setTab('settings')} />}
       {tab === 'contribution' && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => show('complete')} onOpenSettings={() => setTab('settings')} />}
-      {tab === 'verification' && verificationResult && <VerificationResultPanel result={verificationResult} />}
-      {tab === 'overview' && <ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />}
+      {tab === 'verification' && verificationResult && <>{partner && <Text style={ui.muted}>Kết quả dựa trên phiên bản tại thời điểm thẩm định. Nội dung hiện tại có thể đã thay đổi.</Text>}<VerificationResultPanel result={verificationResult} /></>}
+      {tab === 'overview' && <><ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />
+        {partner && externalDetails && <HubPanel compact title="Thông tin thực hiện" icon="info">
+          {!!externalDetails.startDate && <Text style={styles.description}>Bắt đầu: {externalDetails.startDate}</Text>}
+          {!!externalDetails.endDate && <Text style={styles.description}>Kết thúc: {externalDetails.endDate}</Text>}
+          {!!externalDetails.submitterRole && <Text style={styles.description}>Vai trò người nộp: {externalDetails.submitterRole}</Text>}
+          {!!externalDetails.submitterContribution && <Text style={styles.description}>{externalDetails.submitterContribution}</Text>}
+          {externalDetails.members?.map((m, i) => <Text key={i} style={styles.description}>{m.name}{m.role ? ` · ${m.role}` : ''}</Text>)}
+        </HubPanel>}</>}
       {tab === 'documents' && <ProjectDocumentsPanel key={project.id} project={project} onAdd={() => void addResource('documents')} onUpdate={files => updateResources('documents', files)} busy={addingResource !== null} error={resourceError?.kind === 'documents' ? resourceError.message : ''} />}
       {tab === 'media' && <ProjectMediaPanel key={project.id} project={project} onAdd={() => void addResource('media')} onUpdate={files => updateResources('media', files)} busy={addingResource !== null} error={resourceError?.kind === 'media' ? resourceError.message : ''} />}
       {tab === 'members' && <HubPanel compact title={`Thành viên (${activeMembers.length})`} icon="people" action={!compact ? memberActions : undefined}>
         {compact && memberActions}
-        <ProjectGitMemberRows project={project} members={displayMembers} management={item => project.isOwner && item.userId !== project.creator.id && item.status === 0 ? <HubAction compact title="Quản lý" variant="quiet" onPress={() => setMember(item)} /> : null} />
+        {partner ? activeMembers.map(item => <View key={item.id} style={styles.member}><PersonAvatar person={item} size={32} /><View style={{ flex: 1 }}><Text style={styles.name}>{item.fullName}</Text><Text style={styles.muted}>{item.role}</Text></View></View>) : <ProjectGitMemberRows project={project} members={displayMembers} management={item => project.isOwner && item.userId !== project.creator.id && item.status === 0 ? <HubAction compact title="Quản lý" variant="quiet" onPress={() => setMember(item)} /> : null} />}
       </HubPanel>}
     </View><View style={[styles.sidebar, !columns && { width: '100%' }]}>
       <HubPanel compact title="Thông tin dự án" icon="info"><InfoRow icon="person" label="Chủ dự án"><View style={styles.creator}><PersonAvatar person={project.creator} size={22} /><Text style={[styles.infoValue, { flexShrink: 1 }]}>{project.creator.fullName}</Text></View></InfoRow><InfoRow icon="calendar" label="Ngày bắt đầu"><Text style={styles.infoValue}>{date(project.details.startDate)}</Text></InfoRow><InfoRow icon="calendar" label="Ngày kết thúc"><Text style={styles.infoValue}>{date(project.details.actualEndDate ?? null)}</Text></InfoRow><InfoRow icon="people" label="Thành viên"><Text style={styles.infoValue}>{activeMembers.length} thành viên</Text></InfoRow><InfoRow icon="clock" label="Cập nhật gần đây"><Text testID="project-last-updated" style={styles.infoValue}>{formatProjectUpdatedAt(project.updatedAt)}</Text></InfoRow>{specialization !== undefined && <InfoRow icon="tag" label="Chuyên ngành"><Text testID="project-specialization-value" style={styles.infoValue}>{specialization ? specialization.name : 'Chưa chọn chuyên ngành'}</Text></InfoRow>}<InfoRow icon="info" label="Trạng thái"><HubStatus compact status={project.status} /></InfoRow>{project.isOwner && <HubAction compact testID="project-specialization-trigger" title="Cập nhật chuyên ngành" icon="tag" onPress={() => show('specialization')} style={{ marginTop: 6 }} />}</HubPanel>
@@ -221,6 +257,28 @@ export function ProjectHubDetailScreen() {
     {member && <MemberRoleModal project={project} member={member} onSaved={saved} onClose={closeMember} />}
     {(modal === 'complete' || modal === 'delete' || modal === 'leave') && <HubModal wide={false} title={modal === 'delete' ? 'Xóa dự án?' : modal === 'leave' ? 'Rời dự án?' : 'Hoàn thành dự án?'} onClose={busy ? () => undefined : closeModal} footer={<><HubAction compact title="Hủy" onPress={closeModal} disabled={busy} /><HubAction compact title={modal === 'delete' ? 'Xóa dự án' : modal === 'leave' ? 'Xác nhận rời dự án' : 'Xác nhận hoàn thành'} variant={modal === 'complete' ? 'primary' : 'danger'} busy={busy} onPress={() => void confirm()} /></>}><Text style={styles.description}>{modal === 'delete' ? `Bạn đang xóa “${project.title}”. Dự án có lịch sử nghiệp vụ liên quan có thể không được phép xóa.` : modal === 'leave' ? 'Bạn sẽ không còn là thành viên hoạt động của dự án. Lịch sử tham gia vẫn được giữ.' : 'Dự án sẽ chuyển sang trạng thái hoàn thành và đóng tuyển thành viên.'}</Text>{!!mutationError && <Text accessibilityRole="alert" style={ui.error}>{mutationError}</Text>}</HubModal>}
   </View>;
+}
+
+function partnerPublicProject(project: HubProject): HubProject {
+  const details = project.details;
+  const normalize = (files: HubFile[] = []) => files.filter(file => safeUrl(file.url)).map(file => {
+    let name = file.name?.trim();
+    if (!name) {
+      try { name = decodeURIComponent(new URL(file.url).pathname.split('/').pop() || 'Tệp đính kèm'); }
+      catch { name = 'Tệp đính kèm'; }
+    }
+    return { ...file, name };
+  });
+  return {
+    ...project, isOwner: false, isMember: false, recruitment: null, myReview: null,
+    logoUrl: project.logoUrl && safeUrl(project.logoUrl) ? project.logoUrl : null,
+    technologies: project.technologies ?? [], members: (project.members ?? []).filter(member => member.status === 0),
+    details: {
+      ...details, description: details?.description ?? null, features: details?.features ?? [], results: details?.results ?? {},
+      documents: normalize(details?.documents), media: normalize(details?.media), links: (details?.links ?? []).filter(link => safeUrl(link.url)),
+      startDate: details?.startDate ?? null, actualEndDate: details?.actualEndDate ?? null, completedAt: details?.completedAt ?? null,
+    },
+  };
 }
 
 function ProjectOverview({ project, onReview, onEdit, editingDisabled }: { project: HubProject; onReview: () => void; onEdit: () => void; editingDisabled: boolean }) {

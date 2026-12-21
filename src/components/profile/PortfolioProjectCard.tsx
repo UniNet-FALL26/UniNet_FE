@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import { router } from 'expo-router';
+import { useDismissDetail } from '@/components/navigation/NavigationDismissContext';
 import type { PortfolioProject, ProfileTheme } from '@/types/portfolio';
 import { ProjectCard } from '@/components/projects/hub/ProjectCard';
 import { FullProjectImage } from '@/components/projects/hub/FullProjectImage';
@@ -13,19 +14,21 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
   project: PortfolioProject; width: DimensionValue; theme: ProfileTheme; thumbnail?: boolean; testID?: string; onNavigate?: () => void; reserveVerificationSpace?: boolean;
 }) {
   const editing = useProfileEditing();
+  const dismissDetail = useDismissDetail();
+  const closeBeforeNavigate = () => { onNavigate?.(); dismissDetail?.(); };
   const source = profileMedia(project.coverUrl);
   const role = typeof project.role === 'string' ? project.role.trim() : '';
   const completed = project.completedAt ? new Date(project.completedAt) : null;
   const date = completed && !Number.isNaN(completed.getTime()) ? completed.toLocaleDateString('vi-VN') : null;
   return <ProjectCard title={project.title} description={project.description} technologies={project.technologies} width={width} headingLevel={3} testID={testID}
-    onOpen={project.projectId && !thumbnail && !editing ? () => { onNavigate?.(); router.push({ pathname: '/group/[id]', params: { id: project.projectId! } }); } : undefined}
+    onOpen={project.projectId && !thumbnail && !editing ? () => { closeBeforeNavigate(); router.push({ pathname: '/group/[id]', params: { id: project.projectId! } }); } : undefined}
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     independentFooter footerStyle={styles.footer} footer={<>
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       <PortfolioProjectScore project={project} />
       <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
-        onNavigate?.();
+        closeBeforeNavigate();
         router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } });
       }} />
       {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
