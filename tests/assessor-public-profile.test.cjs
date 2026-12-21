@@ -10,7 +10,7 @@ function load(path, resolve) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const jsx = (type, props) => ({ type, props });
-  vm.runInNewContext(code, { exports, AbortController, require: name => name === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : resolve(name) });
+  vm.runInNewContext(code, { exports, AbortController, URL, require: name => name === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : resolve(name) });
   return exports;
 }
 
@@ -69,7 +69,7 @@ test('project assessor navigation loads the dedicated profile, without general o
   assert.equal(assessorView.props.profile, profile);
 });
 
-function renderCards(input) {
+function renderCards(input, options = {}) {
   const constants = load('src/constants/assessor-profile-sections.ts', () => ({}));
   const { AssessorProfileCards } = load('src/components/assessor/AssessorProfileCards.tsx', name => {
     if (name === 'react') return { useState: value => [value, () => {}] };
@@ -78,7 +78,7 @@ function renderCards(input) {
     if (name === '@/constants/colors') return { colors: {} };
     return {};
   });
-  return AssessorProfileCards({ profile: input, specializations: input.specializations, embedded: true });
+  return AssessorProfileCards({ profile: input, specializations: input.specializations, embedded: true, ...options });
 }
 
 function visibleText(node) {
@@ -100,4 +100,38 @@ test('read-only assessor cards tolerate missing assessor details and specializat
   assert.ok(text.includes('Giới thiệu chuyên môn'));
   assert.ok(!text.includes('Chuyên ngành thẩm định'));
   assert.ok(!text.includes('LinkedIn'));
+});
+
+test('assessor introduction exposes and displays years of experience including zero', () => {
+  const constants = load('src/constants/assessor-profile-sections.ts', () => ({}));
+  assert.ok(constants.assessorCardSection('bio', true).fields.some(([key]) => key === 'yearsOfExperience'));
+  assert.ok(!constants.assessorCardSection('work', true).fields.some(([key]) => key === 'yearsOfExperience'));
+  assert.match(visibleText(renderCards(profile, { summary: true, sections: ['bio'], onEdit() {} })), /0 năm/);
+  assert.match(visibleText(renderCards({ ...profile, assessorJson: { ...profile.assessorJson, yearsOfExperience: 8 } }, { summary: true, sections: ['bio'], onEdit() {} })), /8 năm/);
+});
+test('saving the introduction sends numeric years of experience and preserves the latest profile details', async () => {
+  const calls = [];
+  const constants = load('src/constants/assessor-profile-sections.ts', () => ({}));
+  const { assessorProfileService, profileSectionInput } = load('src/services/assessor-profile.service.ts', name =>
+    name === '@/constants/assessor-profile-sections' ? constants : name === '@/services/api' ? {
+      apiRequest: async (path, options) => { calls.push({ path, options }); return { profile }; },
+    } : {});
+  const values = { bio: profile.bio, jobTitle: profile.assessorJson.jobTitle, companyName: profile.assessorJson.companyName, yearsOfExperience: '8', address: profile.address };
+  const signal = new AbortController().signal;
+  await assessorProfileService.saveSection('bio', values, signal, true);
+  assert.deepEqual(calls.map(call => call.path), ['/profile/me', '/profile/assessor']);
+  assert.equal(calls[1].options.method, 'PUT');
+  assert.equal(calls[1].options.signal, signal);
+  const body = JSON.parse(calls[1].options.body);
+  assert.deepEqual(body.assessorJson, { ...profile.assessorJson, yearsOfExperience: 8 });
+  assert.equal(body.fullName, profile.fullName);
+  assert.equal(body.contactEmail, profile.contactEmail);
+  assert.equal(body.phone, profile.phone);
+  for (const invalid of ['-1', '81', '1.5', 'abc', '']) assert.throws(() => profileSectionInput(profile, 'bio', { ...values, yearsOfExperience: invalid }, true), /0 đến 80/);
+  for (const years of ['0', '80']) assert.equal(profileSectionInput(profile, 'bio', { ...values, yearsOfExperience: years }, true).assessorJson.yearsOfExperience, Number(years));
+  const emptyProfile = { ...profile, assessorJson: null };
+  const zeroValues = { bio: '', jobTitle: '', companyName: '', address: '', yearsOfExperience: '0' };
+  assert.equal(profileSectionInput(emptyProfile, 'bio', zeroValues, true).assessorJson.yearsOfExperience, 0);
+  assert.equal(profileSectionInput(emptyProfile, 'bio', zeroValues, true, true).assessorJson, null);
+  assert.equal(profileSectionInput(profile, 'bio', zeroValues, true, true).assessorJson.yearsOfExperience, 0);
 });

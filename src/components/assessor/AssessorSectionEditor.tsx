@@ -8,7 +8,7 @@ import { assessorCardSection, type AssessorProfileSection, type AssessorProfileS
 import type { AssessorProfile } from '@/services/assessor-profile.service';
 import { assessorStyles as shared } from './assessor-ui';
 
-type Props = { section: AssessorProfileSection; summary?: boolean; profile: AssessorProfile; onSave: (values: AssessorProfileSectionValues, signal: AbortSignal) => Promise<void>; onClose: () => void };
+type Props = { section: AssessorProfileSection; summary?: boolean; profile: AssessorProfile; onSave: (values: AssessorProfileSectionValues, signal: AbortSignal, clear?: boolean) => Promise<void>; onClose: () => void };
 const descriptions: Record<AssessorProfileSection, string> = {
   bio: 'Chia sẻ đôi nét về bản thân và định hướng của bạn.',
   contact: 'Thông tin để sinh viên và đối tác liên hệ với bạn.',
@@ -33,7 +33,7 @@ export function AssessorSectionEditor({ section, summary = false, profile, onSav
     if (!clear && config.fields.some(([key]) => key === 'yearsOfExperience') && (!/^\d+$/.test(draft.yearsOfExperience) || Number(draft.yearsOfExperience) > 80)) { setError('Số năm kinh nghiệm phải là số nguyên từ 0 đến 80.'); return; }
     const values = clear ? Object.fromEntries(config.fields.map(([key]) => [key, key === 'yearsOfExperience' ? '0' : ''])) : draft;
     const controller = new AbortController(); pending.current = controller; setBusy(true); setError('');
-    try { await onSave(values, controller.signal); if (!controller.signal.aborted) onClose(); }
+    try { await onSave(values, controller.signal, clear); if (!controller.signal.aborted) onClose(); }
     catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Chưa lưu được thông tin.'); }
     finally { pending.current = null; if (!controller.signal.aborted) setBusy(false); }
   };
@@ -55,6 +55,7 @@ export function AssessorSectionEditor({ section, summary = false, profile, onSav
               keyboardType={key === 'yearsOfExperience' ? 'number-pad' : key === 'phone' ? 'phone-pad' : key === 'contactEmail' ? 'email-address' : 'default'}
               autoCorrect={section === 'links' || key === 'contactEmail' ? false : undefined}
               autoCapitalize={section === 'links' || key === 'contactEmail' ? 'none' : 'sentences'} />
+            {key === 'yearsOfExperience' && <Text style={shared.muted}>Nhập số nguyên từ 0 đến 80.</Text>}
             {key === 'expertise' && <Text style={shared.muted}>Phân cách các lĩnh vực bằng dấu phẩy.</Text>}
             {section === 'links' && <Text style={shared.muted}>Nhập liên kết bắt đầu bằng https:// hoặc http://.</Text>}
           </View>)}

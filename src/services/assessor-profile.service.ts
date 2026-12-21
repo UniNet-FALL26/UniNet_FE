@@ -24,12 +24,13 @@ export type AssessorProfileInput = {
 };
 export type AssessorAccount = AuthAccount & { profile: AssessorProfile };
 const emptyDetails = (): AssessorDetails => ({ jobTitle: null, companyName: null, yearsOfExperience: 0, expertise: [], education: null, university: null, linkedInUrl: null, gitHubUrl: null, portfolioUrl: null });
-export function profileSectionInput(profile: AssessorProfile, section: AssessorProfileSection, values: AssessorProfileSectionValues, summary = false): AssessorProfileInput {
+export function profileSectionInput(profile: AssessorProfile, section: AssessorProfileSection, values: AssessorProfileSectionValues, summary = false, clear = false): AssessorProfileInput {
   const input: AssessorProfileInput = {
     fullName: profile.fullName, nickname: profile.nickname, avatarUrl: profile.avatarUrl ?? null, coverUrl: profile.coverUrl ?? null,
     bio: profile.bio, contactEmail: profile.contactEmail, phone: profile.phone, address: profile.address, assessorJson: profile.assessorJson ?? null,
   };
-  const details = { ...(profile.assessorJson ?? emptyDetails()) }; let changedDetails = false;
+  const details = { ...emptyDetails(), ...profile.assessorJson }; let changedDetails = false;
+  let hasExplicitYears = false;
   for (const [key] of assessorCardSection(section, summary).fields) {
     if (key === 'bio' || key === 'contactEmail' || key === 'phone' || key === 'address') input[key] = values[key].trim() || null;
     else {
@@ -37,12 +38,13 @@ export function profileSectionInput(profile: AssessorProfile, section: AssessorP
       if (key === 'yearsOfExperience') {
         if (!/^\d+$/.test(values[key]) || Number(values[key]) > 80) throw new Error('Số năm kinh nghiệm phải là số nguyên từ 0 đến 80.');
         details.yearsOfExperience = Number(values[key]);
+        hasExplicitYears = !clear;
       } else if (key === 'expertise') details.expertise = values[key].split(/[,\n]/).map(value => value.trim()).filter(Boolean);
       else details[key] = values[key].trim() || null;
     }
   }
   if (changedDetails) {
-    input.assessorJson = Object.values(details).some(value => Array.isArray(value) ? value.length > 0 : !!value) ? details : null;
+    input.assessorJson = hasExplicitYears || Object.values(details).some(value => Array.isArray(value) ? value.length > 0 : !!value) ? details : null;
   }
   const validated = input.assessorJson;
   if (validated) {
@@ -61,9 +63,9 @@ export const assessorProfileService = {
   get: (signal?: AbortSignal) => apiRequest<AssessorAccount>('/profile/me', { signal }),
   save: (input: AssessorProfileInput, signal?: AbortSignal) => apiRequest<AssessorAccount>('/profile/assessor', { method: 'PUT', body: JSON.stringify(input), signal, feedback: false }),
   clear: () => apiRequest<AssessorAccount>('/profile/assessor', { method: 'DELETE', feedback: false }),
-  saveSection: async (section: AssessorProfileSection, values: AssessorProfileSectionValues, signal?: AbortSignal, summary = false) => {
+  saveSection: async (section: AssessorProfileSection, values: AssessorProfileSectionValues, signal?: AbortSignal, summary = false, clear = false) => {
     const { profile } = await apiRequest<AssessorAccount>('/profile/me', { signal });
-    return apiRequest<AssessorAccount>('/profile/assessor', { method: 'PUT', body: JSON.stringify(profileSectionInput(profile, section, values, summary)), signal, feedback: false });
+    return apiRequest<AssessorAccount>('/profile/assessor', { method: 'PUT', body: JSON.stringify(profileSectionInput(profile, section, values, summary, clear)), signal, feedback: false });
   },
   saveName: async (fullName: string, signal?: AbortSignal) => {
     const { profile } = await apiRequest<AssessorAccount>('/profile/me', { signal });
