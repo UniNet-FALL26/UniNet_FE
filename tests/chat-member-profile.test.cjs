@@ -41,7 +41,7 @@ for (const routed of [false, true]) test(`member avatar and name open the correc
     assert.ok(identity, 'member identity is an accessible navigation target');
     assert.equal(identity.type, 'Pressable');
     assert.equal(identity.props.children[0].type, 'PersonAvatar');
-    assert.equal(identity.props.children[1].props.children[0].props.children, name);
+    assert.equal(identity.props.children[1].props.children[0].props.children, name === 'owner' ? 'owner (bạn)' : name);
     identity.props.onPress();
     const expected = ['push', { pathname: '/profile/view/[id]', params: { id: `profile-${name}`, source: 'community' } }];
     assert.deepEqual(events, routed ? [expected] : [['close'], expected]);

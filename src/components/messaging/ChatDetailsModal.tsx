@@ -52,7 +52,7 @@ export function ChatDetailsModal({ conversation, onClose, onChanged, onLeft, onO
             onPress={() => { if (!onSectionChange) onClose(); router.push({ pathname: '/profile/view/[id]', params: { id: member.person.profileId, source: 'community' } }); }}
             style={({ pressed }) => [s.memberIdentity, pressed && s.pressed]}>
             <PersonAvatar person={member.person} size={31} />
-            <View style={{ flex: 1, minWidth: 0 }}><Text style={s.memberName}>{member.person.fullName}</Text><Text style={s.muted}>{['Thành viên', 'Quản trị viên', 'Chủ nhóm'][member.role]}</Text></View>
+            <View style={{ flex: 1, minWidth: 0 }}><Text style={s.memberName}>{`${member.person.fullName}${member.person.accountId === account?.id ? ' (bạn)' : ''}`}</Text><Text style={s.muted}>{['Thành viên', 'Quản trị viên', 'Chủ nhóm'][member.role]}</Text></View>
           </Pressable>
           {conversation.myRole === 2 && member.person.accountId !== account?.id && <HubAction compact title="Quyền" disabled={busy} onPress={() => setRoleTarget(member)} />}
           {admin && member.person.accountId !== account?.id && member.role !== 2 && (conversation.myRole === 2 || member.role === 0) && <HubAction compact title="Xóa" variant="quiet" disabled={busy} onPress={() => { void run(() => messagingService.removeMember(conversation.id, member.person.accountId)); }} />}
