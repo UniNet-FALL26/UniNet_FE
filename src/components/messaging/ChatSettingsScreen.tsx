@@ -19,12 +19,18 @@ export function ChatSettingsScreen() {
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [focused, setFocused] = useState(true);
   const section = requestedSection && sections.includes(requestedSection) ? requestedSection as ChatSettingsSection : null;
   const messages = messageRoute(account?.role);
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: messages, params: { conversationId: id } });
   };
+
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
 
   useFocusEffect(useCallback(() => {
     if (!isAuthenticated || !id) return;
@@ -41,6 +47,7 @@ export function ChatSettingsScreen() {
   }, [id, isAuthenticated, attempt, chat.revision]));
 
   if (!isLoading && !isAuthenticated) return <Redirect href="/(auth)/login" />;
+  if (!focused) return null;
   return <HubPagePresentation.Provider value={page}>
     {conversation && conversation.id === id && !error ? <ChatDetailsModal
       conversation={conversation}

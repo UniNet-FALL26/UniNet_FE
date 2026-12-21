@@ -47,7 +47,16 @@ export function ChatDetailsModal({ conversation, onClose, onChanged, onLeft, onO
   const togglePin = () => { void run(() => messagingService.settings(conversation.id, !conversation.isPinned, conversation.mutedUntil)); };
   if (child === 'name') return <HubModal appearance="chat" dismissControl="back" compact wide={false} maxWidth={440} title="Đổi tên nhóm" icon="back" onClose={() => setChild(null)} footer={<HubAction compact title="Lưu thay đổi" busy={busy} disabled={!name.trim()} onPress={() => { void run(async () => { await messagingService.updateGroup(conversation.id, name.trim(), avatar); setChild(null); }); }} />}><Field compact label="Tên nhóm" value={name} onChange={setName} maxLength={150} />{!!error && <Text role="alert" style={s.error}>{error}</Text>}</HubModal>;
   if (child === 'members') return <HubModal appearance="chat" dismissControl="back" compact wide={false} maxWidth={480} title="Thành viên nhóm" icon="back" onClose={() => setChild(null)} footer={admin ? <HubAction compact title="Thêm thành viên" icon="invite" onPress={() => setChild('add')} /> : undefined}><View style={s.stack}>
-        {conversation.members.filter(member => !member.leftAt).map(member => <View key={member.person.accountId} style={s.member}><PersonAvatar person={member.person} size={31} /><View style={{ flex: 1 }}><Text style={s.memberName}>{member.person.fullName}</Text><Text style={s.muted}>{['Thành viên', 'Quản trị viên', 'Chủ nhóm'][member.role]}</Text></View>{conversation.myRole === 2 && member.person.accountId !== account?.id && <HubAction compact title="Quyền" disabled={busy} onPress={() => setRoleTarget(member)} />}{admin && member.person.accountId !== account?.id && member.role !== 2 && (conversation.myRole === 2 || member.role === 0) && <HubAction compact title="Xóa" variant="quiet" disabled={busy} onPress={() => { void run(() => messagingService.removeMember(conversation.id, member.person.accountId)); }} />}</View>)}
+        {conversation.members.filter(member => !member.leftAt).map(member => <View key={member.person.accountId} style={s.member}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Xem hồ sơ của ${member.person.fullName}`}
+            onPress={() => { if (!onSectionChange) onClose(); router.push({ pathname: '/profile/view/[id]', params: { id: member.person.profileId, source: 'community' } }); }}
+            style={({ pressed }) => [s.memberIdentity, pressed && s.pressed]}>
+            <PersonAvatar person={member.person} size={31} />
+            <View style={{ flex: 1, minWidth: 0 }}><Text style={s.memberName}>{member.person.fullName}</Text><Text style={s.muted}>{['Thành viên', 'Quản trị viên', 'Chủ nhóm'][member.role]}</Text></View>
+          </Pressable>
+          {conversation.myRole === 2 && member.person.accountId !== account?.id && <HubAction compact title="Quyền" disabled={busy} onPress={() => setRoleTarget(member)} />}
+          {admin && member.person.accountId !== account?.id && member.role !== 2 && (conversation.myRole === 2 || member.role === 0) && <HubAction compact title="Xóa" variant="quiet" disabled={busy} onPress={() => { void run(() => messagingService.removeMember(conversation.id, member.person.accountId)); }} />}
+        </View>)}
     {!!error && <Text role="alert" style={s.error}>{error}</Text>}
   </View></HubModal>;
   if (child === 'project') return <HubModal appearance="chat" dismissControl="back" compact wide={false} maxWidth={480} title="Dự án liên kết" icon="back" onClose={() => setChild(null)}><View style={s.stack}>{conversation.project ? <View style={{ gap: 9 }}><Text style={s.memberName}>{conversation.project.title}</Text><View style={s.buttons}><HubAction compact title="Xem dự án" icon="external" onPress={() => { if (!onSectionChange) onClose(); router.push({ pathname: '/group/[id]', params: { id: conversation.project!.id } }); }} />{admin && <HubAction compact title="Hủy liên kết" disabled={busy} onPress={() => { void run(() => messagingService.linkProject(conversation.id, null)); }} />}</View></View> : <>{admin ? <HubAction compact title="Liên kết dự án" icon="link" onPress={() => setChild('link')} /> : <Text style={s.muted}>Nhóm chưa liên kết dự án.</Text>}</>}{!!error && <Text role="alert" style={s.error}>{error}</Text>}</View></HubModal>;
@@ -123,6 +132,7 @@ function LinkChatProject({ conversation, onClose, onSaved, onOpenConversation }:
 
 
 const s = StyleSheet.create({
+  memberIdentity: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 8 },
   choice: { justifyContent: 'flex-start', minHeight: 44, gap: 10, backgroundColor: '#FFFFFF' },
   details: { gap: 16 }, identityCopy: { flex: 1, gap: 4, minWidth: 0 },
   groupIdentity: { alignItems: 'center', gap: 5, paddingBottom: 4 },
