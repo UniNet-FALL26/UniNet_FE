@@ -309,6 +309,8 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
     'expo-router': { router: {}, useFocusEffect() {}, useLocalSearchParams: () => ({ id: 'p' }) },
     'react-native': { ActivityIndicator: box, Pressable: box, ScrollView: box, StyleSheet: { create: v => v }, Text: box, View: box, useWindowDimensions: () => ({ width: 1200 }) },
     '@/components/navigation/DetailNavigation': { DetailNavigation: box },
+    '@/services/api': { ApiError: Error },
+    '@/services/project.service': { projectService: {} },
     '@/services/project-hub.service': { projectHubService: {} },
     '@/services/project-verification.service': { projectVerificationService: {} },
     '@/components/assessor/AssignmentDetailContent': loadReportContent(box),

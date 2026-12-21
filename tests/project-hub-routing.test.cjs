@@ -14,7 +14,7 @@ function renderRoute(file, params = {}, role = 0) {
     require: name => {
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
       if (name === 'expo-router') return { Redirect: 'Redirect', useLocalSearchParams: () => params };
-      if (name === '@/components/projects/hub/ProjectHubDetailScreen') return { ProjectHubDetailScreen: 'ProjectHubDetailScreen' };
+      if (name === '@/components/projects/hub/ProjectHubDetailScreen' || name === './ProjectHubDetailScreen') return { ProjectHubDetailScreen: 'ProjectHubDetailScreen' };
       if (name === '@/components/projects/hub/PartnerProjectDetailScreen') return { PartnerProjectDetailScreen: 'PartnerProjectDetailScreen' };
       if (name === '@/store/auth.store') return { useAuthStore: () => ({ account: { role } }) };
       throw new Error(`Unexpected route dependency: ${name}`);
@@ -59,4 +59,11 @@ test('workspace deep links preserve the project identity without restoring retir
 test('existing portfolio and notification detail links mount the new project screen', () => {
   assert.equal(renderRoute('src/app/group/[id].tsx').type, 'ProjectHubDetailScreen');
   assert.equal(renderRoute('src/app/group/[id].tsx', {}, 1).type, 'PartnerProjectDetailScreen');
+});
+
+test('partner details render the standard project detail screen in partner mode', () => {
+  const exports = {};
+  const code = ts.transpileModule(fs.readFileSync('src/components/projects/hub/PartnerProjectDetailScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  vm.runInNewContext(code, { exports, require: name => name === 'react/jsx-runtime' ? { jsx: (type, props) => ({ type, props }) } : { ProjectHubDetailScreen: 'ProjectHubDetailScreen' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(exports.PartnerProjectDetailScreen())), { type: 'ProjectHubDetailScreen', props: { partner: true } });
 });

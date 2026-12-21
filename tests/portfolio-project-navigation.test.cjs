@@ -17,11 +17,12 @@ function loadComponent(filename, resolve) {
   return exports;
 }
 
-function renderCard({ projectId = 'project / 123', thumbnail = false, editing = null, onNavigate, verification, role, completedAt } = {}) {
+function renderCard({ projectId = 'project / 123', thumbnail = false, editing = null, onNavigate, dismissDetail, verification, role, completedAt } = {}) {
   const navigations = [];
   const details = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
   const exports = loadComponent('PortfolioProjectCard', name => {
     if (name === './PortfolioProjectDetails') return details;
+    if (name.endsWith('/NavigationDismissContext')) return { useDismissDetail: () => dismissDetail };
     if (name === 'expo-router') return { router: { push: value => navigations.push(value) } };
     if (name.endsWith('/ProfileEditContext')) return { EditPhoto: 'EditPhoto', useProfileEditing: () => editing };
     if (name.endsWith('/profile-media')) return { profileMedia: () => null, isSampleLink: () => true };
@@ -158,4 +159,18 @@ test('portfolio cards display only the score supplied for that project, includin
     const score = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectScore');
     assert.equal(score.type(score.props)?.props.children.flat().join(''), expected);
   }
+});
+
+test('project and assessor links dismiss both the gallery and enclosing CV modal before navigation', () => {
+  const events = [];
+  const { card, navigations } = renderCard({
+    onNavigate: () => { assert.equal(navigations.length, events.length / 2); events.push('gallery'); },
+    dismissDetail: () => events.push('cv'),
+    verification: { status: 'Verified', assessor: { userId: 'assessor-id', fullName: 'Assessor' } },
+  });
+  card.props.onOpen();
+  const assessor = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectAssessor');
+  assessor.type(assessor.props).props.onPress({ stopPropagation() {} });
+  assert.deepEqual(events, ['gallery', 'cv', 'gallery', 'cv']);
+  assert.equal(navigations.length, 2);
 });
