@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const runtime = process.env.CODEX_PLAYWRIGHT_PATH || path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const { chromium } = require(runtime);
-const root = path.resolve('dist/assessor-detail-web');
+const root = path.resolve(process.env.ASSESSOR_DETAIL_TEST_ROOT || 'dist/assessor-detail-web');
 const liveOrigin = process.env.ASSESSOR_DETAIL_TEST_ORIGIN;
+const infoOnly = process.env.ASSESSOR_INFO_ONLY === '1';
 const server = http.createServer((req, res) => {
   let name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '');
   if (name.startsWith('assessor-assessments/')) name = 'assessor-assessments/[id]';
@@ -27,6 +28,13 @@ const server = http.createServer((req, res) => {
     const account = { id: 'user', email: 'fixture@example.com', role: 2, status: 1, profileComplete: true, profile };
     const rubric = { code: 'project', version: '1', passingScore: 65, criteria: Array.from({ length: 4 }, (_, i) => ({ code: `c${i}`, name: ['Vấn đề và yêu cầu', 'Kiến trúc và thiết kế', 'Chất lượng mã nguồn', 'Khả năng triển khai'][i], weight: 25 })), conditions: [{ code: 'demo', description: 'Có demo, sản phẩm hoặc tài liệu để kiểm tra' }] };
     const data = { project: { id: 'project', title: 'GreenSpace - Sustainable Living App', projectField: 'Environmental Technology', description: 'Ứng dụng giúp người dùng xây dựng thói quen sống xanh, theo dõi tác động môi trường và tham gia các hoạt động cộng đồng.', status: 2 }, assignment: { id: 'fixture', status: 1, assignedToUserId: profile.id, assignedAt: '2026-11-02T06:19:00Z', scheduledStartAt: '2026-11-02T08:00:00Z', meetingStartAt: '2026-11-02T08:00:00Z', meetingEndAt: '2026-11-02T09:00:00Z', completedAt: '2026-11-04T08:36:00Z' }, report: { findings: 'Dự án đáp ứng yêu cầu đánh giá.', recommendations: 'Bổ sung kiểm thử phân quyền và xử lý lỗi.', submittedAt: '2026-11-04T08:36:00Z', outcome: 1, assessment: { rubric, totalScore: 72, outcome: 1, scores: rubric.criteria.map(c => ({ code: c.code, score: 72, reason: 'Đã kiểm tra theo tài liệu dự án.', evidence: 'Báo cáo thử nghiệm.' })), conditions: [{ code: 'demo', passed: true, reason: 'Đã kiểm tra bản demo.' }] } }, evidenceModeration: null };
+    data.project.technologies = ['React', 'TypeScript', 'Node.js', 'Docker', 'PostgreSQL', 'GitHub'];
+    data.project.specialization = { name: 'Kỹ thuật phần mềm' };
+    data.project.details = {
+      features: ['Theo dõi thói quen', 'Thống kê hoạt động'],
+      results: { problem: 'Khó theo dõi thói quen sống xanh.', solution: 'Cung cấp công cụ theo dõi trực quan.', objectives: ['Xây dựng ứng dụng dễ sử dụng.'], achievements: ['Hoàn thành bản demo.'] },
+      startDate: '2026-10-01', documents: [{ name: 'Tài liệu dự án.pdf', url: 'https://example.com/document.pdf' }],
+    };
     for (let i = 2; i <= 4; i++) {
       rubric.conditions.push({ code: `condition-${i}`, description: `Required condition ${i}` });
       data.report.assessment.conditions.push({ code: `condition-${i}`, passed: true, reason: `Verified condition ${i}` });
@@ -57,6 +65,7 @@ const server = http.createServer((req, res) => {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(origin + '/assessor-assessments/fixture');
       await page.getByRole('heading', { name: 'Tổng điểm', exact: true }).waitFor();
+      if (!infoOnly) {
       const hero = page.getByRole('region', { name: 'Chi tiết thẩm định', exact: true });
       assert.equal(await hero.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)', 'Light, neutral project header');
       assert.equal(await page.getByRole('tab', { name: 'Minh chứng', exact: true }).count(), 0);
@@ -68,11 +77,30 @@ const server = http.createServer((req, res) => {
       await page.getByText('Khả năng triển khai', { exact: true }).waitFor();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}`);
       await page.screenshot({ path: path.join(output, `results-${width}.png`), fullPage: true });
+      }
       await page.getByRole('tab', { name: 'Thông tin', exact: true }).click();
       await page.getByRole('heading', { name: 'Giới thiệu dự án', exact: true }).waitFor();
       assert.equal(await page.getByText('Hạn báo cáo', { exact: true }).count(), 0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `info overflow at ${width}`);
+      const technologies = page.getByTestId('assessment-technology-item');
+      await technologies.last().waitFor();
+      await page.waitForFunction(() => {
+        const grid = document.querySelector('[data-testid="assessment-technology-grid"]');
+        const cards = [...document.querySelectorAll('[data-testid="assessment-technology-item"]')];
+        if (!grid || cards.length !== 6) return false;
+        const w = grid.getBoundingClientRect().width;
+        const columns = Math.min(5, Math.max(1, Math.floor((w + 8) / 128)));
+        return Math.abs(cards[0].getBoundingClientRect().width - Math.floor((w - (columns - 1) * 8) / columns)) <= 1;
+      });
+      const cards = await technologies.evaluateAll(items => items.map(item => { const rect = item.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width }; }));
+      assert.equal(cards.length, 6);
+      assert.ok(cards.every(card => Math.abs(card.width - cards[0].width) <= 1), 'Incomplete rows must have the same card width');
+      if (width === 1440) {
+        assert.equal(cards.filter(card => Math.abs(card.y - cards[0].y) <= 1).length, 5, 'Five technologies in desktop row');
+        assert.ok(cards[5].y > cards[0].y && Math.abs(cards[5].x - cards[0].x) <= 1, 'Sixth technology starts a new left-aligned row');
+      }
       await page.screenshot({ path: path.join(output, `info-${width}.png`), fullPage: true });
+      if (infoOnly) continue;
       await page.getByTestId('assessor-content').getByRole('tab', { name: 'Lịch làm việc', exact: true }).click();
       const schedule = page.getByRole('region', { name: 'Lịch và phòng thẩm định', exact: true });
       await schedule.waitFor();
@@ -82,6 +110,7 @@ const server = http.createServer((req, res) => {
       await page.getByRole('tab', { name: 'Nhật ký', exact: true }).click();
       await page.getByRole('heading', { name: 'Nhật ký thẩm định', exact: true }).waitFor();
     }
+    if (infoOnly) { assert.deepEqual(errors, []); console.log('PASS: responsive project info and equal-width technology cards'); return; }
     data.report = null; data.assignment.status = 0; data.assignment.completedAt = null;
     data.assignment.meetingEndAt = null; data.assessmentRubric = rubric;
     for (const width of [1440, 390, 320]) {
