@@ -65,3 +65,31 @@ test('service uses package filters and sends only backend slot timestamps', asyn
   assert.equal(calls[2].options.method, 'PUT');
   assert.deepEqual(JSON.parse(calls[2].options.body), { startAt: 'start', endAt: 'end' });
 });
+
+test('monthly meeting calendar splits 42 days into legal ranges and deduplicates slots', async () => {
+  const from = new Date('2026-12-01T17:00:00Z');
+  const to = new Date(from.getTime() + 42 * 86400000);
+  const slot = { startAt: '2026-12-20T01:00:00Z', endAt: '2026-12-20T02:00:00Z', remainingCapacity: 1 };
+  const calls = [];
+  const result = await rules.loadMeetingCalendar(async (start, end) => {
+    calls.push([start, end]);
+    return { timeZoneId: 'Asia/Ho_Chi_Minh', slots: [slot] };
+  }, from, to, new AbortController().signal);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][0], from.toISOString());
+  assert.equal(calls[0][1], calls[1][0]);
+  assert.equal(calls[1][1], to.toISOString());
+  for (const [start, end] of calls) assert.ok(Date.parse(end) - Date.parse(start) <= 31 * 86400000);
+  assert.equal(result.slots.length, 1);
+});
+
+test('calendar dots and selectable slots exclude past and full slots', () => {
+  const now = Date.parse('2026-12-20T02:00:00Z');
+  const slots = [
+    { startAt: '2026-12-20T01:00:00Z', remainingCapacity: 1 },
+    { startAt: '2026-12-20T03:00:00Z', remainingCapacity: 0 },
+    { startAt: '2026-12-20T04:00:00Z', remainingCapacity: 2 },
+  ];
+  assert.equal(rules.availableMeetingSlots(slots, now).length, 1);
+  assert.equal(rules.availableMeetingSlots(slots, now)[0], slots[2]);
+});

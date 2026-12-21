@@ -105,3 +105,27 @@ test('technology cards keep a fixed column width on incomplete rows and adapt to
     }
   } finally { measuredWidth = 0; }
 });
+
+test('assignment project information separates description and evidence from technology and membership', () => {
+  const data = base();
+  data.project.description = 'Project introduction';
+  data.project.technologies = ['React'];
+  data.project.specialization = { name: 'Software engineering' };
+  data.project.details = { description: 'Detailed description', features: ['Feature A'], startDate: '2026-12-01', results: { achievements: ['Result A'] }, documents: [{ name: 'Evidence.pdf', url: 'https://example.com/evidence.pdf' }] };
+  data.project.recruitment = { status: 1, description: 'Recruitment detail', positions: [] };
+  measuredWidth = 1000;
+  try {
+    const rendered = out.ProjectInformation({ data, onLinkError() {} });
+    const [main, sidebar] = rendered.props.children;
+    const mainText = text(main), sideText = text(sidebar);
+    for (const label of ['Project introduction', 'Detailed description', 'Feature A', 'Result A', 'Evidence.pdf']) {
+      assert.ok(mainText.includes(label), label);
+      assert.ok(!sideText.includes(label), label);
+    }
+    for (const label of ['React', 'Software engineering', '01/12/2026', 'Recruitment detail']) {
+      assert.ok(sideText.includes(label), label);
+      assert.ok(!mainText.includes(label), label);
+    }
+    assert.equal(rendered.props.style[1].flexDirection, 'row');
+  } finally { measuredWidth = 0; }
+});

@@ -185,7 +185,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
     } catch (cause) { setMutationError(messageOf(cause)); } finally { setBusy(false); }
   }
   if (loading) return <View style={styles.state}><ActivityIndicator color={c.primary} accessibilityLabel="Đang tải dự án" /><Text style={styles.muted}>Đang tải thông tin dự án…</Text></View>;
-  if (error || !project) return <View style={styles.state}><HubIcon name="folder" size={38} /><Text accessibilityRole="alert" style={ui.error}>{error || 'Dự án không còn khả dụng.'}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(value => value + 1)} /><HubAction compact title={partner ? "Về trang đối tác" : "Về dự án của tôi"} variant="quiet" onPress={() => router.replace((partner ? '/(company)/profile' : '/profile/projects') as never)} /></View>;
+  if (error || !project) return <View style={styles.state}><HubIcon name="folder" size={38} /><Text accessibilityRole="alert" style={ui.error}>{error || 'Dự án không còn khả dụng.'}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(value => value + 1)} /><HubAction compact title={partner ? "Về trang đối tác" : "Về dự án của tôi"} variant="quiet" onPress={() => router.canGoBack() ? router.back() : router.replace((partner ? '/(company)/profile' : '/profile/projects') as never)} /></View>;
   const displayMembers = projectDisplayMembers(project, account?.profile?.id);
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3;

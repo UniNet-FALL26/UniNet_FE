@@ -120,6 +120,8 @@ const origin = process.env.VERIFICATION_TEST_ORIGIN || 'http://localhost:8086';
     const status = page.getByRole('region', { name: 'Hồ sơ thẩm định', exact: true });
     const reserve = page.getByRole('button', { name: 'Xác nhận giữ lịch', exact: true });
     await calendar.waitFor();
+    const firstDay = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "numeric", month: "numeric", year: "numeric" }).format(new Date(slots[0].startAt));
+    await calendar.getByRole("button", { name: "Ngày " + firstDay, exact: true }).click();
     assert.equal(await reserve.isDisabled(), true);
     for (const width of [320, 375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
