@@ -15,7 +15,7 @@ export function assessorCardSection(section: AssessorProfileSection, summary = f
     ...assessorProfileSections.work.fields.filter(([key]) => key === 'jobTitle' || key === 'companyName' || key === 'yearsOfExperience'),
     assessorProfileSections.contact.fields[2],
   ] };
-  if (section === 'work') return { ...config, title: 'Kỹ năng chuyên môn', fields: [assessorProfileSections.work.fields[3]] };
+  if (section === 'work') return { ...config, title: 'Chuyên ngành', fields: [assessorProfileSections.work.fields[3]] };
   if (section === 'contact') return { ...config, fields: config.fields.filter(([key]) => key !== 'address') };
   return config;
 }

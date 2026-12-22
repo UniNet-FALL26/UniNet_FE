@@ -20,7 +20,7 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
   const [width, setWidth] = useState(0); const columns = !summary && width >= 700;
   const desktop = useWindowDimensions().width >= 1200;
   const d = profile.assessorJson;
-  const expertise = d?.expertise ?? (d === undefined && profile.major ? [profile.major] : []);
+  const expertise = specializations?.map(item => item.name) ?? [];
   const university = d?.university ?? (d === undefined ? profile.universityName : null);
   const specializationNames = [...new Set((specializations ?? []).map(item => item.name.trim()).filter(Boolean))];
   const work = assessorProfileSections.work, contact = assessorProfileSections.contact, education = assessorProfileSections.education;
@@ -29,7 +29,7 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
     {(sections ?? Object.keys(assessorProfileSections) as AssessorProfileSection[]).map(section => {
       const config = assessorCardSection(section, summary);
       return <View testID={`assessor-${summary ? 'summary' : 'card'}-${section}`} key={section} style={[s.card, columns && section !== 'bio' && s.half, summary && s.summaryCard]}>
-        <View style={[s.header, summary && s.summaryHeader]}><View style={[s.headingIcon, summary && s.summaryIcon, { backgroundColor: config.background }]}><SymbolView name={icons[section]} size={summary ? 17 : 21} tintColor={config.color} /></View><Text role="heading" aria-level={2} style={[s.title, summary && s.summaryTitle]}>{summary && section === 'work' ? 'Kỹ năng chuyên môn' : config.title}</Text>
+        <View style={[s.header, summary && s.summaryHeader]}><View style={[s.headingIcon, summary && s.summaryIcon, { backgroundColor: config.background }]}><SymbolView name={icons[section]} size={summary ? 17 : 21} tintColor={config.color} /></View><Text role="heading" aria-level={2} style={[s.title, summary && s.summaryTitle]}>{config.title}</Text>
           {onEdit && <Pressable accessibilityRole="button" accessibilityLabel={`Chỉnh sửa ${config.title}`} hitSlop={6} onPress={() => onEdit(section)} style={({ hovered, pressed }) => [s.edit, hovered && s.editHovered, pressed && s.pressed]}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={17} tintColor={colors.primary} /></Pressable>}
         </View>
         {section === 'bio' && <View style={s.fields}><Text selectable numberOfLines={summary ? 4 : undefined} style={[s.bio, !profile.bio && s.empty]}>{profile.bio || (onEdit ? 'Thêm vài dòng giới thiệu về bản thân và kinh nghiệm của bạn.' : 'Chưa có giới thiệu.')}</Text>{summary && <>
@@ -46,7 +46,7 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
         </View>}
         {section === 'work' && <View style={s.fields}>
           {!summary && <>{row('Chức danh', d?.jobTitle, icons.work, work)}{row('Công ty', d?.companyName, { ios: 'building.2.fill', android: 'business', web: 'business' }, work)}{row('Kinh nghiệm', d && Number.isFinite(d.yearsOfExperience) ? `${d.yearsOfExperience} năm` : null, { ios: 'clock.fill', android: 'history', web: 'history' }, work)}</>}
-          {(onEdit || expertise.length > 0) && <View style={!summary && s.expertise}>{!summary && <Text style={s.fieldLabel}>Lĩnh vực chuyên môn</Text>}{expertise.length ? <View style={s.tags}>{expertise.map((value, index) => <View key={`${value}-${index}`} style={s.tag}><Text style={s.tagLabel}>{value}</Text></View>)}</View> : <Text style={s.empty}>Chưa cập nhật</Text>}</View>}
+          {onEdit && <View style={!summary && s.expertise}>{!summary && <Text style={s.fieldLabel}>Chuyên ngành</Text>}{expertise.length ? <View style={s.tags}>{expertise.map((value, index) => <View key={`${value}-${index}`} style={s.tag}><Text style={s.tagLabel}>{value}</Text></View>)}</View> : <Text style={s.empty}>{specializations === undefined ? 'Chưa tải được chuyên ngành. Mở chỉnh sửa để thử lại.' : 'Chưa chọn chuyên ngành'}</Text>}</View>}
         </View>}
         {section === 'education' && <View style={s.fields}>{row('Trình độ học vấn', d?.education, icons.education, education)}{row('Trường đại học', university, { ios: 'building.columns.fill', android: 'account_balance', web: 'account_balance' }, education)}</View>}
         {section === 'links' && <View style={s.links}>{linkFields.map(link => {
@@ -60,7 +60,7 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
         })}</View>}
       </View>;
     })}
-    {specializationNames.length > 0 && <View testID="assessor-card-specializations" style={[s.card, columns && s.half]}>
+    {!onEdit && specializationNames.length > 0 && <View testID="assessor-card-specializations" style={[s.card, columns && s.half]}>
       <View style={s.header}><View style={[s.headingIcon, { backgroundColor: work.background }]}><SymbolView name={icons.education} size={21} tintColor={work.color} /></View><Text role="heading" aria-level={2} style={s.title}>Chuyên ngành thẩm định</Text></View>
       <View style={s.tags}>{specializationNames.map(name => <View key={name} style={s.tag}><Text style={s.tagLabel}>{name}</Text></View>)}</View>
     </View>}

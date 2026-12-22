@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { SymbolView } from 'expo-symbols';
 import { authStore, useAuthStore } from '@/store/auth.store';
-import { assessorProfileService, type AssessorProfile as ExpertProfile } from '@/services/assessor-profile.service';
+import { assessorProfileService, preserveExpertise, type AssessorProfile as ExpertProfile } from '@/services/assessor-profile.service';
 import { AssessorSectionEditor } from '@/components/assessor/AssessorSectionEditor';
 import { AssessorProfileContent } from '@/components/assessor/AssessorProfileContent';
 import type { AssessorProfileSection, AssessorProfileSectionValues } from '@/constants/assessor-profile-sections';
@@ -30,7 +30,7 @@ export default function AssessorProfileScreen() {
   useLayoutEffect(() => { identity.current = owner; }, [owner]);
   useFocusEffect(useCallback(() => {
     if (!owner) return; const controller = new AbortController(); setError('');
-    assessorProfileService.get(controller.signal).then(result => { if (!controller.signal.aborted) setLoaded({ owner, profile: result.profile }); }).catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Chưa tải được hồ sơ.'); });
+    assessorProfileService.get(controller.signal).then(result => assessorProfileService.withSpecializations(result, controller.signal)).then(result => { if (!controller.signal.aborted) setLoaded({ owner, profile: result.profile }); }).catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Chưa tải được hồ sơ.'); });
     return () => controller.abort();
   // Retrying restarts the focused request.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -42,12 +42,18 @@ export default function AssessorProfileScreen() {
     const owner = account?.id; if (!owner) return;
     const result = await assessorProfileService.saveSection(section, values, signal, summary, clear);
     if (signal.aborted || !alive.current || identity.current !== owner) return;
-    setLoaded({ owner, profile: result.profile }); authStore.updateAccount(result);
+    authStore.updateAccount(result);
+    const fresh = await assessorProfileService.withSpecializations(result, signal);
+    if (!signal.aborted && alive.current && identity.current === owner) setLoaded({ owner, profile: fresh.profile });
   };
   const saveName = async (fullName: string, signal: AbortSignal) => {
     const owner = account?.id; if (!owner) return;
     const result = await assessorProfileService.saveName(fullName, signal);
-    if (!signal.aborted && alive.current && identity.current === owner) { setLoaded({ owner, profile: result.profile }); authStore.updateAccount(result); }
+    if (!signal.aborted && alive.current && identity.current === owner) {
+      authStore.updateAccount(result);
+      const fresh = await assessorProfileService.withSpecializations(result, signal);
+      if (!signal.aborted && alive.current && identity.current === owner) setLoaded({ owner, profile: fresh.profile });
+    }
   };
   const choosePhoto = async (target: 'avatarUrl' | 'coverUrl') => {
     const owner = account?.id; if (!owner || !data || choosing.current || photo) return;
@@ -66,9 +72,13 @@ export default function AssessorProfileScreen() {
     const updated = await assessorProfileService.save({
       fullName: current.fullName, nickname: current.nickname, bio: current.bio, contactEmail: current.contactEmail, phone: current.phone, address: current.address,
       avatarUrl: target === 'avatarUrl' ? url : current.avatarUrl ?? null,
-      coverUrl: target === 'coverUrl' ? url : current.coverUrl ?? null, assessorJson: current.assessorJson ?? null,
+      coverUrl: target === 'coverUrl' ? url : current.coverUrl ?? null, assessorJson: preserveExpertise(current.assessorJson),
     }, signal);
-    if (!signal.aborted && alive.current && identity.current === owner) { setLoaded({ owner, profile: updated.profile }); authStore.updateAccount(updated); }
+    if (!signal.aborted && alive.current && identity.current === owner) {
+      authStore.updateAccount(updated);
+      const fresh = await assessorProfileService.withSpecializations(updated, signal);
+      if (!signal.aborted && alive.current && identity.current === owner) setLoaded({ owner, profile: fresh.profile });
+    }
   };
   return <View style={shared.page} testID="assessor-profile-page">
     {!wide && <View testID="assessor-profile-header" style={s.mobileHeader}><View style={s.headerSpacer} /><View style={[s.headerActions, compactHeader && s.compactHeaderActions]}>

@@ -14,7 +14,7 @@ export function AssessorProfileContent({ profile, accountEmail, joinedAt, onEdit
   return <View testID="assessor-profile-content" style={[s.content, desktop && s.desktop]}>
     <AssessorProfileTabs active={active} onChange={setActive} />
     <View role="tabpanel" accessibilityLabel={assessorProfileTabs.find(tab => tab.id === active)?.label}>
-      {active === 'about' && <AssessorProfileCards profile={profile} accountEmail={accountEmail} joinedAt={joinedAt} summary embedded sections={['bio', 'work', 'contact', 'education', 'links']} onEdit={onEdit} />}
+      {active === 'about' && <AssessorProfileCards profile={profile} specializations={profile.specializations} accountEmail={accountEmail} joinedAt={joinedAt} summary embedded sections={['bio', 'work', 'contact', 'education', 'links']} onEdit={onEdit} />}
       {active === 'posts' && <AssessorProfilePosts profileId={profile.id} />}
       {active === 'saved' && <CompanyProfilePostsLiked />}
     </View>

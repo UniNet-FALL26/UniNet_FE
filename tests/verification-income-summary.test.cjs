@@ -49,7 +49,8 @@ const { ProjectVerificationSummary } = load('src/components/projects/hub/Project
 });
 test('Hub summary uses assessment status independently of project status or score threshold', () => {
   for (const [verification, label, score] of [
-    [null, 'Chưa thẩm định', null],
+    [undefined, 'Chưa có thông tin thẩm định', null],
+    [null, 'Chưa có thông tin thẩm định', null],
     [{ status: 'Pending', totalScore: null }, 'Chờ thẩm định', null],
     [{ status: 'Failed', totalScore: 85 }, 'Không đạt thẩm định', '85'],
     [{ status: 1, totalScore: 0 }, 'Đạt thẩm định', '0'],
@@ -62,6 +63,11 @@ test('Hub summary uses assessment status independently of project status or scor
     assert.equal(copy.includes('Điểm thẩm định:'), score !== null);
     if (score !== null) assert.ok(copy.includes(score));
   }
+});
+test('Hub summary renders the actual score and verified date without any report or snapshot', () => {
+  const copy = strings(ProjectVerificationSummary({ project: { verification: { status: 1, totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z' } } })).join(' ');
+  assert.match(copy, /78\s*\/100/);
+  assert.match(copy, /22\/12\/2026/);
 });
 
 test('missing historical commission snapshot gets actionable Vietnamese report error', () => {
