@@ -19,7 +19,7 @@ export type VerificationDocumentType = 0 | 1 | 2 | 3 | 4 | 5;
 export type CompanyJobSkill = { skillId: string | null; name: string; category: number | null; requirementType: JobSkillRequirementType; iconUrl: string | null };
 export type CompanyJobBenefit = { title: string; description: string; icon?: string };
 export type CompanyJob = {
-  id: string; title: string; workType: CompanyJobWorkType; employmentType: CompanyJobEmploymentType; jobField: string; minSalaryVnd: number | null; maxSalaryVnd: number | null;
+  id: string; title: string; workType: CompanyJobWorkType | null; employmentType: CompanyJobEmploymentType | null; jobField: string | null; minSalaryVnd: number | null; maxSalaryVnd: number | null;
   location: string | null; description: string | null; status: CompanyJobStatus; startAt: string | null; deadline: string | null;
   responsibilities: string[]; requiredQualifications: string[]; preferredQualifications: string[]; projectAreas: string[];
   skills: CompanyJobSkill[]; benefits: CompanyJobBenefit[]; applicantCount: number; viewCount: number; createdAt: string; updatedAt: string;
@@ -32,8 +32,8 @@ export type CompanyApplicant = {
   applicationRound: number;
 };
 export type CompanyJobInput = {
-  title: string; workType: CompanyJobWorkType; employmentType: CompanyJobEmploymentType; jobField: string; minSalaryVnd: number | null; maxSalaryVnd: number | null;
-  location: string; description: string; startAt: string | null; deadline: string; status: Exclude<CompanyJobStatus, 3>;
+  title: string; workType: CompanyJobWorkType | null; employmentType: CompanyJobEmploymentType | null; jobField: string | null; minSalaryVnd: number | null; maxSalaryVnd: number | null;
+  location: string | null; description: string | null; startAt: string | null; deadline: string | null; status: Exclude<CompanyJobStatus, 3>;
   requiredQualifications: string[]; preferredQualifications: string[]; projectAreas: string[];
   skills: { skillId?: string; name?: string; requirementType: JobSkillRequirementType }[]; benefits: CompanyJobBenefit[];
 };

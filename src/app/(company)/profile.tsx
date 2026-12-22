@@ -682,19 +682,13 @@ export default function CompanyProfile({
                             <Text style={s.jobTitle}>{job.title}</Text>
                             <Text style={s.helper}>
                               {
-                                companyJobEmploymentTypeLabel[
-                                  job.employmentType
-                                ]
+                                (job.employmentType == null ? 'Chưa cập nhật' : companyJobEmploymentTypeLabel[job.employmentType])
                               }{" "}
                               · {job.jobField || "Chưa cập nhật lĩnh vực"}
                             </Text>
                             <Text style={s.helper}>
                               {job.location || "Chưa có địa điểm"} ·{" "}
-                              {job.workType === 0
-                                ? "Tại văn phòng"
-                                : job.workType === 1
-                                  ? "Kết hợp"
-                                  : "Từ xa"}
+                              {job.workType == null ? "Chưa cập nhật" : job.workType === 0 ? "Tại văn phòng" : job.workType === 1 ? "Kết hợp" : "Từ xa"}
                             </Text>
                           </View>
                           <Tag tone="green">Đã đăng</Tag>

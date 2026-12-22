@@ -93,11 +93,13 @@ export function PageTitle({
 export function Card({
   children,
   style,
+  disabled = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
 }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  return <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.card, style, disabled && { opacity: 0.68 }]}>{children}</View>;
 }
 
 export function SectionTitle({

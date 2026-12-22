@@ -34,7 +34,7 @@ export function ProjectReceivedInvitation({ project, onChanged }: { project: Hub
     } catch (cause) { if (active()) setError(messageOf(cause)); }
     finally { if (active()) { locked.current = false; setBusy(false); } }
   }
-  if (!invitation && !error) return null;
+  if (account?.role === 1 || (!invitation && !error)) return null;
   return <HubPanel compact title="Lời mời tham gia dự án" icon="invite">
     {invitation && <><Text style={ui.muted}>Bạn được mời tham gia với vị trí: {invitation.role}.</Text>
       {!!invitation.message && <Text style={ui.muted}>{invitation.message}</Text>}
