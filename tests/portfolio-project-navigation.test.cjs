@@ -43,14 +43,14 @@ test('student role and completion date are last in the footer with or without ve
   }
 });
 
-test('profile cards display the supplied verification outcome in Vietnamese', () => {
+test('profile cards display the achieved badge only for verified linked projects', () => {
   for (const [projectId, status, expected] of [
     ['project-id', 1, 'Đạt thẩm định'],
     ['project-id', 'Verified', 'Đạt thẩm định'],
-    ['project-id', 'Pending', 'Chờ thẩm định'],
-    ['project-id', 'Failed', 'Không đạt'],
+    ['project-id', 'Pending', undefined],
+    ['project-id', 'Failed', undefined],
     ['project-id', 'InsufficientEvidence', undefined],
-    ['project-id', 'Cancelled', 'Đã hủy'],
+    ['project-id', 'Cancelled', undefined],
     ['project-id', undefined, undefined],
     [null, 1, undefined],
   ]) {
@@ -60,7 +60,7 @@ test('profile cards display the supplied verification outcome in Vietnamese', ()
     const rendered = badge.type(badge.props);
     const [logo, label] = rendered?.props.children ?? [];
     assert.equal(label?.props.children, expected);
-    assert.equal(logo?.type === 'Image', status === 'Verified');
+    assert.equal(logo?.type === 'Image', expected === 'Đạt thẩm định');
   }
 });
 
@@ -150,7 +150,8 @@ test('gallery reserves verification space across multi-column rows containing a 
 test('portfolio cards display only the score supplied for that project, including zero', () => {
   for (const [verification, expected] of [
     [{ status: 'Verified', totalScore: 80 }, 'Điểm thẩm định: 80/100'],
-    [{ status: 'Failed', totalScore: 0 }, 'Điểm thẩm định: 0/100'],
+    [{ status: 'Verified', totalScore: 0 }, 'Điểm thẩm định: 0/100'],
+    [{ status: 'Failed', totalScore: 0 }, undefined],
     [{ status: 'Failed', totalScore: null }, undefined],
     [{ status: 'Verified' }, undefined],
     [undefined, undefined],
@@ -159,6 +160,33 @@ test('portfolio cards display only the score supplied for that project, includin
     const score = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectScore');
     assert.equal(score.type(score.props)?.props.children.flat().join(''), expected);
   }
+});
+
+test('verified date is separate from completion date and uses Vietnam time, without guessing explicit null', () => {
+  const finalizedAt = '2026-12-20T18:00:00Z';
+  const verifiedAt = '2026-12-21T18:00:00Z';
+  for (const [verification, expected] of [
+    [{ status: 'Verified', finalizedAt, verifiedAt }, 'Ngày đạt thẩm định: 22/12/2026'],
+    [{ status: 1, finalizedAt }, 'Ngày đạt thẩm định: 21/12/2026'],
+    [{ status: 'Verified', finalizedAt, verifiedAt: null }, undefined],
+    [{ status: 'Verified', finalizedAt, verifiedAt: 'invalid' }, undefined],
+    [{ status: 'Failed', verifiedAt }, undefined],
+    [{ status: 'Pending', verifiedAt }, undefined],
+    [{ status: 'Cancelled', verifiedAt }, undefined],
+    [undefined, undefined],
+  ]) {
+    const { card } = renderCard({ verification, completedAt: '2026-12-15T03:00:00Z' });
+    const date = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectVerifiedDate');
+    assert.equal(date.type(date.props)?.props.children.flat().join(''), expected);
+  }
+});
+
+test('latest summary statuses distinguish project lifecycle from assessment status', () => {
+  const { verificationStatus } = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
+  for (const [status, expected] of [[0,'pending'], [1,'verified'], [2,'failed'], [3,'cancelled'], ['Pending','pending'], ['Verified','verified'], ['Failed','failed'], ['Cancelled','cancelled'], ['other','unknown']]) {
+    assert.equal(verificationStatus({ status, totalScore: 99 }), expected);
+  }
+  assert.equal(verificationStatus(null), 'none');
 });
 
 test('project and assessor links dismiss both the gallery and enclosing CV modal before navigation', () => {

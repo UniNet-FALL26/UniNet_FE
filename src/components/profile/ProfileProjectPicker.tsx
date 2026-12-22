@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensio
 import { colors } from '@/constants/colors';
 import { portfolioService } from '@/services/portfolio.service';
 import type { PortfolioProject } from '@/types/portfolio';
-import { isVerifiedProject, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
+import { isVerifiedProject, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge, PortfolioProjectVerifiedDate } from './PortfolioProjectDetails';
 import { router } from 'expo-router';
 import { HubAction, HubIcon, HubModal, ProjectCover } from '@/components/projects/hub/ProjectHubUI';
 
@@ -66,6 +66,7 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh 
           {isVerifiedProject(project) && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 4 }}>
             <PortfolioProjectVerificationBadge project={project} />
             <PortfolioProjectScore project={project} />
+            <PortfolioProjectVerifiedDate project={project} />
             <PortfolioProjectAssessor project={project} onOpen={userId => {
               onClose();
               router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } });

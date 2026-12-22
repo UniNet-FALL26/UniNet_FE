@@ -55,6 +55,7 @@ export interface AssessorMeeting { roomName?: string | null; assignmentId: strin
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
 
 const reportErrors: Record<string, string> = {
+  VERIFICATION_COMMISSION_SNAPSHOT_MISSING: 'Giao dịch lịch sử chưa có thông tin hoa hồng. Vui lòng liên hệ bộ phận kế toán để đối soát.',
   INVALID_CANCEL_REASON: 'Lý do hủy phải có từ 1 đến 2.000 ký tự.',
   ASSIGNMENT_CONFLICT: 'Phân công vừa thay đổi. Vui lòng tải lại và kiểm tra trạng thái.',
   ASSIGNMENT_NOT_FOUND: 'Không tìm thấy phân công thẩm định hoặc bạn không còn được phân công.',

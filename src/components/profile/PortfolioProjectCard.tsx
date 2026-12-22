@@ -6,7 +6,7 @@ import { ProjectCard } from '@/components/projects/hub/ProjectCard';
 import { FullProjectImage } from '@/components/projects/hub/FullProjectImage';
 import { HubIcon, hubColors as c } from '@/components/projects/hub/ProjectHubUI';
 import { EditPhoto, useProfileEditing } from './ProfileEditContext';
-import { PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
+import { PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge, PortfolioProjectVerifiedDate } from './PortfolioProjectDetails';
 import { isSampleLink, profileMedia } from './profile-media';
 import { PortfolioLink } from './templates/developer-modern/PortfolioPrimitives';
 
@@ -27,6 +27,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     independentFooter footerStyle={styles.footer} footer={<>
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       <PortfolioProjectScore project={project} />
+      <PortfolioProjectVerifiedDate project={project} />
       <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
         closeBeforeNavigate();
         router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } });

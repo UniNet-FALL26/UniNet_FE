@@ -1,10 +1,38 @@
 import { Image, Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
-import type { PortfolioProject } from '@/types/portfolio';
+import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
+
+export function verificationStatus(verification?: PortfolioProjectVerification | null) {
+  if (!verification) return 'none';
+  switch (verification.status) {
+    case 0: case 'Pending': return 'pending';
+    case 1: case 'Verified': return 'verified';
+    case 2: case 'Failed': return 'failed';
+    case 3: case 'Cancelled': return 'cancelled';
+    default: return 'unknown';
+  }
+}
+
+export function formatVerificationDate(value?: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+  }) : null;
+}
+
+export function verifiedDate(verification?: PortfolioProjectVerification | null) {
+  if (!verification || verificationStatus(verification) !== 'verified') return null;
+  return formatVerificationDate(verification.verifiedAt === undefined ? verification.finalizedAt : verification.verifiedAt);
+}
 
 export function isVerifiedProject(project: PortfolioProject) {
-  const status = project.verification?.status;
-  return !!project.projectId && (status === 1 || status === 'Verified');
+  return !!project.projectId && verificationStatus(project.verification) === 'verified';
+}
+
+export function PortfolioProjectVerifiedDate({ project }: { project: PortfolioProject }) {
+  const date = isVerifiedProject(project) ? verifiedDate(project.verification) : null;
+  return date ? <Text style={styles.assessor}>Ngày đạt thẩm định: {date}</Text> : null;
 }
 
 export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {

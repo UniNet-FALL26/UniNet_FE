@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { formatVerificationDate, verificationStatus, verifiedDate } from '@/components/profile/PortfolioProjectDetails';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { ApiError } from '@/services/api';
 import { projectService } from '@/services/project.service';
@@ -220,7 +221,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       {tab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} onManage={show} onSaved={saved} />}
       {tab === 'insights' && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} onOpenSettings={() => setTab('settings')} />}
       {tab === 'contribution' && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => show('complete')} onOpenSettings={() => setTab('settings')} />}
-      {tab === 'verification' && verificationResult && <>{partner && <Text style={ui.muted}>Kết quả dựa trên phiên bản tại thời điểm thẩm định. Nội dung hiện tại có thể đã thay đổi.</Text>}<VerificationResultPanel result={verificationResult} /></>}
+      {tab === 'verification' && verificationResult && <>{partner && <Text style={ui.muted}>Báo cáo của lần đạt thẩm định gần nhất, dựa trên phiên bản tại thời điểm thẩm định. Nội dung và kết quả của lần thẩm định hiện tại có thể khác.</Text>}<VerificationResultPanel result={verificationResult} /></>}
       {tab === 'overview' && <><ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />
         {partner && externalDetails && <HubPanel compact title="Thông tin thực hiện" icon="info">
           {!!externalDetails.startDate && <Text style={styles.description}>Bắt đầu: {externalDetails.startDate}</Text>}
@@ -237,6 +238,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       </HubPanel>}
     </View><View style={[styles.sidebar, !columns && { width: '100%' }]}>
       <HubPanel compact title="Thông tin dự án" icon="info"><InfoRow icon="person" label="Chủ dự án"><View style={styles.creator}><PersonAvatar person={project.creator} size={22} /><Text style={[styles.infoValue, { flexShrink: 1 }]}>{project.creator.fullName}</Text></View></InfoRow><InfoRow icon="calendar" label="Ngày bắt đầu"><Text style={styles.infoValue}>{date(project.details.startDate)}</Text></InfoRow><InfoRow icon="calendar" label="Ngày kết thúc"><Text style={styles.infoValue}>{date(project.details.actualEndDate ?? null)}</Text></InfoRow><InfoRow icon="people" label="Thành viên"><Text style={styles.infoValue}>{activeMembers.length} thành viên</Text></InfoRow><InfoRow icon="clock" label="Cập nhật gần đây"><Text testID="project-last-updated" style={styles.infoValue}>{formatProjectUpdatedAt(project.updatedAt)}</Text></InfoRow>{specialization !== undefined && <InfoRow icon="tag" label="Chuyên ngành"><Text testID="project-specialization-value" style={styles.infoValue}>{specialization ? specialization.name : 'Chưa chọn chuyên ngành'}</Text></InfoRow>}<InfoRow icon="info" label="Trạng thái"><HubStatus compact status={project.status} /></InfoRow>{project.isOwner && <HubAction compact testID="project-specialization-trigger" title="Cập nhật chuyên ngành" icon="tag" onPress={() => show('specialization')} style={{ marginTop: 6 }} />}</HubPanel>
+      <ProjectVerificationSummary project={project} />
       <ProjectTechnologiesCard key={project.id} project={project} canEdit={project.isOwner} onSaved={saved} />
       <HubPanel compact title="Liên kết" icon="link" style={{ paddingRight: project.isOwner ? 42 : 16 }}>{project.isOwner && <ProjectPencilButton corner label="Chỉnh sửa liên kết dự án" disabled={addingResource !== null} onPress={() => show('links')} />}{project.details.links.length ? project.details.links.map((link, i) => <Pressable key={i} accessibilityRole="link" onPress={() => openProjectUrl(link.url)} style={styles.link}><ProjectLinkIcon label={link.label} size={19} /><Text numberOfLines={1} style={[styles.infoValue, { flex: 1 }]}>{link.label}</Text><HubIcon name="external" size={16} color={c.textSecondary} /></Pressable>) : <Text style={styles.muted}>Chưa có liên kết dự án.</Text>}</HubPanel>
         {verificationKey && cancelledVerification?.key === verificationKey && <HubPanel compact title="Hồ sơ thẩm định đã hủy" icon="document"><Text style={ui.muted}>Xem lý do hủy và trạng thái hoàn tiền (nếu có).</Text><HubAction compact title="Xem hồ sơ đã hủy" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: cancelledVerification.id } })} /></HubPanel>}
@@ -257,6 +259,29 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
     {member && <MemberRoleModal project={project} member={member} onSaved={saved} onClose={closeMember} />}
     {(modal === 'complete' || modal === 'delete' || modal === 'leave') && <HubModal wide={false} title={modal === 'delete' ? 'Xóa dự án?' : modal === 'leave' ? 'Rời dự án?' : 'Hoàn thành dự án?'} onClose={busy ? () => undefined : closeModal} footer={<><HubAction compact title="Hủy" onPress={closeModal} disabled={busy} /><HubAction compact title={modal === 'delete' ? 'Xóa dự án' : modal === 'leave' ? 'Xác nhận rời dự án' : 'Xác nhận hoàn thành'} variant={modal === 'complete' ? 'primary' : 'danger'} busy={busy} onPress={() => void confirm()} /></>}><Text style={styles.description}>{modal === 'delete' ? `Bạn đang xóa “${project.title}”. Dự án có lịch sử nghiệp vụ liên quan có thể không được phép xóa.` : modal === 'leave' ? 'Bạn sẽ không còn là thành viên hoạt động của dự án. Lịch sử tham gia vẫn được giữ.' : 'Dự án sẽ chuyển sang trạng thái hoàn thành và đóng tuyển thành viên.'}</Text>{!!mutationError && <Text accessibilityRole="alert" style={ui.error}>{mutationError}</Text>}</HubModal>}
   </View>;
+}
+
+export function ProjectVerificationSummary({ project }: { project: HubProject }) {
+  const summary = project.verification;
+  const status = verificationStatus(summary);
+  const labels = { none: 'Chưa thẩm định', pending: 'Chờ thẩm định', verified: 'Đạt thẩm định', failed: 'Không đạt thẩm định', cancelled: 'Đã hủy thẩm định', unknown: 'Không xác định' };
+  const score = summary?.totalScore;
+  const showScore = ['pending', 'verified', 'failed'].includes(status) && typeof score === 'number' && Number.isFinite(score);
+  const achieved = verifiedDate(summary);
+  const finalized = status === 'failed' ? formatVerificationDate(summary?.finalizedAt) : null;
+  const assessor = summary?.assessor;
+  const assessorId = assessor?.userId?.trim();
+  const assessorLabel = assessor && ('Thẩm định viên: ' + (assessor.fullName?.trim() || assessor.nickname?.trim() || 'Thẩm định viên'));
+  return <HubPanel compact title="Lần thẩm định gần nhất" icon="check">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {status === 'verified' && <Image source={require('@/assets/images/uninet-mark.png')} style={{ width: 18, height: 18 }} resizeMode="contain" accessible={false} />}
+      <Text style={[ds.resultBadge, status === 'verified' ? ds.resultSuccess : status === 'failed' ? ds.resultFailed : { color: c.ink, backgroundColor: c.blueWash }]}>{labels[status]}</Text>
+    </View>
+    {showScore && <Text style={styles.infoValue}>Điểm thẩm định: {score!.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>}
+    {!!achieved && <Text style={styles.muted}>Ngày đạt thẩm định: {achieved}</Text>}
+    {!!finalized && <Text style={styles.muted}>Ngày hoàn tất thẩm định: {finalized}</Text>}
+    {!!assessorLabel && (assessorId ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: assessorId, source: 'portfolio-assessor' } })}><Text style={[styles.infoValue, { color: c.primary, textDecorationLine: 'underline' }]}>{assessorLabel}</Text></Pressable> : <Text style={styles.infoValue}>{assessorLabel}</Text>)}
+  </HubPanel>;
 }
 
 function partnerPublicProject(project: HubProject): HubProject {
