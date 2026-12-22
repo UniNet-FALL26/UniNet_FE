@@ -1,4 +1,5 @@
 import type { ProjectSpecialization } from './project';
+import type { PortfolioProjectVerification } from './portfolio';
 
 export type HubFile = { url: string; name: string; type: 'image' | 'video' | 'document';
   sizeBytes?: number | null; uploadedAt?: string | null; uploadedBy?: HubPerson | null };
@@ -29,6 +30,7 @@ export type HubProject = {
   recruitment: HubRecruitment | null; members: HubMember[];
   myReview: { challenges: string | null; lessonsLearned: string | null } | null;
   specialization?: ProjectSpecialization | null;
+  verification?: PortfolioProjectVerification | null;
   chatRoomId: string | null; createdAt: string; updatedAt: string;
 };
 export type HubPage = { items: HubProject[]; total: number; page: number; pageSize: number };

@@ -84,6 +84,10 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       if (!mounted.current) return;
       setConfirmReport(false);
       if (cause instanceof ApiError) {
+        if (cause.code === 'VERIFICATION_COMMISSION_SNAPSHOT_MISSING') {
+          setActionError(reportErrorMessage(cause, 'Chưa thực hiện được thao tác.'));
+          return;
+        }
         const field = reportContentFields.find(name => reportContent[name].errorCode === cause.code);
         if (field) {
           setContentErrors(previous => ({ ...previous, [field]: reportContentError(field, '') }));
