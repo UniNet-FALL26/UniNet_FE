@@ -3,7 +3,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { formatVerificationDate, verificationStatus, verifiedDate } from '@/components/profile/PortfolioProjectDetails';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
-import { ApiError } from '@/services/api';
 import { projectService } from '@/services/project.service';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
@@ -51,7 +50,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const projectId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { account } = useAuthStore();
   const [project, setProject] = useState<HubProject | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
+  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'verification' || params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
   const [member, setMember] = useState<HubMember | null>(null), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), [mutationError, setMutationError] = useState('');
   const [imageFile, setImageFile] = useState<ProjectImageAsset | null>(null), [pickingImage, setPickingImage] = useState(false), [imageError, setImageError] = useState('');
@@ -73,7 +72,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const pendingVerificationId = verificationKey && pendingVerification?.key === verificationKey ? pendingVerification.id : undefined;
   const { width } = useWindowDimensions(); const compact = width < 800; const columns = width >= 1050;
   useFocusEffect(useCallback(() => {
-    const controller = new AbortController(); setLoading(true); setProject(null); setPartnerResult(null); setExternalDetails(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
+    const controller = new AbortController(); setLoading(true); setProject(null); setPartnerResult(null); setExternalDetails(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'verification' || params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
     if (!projectId || (partner && account?.role !== 1)) { setLoading(false); setError('Không tìm thấy mã dự án.'); return () => controller.abort(); }
     const signal = controller.signal;
     const load = partner ? projectHubService.partnerGet : projectHubService.get;
@@ -84,14 +83,10 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       setProject(visible);
       if (value.specialization !== undefined) setSpecialization(value.specialization);
       if (partner && partnerKey) {
-        // Only use the public verified-version endpoint for the finalized result, not its snapshot UI.
-        void projectHubService.partnerVerifiedVersion(projectId, signal).then(version => {
-          if (!signal.aborted && version.project?.id?.toLowerCase() === projectId.toLowerCase() && version.result?.status === 1 && version.result.finalizedAt) setPartnerResult({ key: partnerKey, result: version.result });
-        }).catch(cause => {
-          if (!signal.aborted && cause instanceof ApiError && ([401, 403].includes(cause.status ?? 0) || cause.code === 'PROJECT_NOT_FOUND')) {
-            setProject(null); setError('Dự án không còn khả dụng.');
-          }
-        });
+        // Optional report details must not determine whether the Hub summary is visible.
+        void projectHubService.partnerVerifiedResult(value, signal).then(result => {
+          if (!signal.aborted && result) setPartnerResult({ key: partnerKey, result });
+        }).catch(() => { /* The project summary remains available without a report. */ });
         void projectService.getProjectById(projectId, signal, false).then(legacy => {
           if (!signal.aborted && legacy.id?.toLowerCase() === projectId.toLowerCase() && legacy.visibility === 1 && [0, 1, 2].includes(legacy.status)) {
             setExternalDetails(legacy.externalDetails);
@@ -191,7 +186,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3;
   const tabs = overviewTabs.filter(item => (!['settings', 'contribution', 'insights'].includes(item.id) || project.isOwner || project.isMember));
-  if (verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
+  if (project.verification || verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
   const deadlineOpen = !recruitmentDeadline || (recruitmentClock?.deadline === recruitmentDeadline &&
     Date.parse(recruitmentDeadline) > recruitmentClock.now);
   const canApply = !partner && !project.isOwner && !project.isMember && (project.status === 0 || project.status === 1) &&
@@ -221,7 +216,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       {tab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} onManage={show} onSaved={saved} />}
       {tab === 'insights' && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} onOpenSettings={() => setTab('settings')} />}
       {tab === 'contribution' && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => show('complete')} onOpenSettings={() => setTab('settings')} />}
-      {tab === 'verification' && verificationResult && <>{partner && <Text style={ui.muted}>Báo cáo của lần đạt thẩm định gần nhất, dựa trên phiên bản tại thời điểm thẩm định. Nội dung và kết quả của lần thẩm định hiện tại có thể khác.</Text>}<VerificationResultPanel result={verificationResult} /></>}
+      {tab === 'verification' && <><ProjectVerificationSummary project={project} />{verificationResult && <><Text style={ui.muted}>Báo cáo của lần thẩm định đã hoàn tất gần nhất. Nội dung và kết quả của lần thẩm định hiện tại có thể khác.</Text><VerificationResultPanel result={verificationResult} /></>}</>}
       {tab === 'overview' && <><ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />
         {partner && externalDetails && <HubPanel compact title="Thông tin thực hiện" icon="info">
           {!!externalDetails.startDate && <Text style={styles.description}>Bắt đầu: {externalDetails.startDate}</Text>}
@@ -238,11 +233,11 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       </HubPanel>}
     </View><View style={[styles.sidebar, !columns && { width: '100%' }]}>
       <HubPanel compact title="Thông tin dự án" icon="info"><InfoRow icon="person" label="Chủ dự án"><View style={styles.creator}><PersonAvatar person={project.creator} size={22} /><Text style={[styles.infoValue, { flexShrink: 1 }]}>{project.creator.fullName}</Text></View></InfoRow><InfoRow icon="calendar" label="Ngày bắt đầu"><Text style={styles.infoValue}>{date(project.details.startDate)}</Text></InfoRow><InfoRow icon="calendar" label="Ngày kết thúc"><Text style={styles.infoValue}>{date(project.details.actualEndDate ?? null)}</Text></InfoRow><InfoRow icon="people" label="Thành viên"><Text style={styles.infoValue}>{activeMembers.length} thành viên</Text></InfoRow><InfoRow icon="clock" label="Cập nhật gần đây"><Text testID="project-last-updated" style={styles.infoValue}>{formatProjectUpdatedAt(project.updatedAt)}</Text></InfoRow>{specialization !== undefined && <InfoRow icon="tag" label="Chuyên ngành"><Text testID="project-specialization-value" style={styles.infoValue}>{specialization ? specialization.name : 'Chưa chọn chuyên ngành'}</Text></InfoRow>}<InfoRow icon="info" label="Trạng thái"><HubStatus compact status={project.status} /></InfoRow>{project.isOwner && <HubAction compact testID="project-specialization-trigger" title="Cập nhật chuyên ngành" icon="tag" onPress={() => show('specialization')} style={{ marginTop: 6 }} />}</HubPanel>
-      <ProjectVerificationSummary project={project} />
+      {tab !== 'verification' && <ProjectVerificationSummary project={project} />}
       <ProjectTechnologiesCard key={project.id} project={project} canEdit={project.isOwner} onSaved={saved} />
       <HubPanel compact title="Liên kết" icon="link" style={{ paddingRight: project.isOwner ? 42 : 16 }}>{project.isOwner && <ProjectPencilButton corner label="Chỉnh sửa liên kết dự án" disabled={addingResource !== null} onPress={() => show('links')} />}{project.details.links.length ? project.details.links.map((link, i) => <Pressable key={i} accessibilityRole="link" onPress={() => openProjectUrl(link.url)} style={styles.link}><ProjectLinkIcon label={link.label} size={19} /><Text numberOfLines={1} style={[styles.infoValue, { flex: 1 }]}>{link.label}</Text><HubIcon name="external" size={16} color={c.textSecondary} /></Pressable>) : <Text style={styles.muted}>Chưa có liên kết dự án.</Text>}</HubPanel>
         {verificationKey && cancelledVerification?.key === verificationKey && <HubPanel compact title="Hồ sơ thẩm định đã hủy" icon="document"><Text style={ui.muted}>Xem lý do hủy và trạng thái hoàn tiền (nếu có).</Text><HubAction compact title="Xem hồ sơ đã hủy" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: cancelledVerification.id } })} /></HubPanel>}
-        {(pendingVerificationId || (!verificationResult && project.isOwner && project.status === 2)) && <ProjectVerificationCard project={project} pendingVerificationId={pendingVerificationId} />}
+        {(pendingVerificationId || (!verificationResult && verificationStatus(project.verification) !== 'verified' && project.isOwner && project.status === 2)) && <ProjectVerificationCard project={project} pendingVerificationId={pendingVerificationId} />}
     </View></View>
 
   </ScrollView>
@@ -264,7 +259,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
 export function ProjectVerificationSummary({ project }: { project: HubProject }) {
   const summary = project.verification;
   const status = verificationStatus(summary);
-  const labels = { none: 'Chưa thẩm định', pending: 'Chờ thẩm định', verified: 'Đạt thẩm định', failed: 'Không đạt thẩm định', cancelled: 'Đã hủy thẩm định', unknown: 'Không xác định' };
+  const labels = { none: 'Chưa có thông tin thẩm định', pending: 'Chờ thẩm định', verified: 'Đạt thẩm định', failed: 'Không đạt thẩm định', cancelled: 'Đã hủy thẩm định', unknown: 'Không xác định' };
   const score = summary?.totalScore;
   const showScore = ['pending', 'verified', 'failed'].includes(status) && typeof score === 'number' && Number.isFinite(score);
   const achieved = verifiedDate(summary);

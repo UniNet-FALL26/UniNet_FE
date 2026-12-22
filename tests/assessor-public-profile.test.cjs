@@ -91,7 +91,8 @@ function visibleText(node) {
 
 test('read-only assessor cards show professional and contact information, not technical metadata', () => {
   const text = visibleText(renderCards(profile));
-  for (const value of ['Giới thiệu chuyên môn', 'Software Engineer', 'UniNet', '0 năm', 'Backend', 'Thạc sĩ', 'Đại học A', 'an@example.test', '0900000000', 'Đà Nẵng', 'LinkedIn', 'Kỹ thuật phần mềm']) assert.ok(text.includes(value), value);
+  for (const value of ['Giới thiệu chuyên môn', 'Software Engineer', 'UniNet', '0 năm', 'Thạc sĩ', 'Đại học A', 'an@example.test', '0900000000', 'Đà Nẵng', 'LinkedIn', 'Kỹ thuật phần mềm']) assert.ok(text.includes(value), value);
+  assert.ok(!text.includes('Backend'), 'legacy expertise must not be presented as an assigned specialization');
   for (const value of [profile.id, profile.accountId, profile.createdAt, profile.updatedAt, 'specialization-id-secret', 'CODE-SECRET', 'isActive', 'GitHub', 'Tham gia UniNet']) assert.ok(!text.includes(value), value);
 });
 
@@ -123,7 +124,9 @@ test('saving the introduction sends numeric years of experience and preserves th
   assert.equal(calls[1].options.method, 'PUT');
   assert.equal(calls[1].options.signal, signal);
   const body = JSON.parse(calls[1].options.body);
-  assert.deepEqual(body.assessorJson, { ...profile.assessorJson, yearsOfExperience: 8 });
+  const { expertise, ...details } = profile.assessorJson;
+  assert.deepEqual(body.assessorJson, { ...details, yearsOfExperience: 8 });
+  assert.ok(!('expertise' in body.assessorJson), 'unrelated edits must preserve existing assignments');
   assert.equal(body.fullName, profile.fullName);
   assert.equal(body.contactEmail, profile.contactEmail);
   assert.equal(body.phone, profile.phone);
@@ -134,4 +137,17 @@ test('saving the introduction sends numeric years of experience and preserves th
   assert.equal(profileSectionInput(emptyProfile, 'bio', zeroValues, true).assessorJson.yearsOfExperience, 0);
   assert.equal(profileSectionInput(emptyProfile, 'bio', zeroValues, true, true).assessorJson, null);
   assert.equal(profileSectionInput(profile, 'bio', zeroValues, true, true).assessorJson.yearsOfExperience, 0);
+});
+test('expertise writes UUIDs only, deduplicates and distinguishes explicit empty from missing', () => {
+  const constants = load('src/constants/assessor-profile-sections.ts', () => ({}));
+  const { profileSectionInput } = load('src/services/assessor-profile.service.ts', name => name === '@/constants/assessor-profile-sections' ? constants : {});
+  const a = 'a4900000-0000-0000-0000-000000000001';
+  const b = 'a4900000-0000-0000-0000-000000000002';
+  const payload = profileSectionInput(profile, 'work', { expertise: `${a},${b},${a}` }, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(payload.assessorJson.expertise)), [a, b]);
+  assert.equal(payload.assessorJson.companyName, profile.assessorJson.companyName);
+  assert.equal(JSON.stringify(profileSectionInput({ ...profile, assessorJson: null }, 'work', { expertise: '' }, true).assessorJson.expertise), '[]');
+  assert.throws(() => profileSectionInput(profile, 'work', {}, true), /Chưa tải/);
+  assert.throws(() => profileSectionInput(profile, 'work', { expertise: 'Backend' }, true), /chuyên ngành hợp lệ/);
+  assert.throws(() => profileSectionInput(profile, 'work', { expertise: Array.from({length:31}, (_, i) => `a4900000-0000-0000-0000-${String(i).padStart(12,'0')}`).join(',') }, true), /30/);
 });

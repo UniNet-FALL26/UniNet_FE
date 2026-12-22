@@ -307,6 +307,7 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
   const hub = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
     react: React,
     'expo-router': { router: {}, useFocusEffect() {}, useLocalSearchParams: () => ({ id: 'p' }) },
+    '@/components/profile/PortfolioProjectDetails': {},
     'react-native': { ActivityIndicator: box, Pressable: box, ScrollView: box, StyleSheet: { create: v => v }, Text: box, View: box, useWindowDimensions: () => ({ width: 1200 }) },
     '@/components/navigation/DetailNavigation': { DetailNavigation: box },
     '@/services/api': { ApiError: Error },

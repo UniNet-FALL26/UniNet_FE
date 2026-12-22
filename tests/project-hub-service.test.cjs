@@ -26,6 +26,20 @@ test('project-hub endpoint prefix supports API base URLs with and without /api',
     assert.equal(calls[0].path, `${base.endsWith('/api') ? '' : '/api'}/project-hub/a%2Fb`);
   }
 });
+test('only verified projects request public reports; new projectId works without a snapshot', async () => {
+  const result = { status: 1, reports: [] };
+  const { api, calls } = service('http://localhost/api', () => ({ projectId: 'P', project: null, result }));
+  for (const verification of [undefined, null, { status: 0 }, { status: 2 }, { status: 3 }]) {
+    assert.equal(await api.partnerVerifiedResult({ id: 'p', verification }), null);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(await api.partnerVerifiedResult({ id: 'p', verification: { status: 'Verified' } }), result);
+  assert.equal(calls[0].path, '/project-hub/p/verified-version');
+  const wrong = service('http://localhost/api', () => ({ projectId: 'other', project: { id: 'p' }, result }));
+  assert.equal(await wrong.api.partnerVerifiedResult({ id: 'p', verification: { status: 1 } }), null);
+  const legacy = service('http://localhost/api', () => ({ project: { id: 'p' }, result }));
+  assert.equal(await legacy.api.partnerVerifiedResult({ id: 'p', verification: { status: 1 } }), result);
+});
 test('changing the project image patches only its URL', async () => {
   const { api, calls } = service();
   await api.update('project-1', { logoUrl: 'https://res.cloudinary.com/test/image/upload/project.png' });
