@@ -50,8 +50,8 @@ const { ProjectVerificationSummary } = load('src/components/projects/hub/Project
 test('Hub summary uses assessment status independently of project status or score threshold', () => {
   for (const [verification, label, score] of [
     [undefined, 'Chưa có thông tin thẩm định', null],
-    [null, 'Chưa có thông tin thẩm định', null],
-    [{ status: 'Pending', totalScore: null }, 'Chờ thẩm định', null],
+    [null, 'Chưa từng đăng ký thẩm định', null],
+    [{ status: 'Pending', totalScore: 90, verifiedAt: '2026-12-21T19:00:00Z' }, 'Chờ thẩm định', null],
     [{ status: 'Failed', totalScore: 85 }, 'Không đạt thẩm định', '85'],
     [{ status: 1, totalScore: 0 }, 'Đạt thẩm định', '0'],
     [{ status: 3 }, 'Đã hủy thẩm định', null],

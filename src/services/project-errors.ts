@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   PROFILE_NOT_FOUND: 'Không tìm thấy hồ sơ người dùng.',
   PROJECT_LIMIT_REACHED: 'Bạn đã đạt giới hạn số dự án có thể đồng thời làm trưởng nhóm.',
   PROJECT_VERIFICATION_IN_PROGRESS: 'Dự án đang được thẩm định. Bạn có thể chỉnh sửa sau khi yêu cầu kết thúc.',
+  PROJECT_HIDDEN: 'Dự án đã bị ẩn, không thể đăng ký thẩm định.',
   PROJECT_NOT_FOUND: 'Không tìm thấy dự án.',
   SPECIALIZATION_REQUIRED: 'Vui lòng chọn chuyên ngành cho dự án.',
   INVALID_SPECIALIZATION: 'Vui lòng chọn một chuyên ngành đang hoạt động.',

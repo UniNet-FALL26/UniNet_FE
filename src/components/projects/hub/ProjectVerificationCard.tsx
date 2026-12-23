@@ -4,6 +4,7 @@ import type { HubProject } from '@/types/project-hub';
 import { HubAction, HubIcon, HubPanel, hubColors as c } from './ProjectHubUI';
 
 export function ProjectVerificationCard({ project, pendingVerificationId }: { project: HubProject; pendingVerificationId?: string }) {
+  if (project.status === 3) return null;
   const completed = project.status === 2;
   if (pendingVerificationId) return <HubPanel compact title="Thẩm định dự án" icon="check">
     <Text style={styles.description}>Hồ sơ đang được xử lý. Bạn có thể theo dõi lịch hẹn và báo cáo thẩm định tại đây.</Text>

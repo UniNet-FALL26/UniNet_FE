@@ -11,7 +11,7 @@ export enum ApiProjectStatus {
   Pending = 0,
   Active = 1,
   Completed = 2,
-  Rejected = 3,
+  Hidden = 3,
 }
 export enum ApiRecruitmentStatus {
   Open = 0,
@@ -35,7 +35,7 @@ export const API_PROJECT_STATUS_LABEL: Record<ApiProjectStatus, string> = {
   [ApiProjectStatus.Pending]: "Chờ duyệt",
   [ApiProjectStatus.Active]: "Đang hoạt động",
   [ApiProjectStatus.Completed]: "Hoàn thành",
-  [ApiProjectStatus.Rejected]: "Bị từ chối",
+  [ApiProjectStatus.Hidden]: "Đã ẩn",
 };
 export type UpdateProjectRequest = {
   title: string;

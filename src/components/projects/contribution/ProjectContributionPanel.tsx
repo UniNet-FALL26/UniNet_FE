@@ -118,7 +118,7 @@ function ContributionPanel({ project, accountId, self, onComplete, onOpenSetting
           <HubAction title="Kiểm tra trạng thái yêu cầu" disabled={busy} onPress={() => void model.refresh()} />
           {model.pending.kind === 'createRun' && <HubAction title="Gửi lại cùng yêu cầu tạo kết quả" disabled={!allowed} onPress={() => act('createRun')} />}
         </> : next && <><Text style={s.copy}>{next.kind === 'wait' || next.kind === 'blocked' ? next.label : 'Chỉ tiếp tục khi bạn chủ động xác nhận. Hệ thống không tự tạo hoặc công bố kết quả.'}</Text>
-          {!['wait', 'blocked'].includes(next.kind) && <HubAction title={next.label} variant="primary" disabled={!allowed || (next.kind !== 'complete' && manage && !data.workflow.projectCompleted)} onPress={() => act(next.kind)} />}
+          {!(project.status === 3 && next.kind === 'complete') && !['wait', 'blocked'].includes(next.kind) && <HubAction title={next.label} variant="primary" disabled={!allowed || (next.kind !== 'complete' && manage && !data.workflow.projectCompleted)} onPress={() => act(next.kind)} />}
         </>}
       </View>
     </>}

@@ -73,6 +73,7 @@ export function VerificationBookingScreen() {
     setLoading(true); setError(null); setSelectedSlot(null);
     async function load() {
       const project = await projectHubService.get(id ?? '', controller.signal);
+      if (project.status === ApiProjectStatus.Hidden) throw new Error('Dự án đã bị ẩn, không thể đăng ký thẩm định.');
       if (!project.isOwner || project.status !== ApiProjectStatus.Completed) throw new Error('Chỉ người tạo dự án đã hoàn thành có thể đăng ký thẩm định.');
       const pending = await service.list(project.id, true, controller.signal);
       const resumed = pending.verifications[0] ? await service.detail(pending.verifications[0].id, controller.signal) : null;

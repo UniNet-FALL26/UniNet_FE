@@ -37,7 +37,7 @@ test('refund state is backend driven and cancellation is not payment success', (
 });
 test('assessor sends trimmed reason to exact cancellation endpoint', async () => {
   const calls = [];
-  const api = load('src/services/assessor.service.ts', { '@/services/api': { ApiError: Error, apiRequest: async (...args) => { calls.push(args); return { status: 3 }; } } }).assessorService;
+  const api = load('src/services/assessor.service.ts', { '@/constants/config': { API_URL: 'https://test.example/api' }, '@/services/api': { ApiError: Error, apiRequest: async (...args) => { calls.push(args); return { status: 3 }; } } }).assessorService;
   await api.cancel('a/1', '  Busy  ');
   assert.equal(calls[0][0], '/assignments/a%2F1/cancel');
   assert.equal(calls[0][1].method, 'POST');

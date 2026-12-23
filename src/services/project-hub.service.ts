@@ -35,6 +35,7 @@ export function matchesVerifiedVersion(version: PartnerVerifiedVersion, projectI
 }
 
 export const projectHubService = {
+  report: (projectId: string, reason: string) => apiRequest<{ message: string }>(`${currentRoot}/${id(projectId)}/report`, { ...json('POST', { reason: reason.trim() }), feedback: false }),
   partnerGet: (projectId: string, signal?: AbortSignal) => apiRequest<HubProject>(`${currentRoot}/${id(projectId)}`, { signal, feedback: false }),
   partnerVerifiedVersion: (projectId: string, signal?: AbortSignal) => apiRequest<PartnerVerifiedVersion>(`${currentRoot}/${id(projectId)}/verified-version`, { signal, feedback: false }),
   async partnerVerifiedResult(project: HubProject, signal?: AbortSignal): Promise<VerificationFinalResult | null> {
