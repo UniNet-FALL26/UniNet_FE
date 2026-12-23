@@ -1,3 +1,4 @@
+import { API_URL } from '@/constants/config';
 import type { DraftData } from '@/types/external-project-draft';
 import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
 import type { HubDetails, HubRecruitment } from '@/types/project-hub';
@@ -52,6 +53,14 @@ export interface ReportResponse extends AssignmentReport { projectVerificationId
 export interface AssignmentDetail { projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
 export interface AssignmentPage { page: number; pageSize: number; totalItems: number; totalPages: number; assignments: AssessorAssignment[] }
 export interface AssessorMeeting { roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
+export interface CountComparison { currentCount: number; previousCount: number; difference: number; growthPercentage: number | null }
+export interface StatisticsPeriod { currentStart: string; currentEndExclusive: string; previousStart: string; previousEndExclusive: string }
+export interface AssessorStatistics {
+  assessorId: string; fullName: string; timeZone: string; asOf: string;
+  weekPeriod: StatisticsPeriod; monthPeriod: StatisticsPeriod;
+  weekly: CountComparison; monthly: CountComparison; completedWeekly: CountComparison; completedMonthly: CountComparison;
+  workload: { activeCount: number; overdueCount: number };
+}
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
 
 const reportErrors: Record<string, string> = {
@@ -92,6 +101,7 @@ export function reportErrorMessage(cause: unknown, fallback: string) {
 
 const draftPath = (id: string) => `/reports/assignments/${encodeURIComponent(id)}/draft`;
 export const assessorService = {
+  statistics: (signal?: AbortSignal) => apiRequest<AssessorStatistics>(`${API_URL.endsWith('/api') ? '' : '/api'}/assignments/me/statistics`, { signal, feedback: false }),
   list: (page: number, status: number | undefined, signal?: AbortSignal) => apiRequest<AssignmentPage>(`/assignments/me?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`, { signal }),
   detail: (id: string, signal?: AbortSignal, feedback?: false) => apiRequest<AssignmentDetail>(`/assignments/${encodeURIComponent(id)}`, { signal, feedback }),
   cancel: (id: string, reason: string) => apiRequest<AssessorAssignment>(`/assignments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }), feedback: false }),

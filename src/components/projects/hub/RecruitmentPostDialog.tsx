@@ -1,3 +1,4 @@
+import { ProjectReportButton } from './ProjectReportButton';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -31,14 +32,14 @@ export function RecruitmentPostDialog({ projectId, onClose }: { projectId: strin
     const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647));
     return () => clearTimeout(timer);
   }, [deadline, now]);
-  if (loading || error || !project?.recruitment) return <HubModal compact wide={false} title="Thông tin tuyển thành viên" icon="people" onClose={onClose}>
+  if (loading || error || !project?.recruitment || project.status === 3) return <HubModal compact wide={false} title="Thông tin tuyển thành viên" icon="people" onClose={onClose}>
     {loading ? <ActivityIndicator color={c.primary} accessibilityLabel="Đang tải bài tuyển" /> : error ? <View style={{ gap: 12 }}><Text role="alert" style={ui.error}>{error}</Text><HubAction title="Thử lại" onPress={() => setAttempt(n => n + 1)} /></View> : <Text style={ui.muted}>Bài tuyển này hiện không còn khả dụng.</Text>}
   </HubModal>;
   const canApply = !project.isOwner && !project.isMember && !pending && (project.status === 0 || project.status === 1) && project.recruitment.status === 1 && (!deadline || Date.parse(deadline) > Math.max(now, Date.now()));
   if (applying) return <ApplyProjectModal project={project} onClose={() => setApplying(false)} onApplied={() => { setPending(true); setApplying(false); }} />;
   return <ProjectRecruitmentOverview project={project} onClose={onClose} footerAction={<View style={s.actions}>
       <HubAction compact title="Xem dự án" icon="folder" variant="quiet" style={[s.action, s.viewProject]} onPress={() => { onClose(); router.push({ pathname: '/group/[id]', params: { id: project.id } }); }} />
-      {canApply && <HubAction compact title="Xin tham gia" icon="people" variant="primary" style={s.action} onPress={() => { setNow(Date.now()); if (!deadline || Date.parse(deadline) > Date.now()) setApplying(true); }} />}
+      <ProjectReportButton project={project} />{canApply && <HubAction compact title="Xin tham gia" icon="people" variant="primary" style={s.action} onPress={() => { setNow(Date.now()); if (!deadline || Date.parse(deadline) > Date.now()) setApplying(true); }} />}
     {pending && <Text role="status" style={[s.status, s.pending]}>Bạn đã gửi yêu cầu tham gia, đang chờ phản hồi.</Text>}
     {project.isOwner && <Text style={[ui.muted, s.status]}>Đây là dự án của bạn.</Text>}
     {!project.isOwner && project.isMember && <Text style={[ui.muted, s.status]}>Bạn đang là thành viên dự án.</Text>}

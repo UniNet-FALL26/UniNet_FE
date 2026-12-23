@@ -1,3 +1,4 @@
+import { AssessmentStatistics } from '@/components/assessor/AssessmentStatistics';
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -52,6 +53,7 @@ export default function AssessorAssignmentsScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Bộ lọc" accessibilityState={{ expanded: showFilters }} onPress={() => setShowFilters(v => !v)} style={[local.button, narrow && local.mobileControl, (showFilters || status !== undefined) && local.filterActive]}><Icon name="filter_list" size={16} /><Text style={local.buttonText}>Bộ lọc{status !== undefined ? ' • 1' : ''}</Text></Pressable>
       </View>
     </View>
+    <AssessmentStatistics key={account?.id} accountId={account?.id} refresh={attempt} />
     {showFilters && <View style={local.filterPanel}><Text style={local.filterLabel}>Trạng thái thẩm định</Text><View style={local.filters}>{filters.map(filter => <Pressable key={filter.label} accessibilityRole="button" accessibilityState={{ selected: status === filter.value }} onPress={() => { setStatus(filter.value); setPage(1); }} style={[local.filter, narrow && local.mobileControl, status === filter.value && local.selected]}><Text style={[local.filterText, status === filter.value && local.primaryText]}>{filter.label}</Text></Pressable>)}</View></View>}
     {error ? <AssessorState error={error} retry={() => setAttempt(v => v + 1)} /> : !data ? <AssessorState loading /> : <>
       {!data.assignments.length ? <AssessorState empty={status === undefined ? 'Chưa có công việc thẩm định' : 'Không có công việc ở trạng thái này'} /> : <View role="region" accessibilityLabel="Danh sách hồ sơ thẩm định" style={local.list}>{data.assignments.map((row, index) => {

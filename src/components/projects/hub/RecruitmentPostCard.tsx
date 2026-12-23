@@ -1,4 +1,5 @@
-﻿import { StyleSheet, Text, View } from 'react-native';
+import { ProjectReportButton } from './ProjectReportButton';
+import { StyleSheet, Text, View } from 'react-native';
 import type { HubProject } from '@/types/project-hub';
 import type { SkillCatalogItem } from '@/services/skill.service';
 import { findTechnology } from '@/utils/project-technologies';
@@ -39,7 +40,7 @@ export function RecruitmentPostCard({ project, catalog, width, edgeToEdge = fals
     </View>
     <View style={[s.bottom, compact && s.bottomCompact]}>
       <View style={s.participants}>{members.length > 0 && <View style={s.avatars}>{members.slice(0, 3).map((member, index) => <View key={member.id} style={[s.avatar, index > 0 && { marginLeft: -8 }]}><PersonAvatar person={member} size={24} /></View>)}</View>}<Text style={s.memberText}>{members.length ? `Đã có ${members.length} thành viên tham gia` : 'Trở thành đồng đội đầu tiên'}</Text></View>
-      <HubAction compact title="Tham gia" variant="primary" onPress={onOpen} style={s.open} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ProjectReportButton project={project} /><HubAction compact title="Tham gia" variant="primary" onPress={onOpen} style={s.open} /></View>
     </View>
   </View>;
 }
