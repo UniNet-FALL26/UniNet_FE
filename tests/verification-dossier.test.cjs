@@ -305,6 +305,8 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
   const box = ({ children }) => React.createElement('div', null, children);
   const noop = new Proxy(() => null, { get: () => noop });
   const hub = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
+    '@/utils/project-report': { canReportProject: () => false },
+    './ProjectReportButton': { ProjectReportButton: box },
     react: React,
     'expo-router': { router: {}, useFocusEffect() {}, useLocalSearchParams: () => ({ id: 'p' }) },
     '@/components/profile/PortfolioProjectDetails': {},
