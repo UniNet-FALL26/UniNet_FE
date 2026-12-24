@@ -15,7 +15,7 @@ export function canReportProject(project: HubProject, role: number | undefined, 
   return role === 0 && !project.isOwner && project.visibility === 1 &&
     (project.status === 0 || project.status === 1) && recruitment?.status === 1 &&
     (!recruitment.deadline || Date.parse(recruitment.deadline) > now) &&
-    project.verification?.status !== 'Verified' && project.verification?.status !== 1;
+    (project.currentVersionVerificationStatus !== undefined ? project.currentVersionVerificationStatus !== 'Verified' : project.verification?.status !== 'Verified' && project.verification?.status !== 1);
 }
 
 export function projectReportReason(selected: string, other: string) {

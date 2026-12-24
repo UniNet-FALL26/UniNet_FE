@@ -6,8 +6,9 @@ export type PortfolioIdentity = {
 };
 export type PortfolioSkill = { skillId?: string | null; level?: number | null; yearsOfExperience?: number | null; name: string; category: string; iconUrl?: string | null };
 export type PortfolioAssessor = { userId?: string | null; fullName: string | null; nickname: string | null; avatarUrl: string | null };
-export type PortfolioProjectVerification = { id: string; status: number | string; finalizedAt: string | null; verifiedAt?: string | null; totalScore?: number | null; assessor?: PortfolioAssessor | null };
+export type PortfolioProjectVerification = { projectVersion?: number | null; id: string; status: number | string; finalizedAt: string | null; verifiedAt?: string | null; totalScore?: number | null; assessor?: PortfolioAssessor | null };
 export type PortfolioProject = {
+  version?: number | null;
   projectId?: string | null; title: string; description?: string | null; type?: string | null;
   coverUrl?: string | null; technologies: string[]; url?: string | null; githubUrl?: string | null; featured: boolean;
   role?: string | number | null; completedAt?: string | null; personalContribution?: string | null;

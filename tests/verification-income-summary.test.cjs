@@ -42,22 +42,24 @@ test('old API missing pending fields differs from an explicit zero', () => {
   assert.ok(empty.includes('Không có hồ sơ'));
 });
 
-const details = load('src/components/profile/PortfolioProjectDetails.tsx');
+const versions = load('src/utils/project-versions.ts');
+const details = load('src/components/profile/PortfolioProjectDetails.tsx', { '@/utils/project-versions': versions });
 const { ProjectVerificationSummary, ProjectVerificationTab, VerificationResultPanel, projectReportAccessKey } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
   '@/components/profile/PortfolioProjectDetails': details,
+  '@/utils/project-versions': versions,
   './ProjectHubUI': { HubPanel: 'HubPanel', hubColors: {} },
 });
 test('Hub summary uses assessment status independently of project status or score threshold', () => {
-  for (const [verification, label, score] of [
-    [undefined, 'Chưa có thông tin thẩm định', null],
-    [null, 'Chưa từng đăng ký thẩm định', null],
-    [{ status: 'Pending', totalScore: 90, verifiedAt: '2026-12-21T19:00:00Z' }, 'Chờ thẩm định', null],
-    [{ status: 'Failed', totalScore: 85 }, 'Không đạt thẩm định', '85'],
-    [{ status: 1, totalScore: 0 }, 'Đạt thẩm định', '0'],
-    [{ status: 3 }, 'Đã hủy thẩm định', null],
-    [{ status: 'other' }, 'Không xác định', null],
+  for (const [status, verification, label, score] of [
+    [undefined, undefined, 'Chưa có thông tin thẩm định', null],
+    ['NotVerified', null, 'Phiên bản hiện tại chưa thẩm định', null],
+    ['Pending', { status: 'Pending', projectVersion: 2, totalScore: 90, verifiedAt: '2026-12-21T19:00:00Z' }, 'Chờ thẩm định', null],
+    ['Failed', { status: 'Failed', projectVersion: 2, totalScore: 85 }, 'Không đạt thẩm định', '85'],
+    ['Verified', { status: 'Verified', projectVersion: 2, totalScore: 0 }, 'Đạt thẩm định', '0'],
+    ['NotVerified', { status: 'Verified', projectVersion: 1, totalScore: 99 }, 'Phiên bản hiện tại chưa thẩm định', null],
+    ['other', { status: 'other' }, 'Chưa có thông tin thẩm định', null],
   ]) {
-    const node = ProjectVerificationSummary({ project: { status: 2, verification } });
+    const node = ProjectVerificationSummary({ project: { status: 2, version: 2, currentVersionVerificationStatus: status, verification } });
     const copy = strings(node).join(' ');
     assert.ok(copy.includes(label), copy);
     assert.equal(copy.includes('Điểm thẩm định:'), score !== null);
@@ -65,7 +67,7 @@ test('Hub summary uses assessment status independently of project status or scor
   }
 });
 test('Hub summary renders the actual score and verified date without any report or snapshot', () => {
-  const copy = strings(ProjectVerificationSummary({ project: { verification: { status: 1, totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z' } } })).join(' ');
+  const copy = strings(ProjectVerificationSummary({ project: { version: 2, currentVersionVerificationStatus: 'Verified', verification: { status: 'Verified', projectVersion: 2, totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z' } } })).join(' ');
   assert.match(copy, /78\s*\/100/);
   assert.match(copy, /22\/12\/2026/);
 });
@@ -93,7 +95,7 @@ test('project report permission requires current viewer membership and rejects s
 });
 
 test('public verification tab retains score, status, assessor and date without rendering a report', () => {
-  const project = { id: 'p', isOwner: false, isMember: false, verification: { status: 'Verified', totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z', assessor: { userId: 'assessor', fullName: 'Nguyen Van A' } } };
+  const project = { id: 'p', isOwner: false, isMember: false, version: 2, currentVersionVerificationStatus: 'Verified', verification: { status: 'Verified', projectVersion: 2, totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z', assessor: { userId: 'assessor', fullName: 'Nguyen Van A' } } };
   const result = { status: 1, reports: [{ findings: 'private report' }] };
   const copy = strings(ProjectVerificationSummary({ project })).join(' ');
   assert.match(copy, /Đạt thẩm định/);

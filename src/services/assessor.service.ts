@@ -50,7 +50,7 @@ export interface AssignmentReport {
   assessment: AssessmentResult | null;
 }
 export interface ReportResponse extends AssignmentReport { projectVerificationId: string; submittedByUserId: string }
-export interface AssignmentDetail { projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
+export interface AssignmentDetail { projectVersion?: number | null; projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
 export interface AssignmentPage { page: number; pageSize: number; totalItems: number; totalPages: number; assignments: AssessorAssignment[] }
 export interface AssessorMeeting { roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
 export interface CountComparison { currentCount: number; previousCount: number; difference: number; growthPercentage: number | null }

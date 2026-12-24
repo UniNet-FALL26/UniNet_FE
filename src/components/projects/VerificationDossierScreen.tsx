@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
 import { Button } from "@/components/ui/Button";
 import { useVerificationDossier } from "@/hooks/useVerificationDossier";
 import { ApiError } from "@/services/api";
@@ -185,6 +186,7 @@ export function VerificationDossierScreen() {
             v?.projectTitle ||
             "Theo dõi hồ sơ xác minh"}
         </Text>
+        {v && <ProjectVersionBadge version={v.projectVersion} legacy />}
         <Text style={ds.heroText}>
           {detail ? level2Label(detail, true) : "Đang tải hồ sơ từ hệ thống"}
         </Text>

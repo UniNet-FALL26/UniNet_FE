@@ -10,12 +10,12 @@ import { ProjectChatSettings } from '@/components/messaging/ProjectChatSettings'
 import { ProjectGitRepositoryPanel } from '../github/ProjectGitRepositoryPanel';
 import { CalendarDateInput } from '@/components/ui/CalendarDateInput';
 
-export function ProjectSettingsPanel({ project, onManage, onSaved }: { project: HubProject; onManage: (action: 'complete' | 'delete' | 'leave') => void; onSaved: (value: HubProject) => void }) {
-  const canComplete = project.isOwner && project.status !== 2 && project.status !== 3;
+export function ProjectSettingsPanel({ project, onManage, onSaved, readOnly = false }: { readOnly?: boolean; project: HubProject; onManage: (action: 'complete' | 'delete' | 'leave') => void; onSaved: (value: HubProject) => void }) {
+  const canComplete = !readOnly && project.isOwner && project.status !== 2 && project.status !== 3;
   return <View role="tabpanel" aria-label="Cài đặt dự án" style={styles.settings}>
-    {project.isOwner && <ProjectTimelineSettings project={project} onSaved={onSaved} />}
-    <ProjectGitRepositoryPanel project={project} />
-    <ProjectChatSettings project={project} />
+    {!readOnly && project.isOwner && <ProjectTimelineSettings project={project} onSaved={onSaved} />}
+    {!readOnly && <ProjectGitRepositoryPanel project={project} />}
+    {!readOnly && <ProjectChatSettings project={project} />}
     <SettingsSection title="Quản lý dự án" subtitle="Các thao tác quản lý dự án." icon="layers">
       <View style={styles.management}>
         {canComplete && <View style={[styles.managementItem, styles.completion]}>
@@ -23,11 +23,12 @@ export function ProjectSettingsPanel({ project, onManage, onSaved }: { project: 
           <View style={styles.actionCopy}><Text style={[styles.actionTitle, { color: c.primary }]}>Hoàn thành dự án</Text><Text style={styles.subtitle}>Đánh dấu dự án đã hoàn thành.</Text></View>
           <HubAction compact title="Hoàn thành" onPress={() => onManage('complete')} style={styles.smallAction} />
         </View>}
-        <View style={[styles.managementItem, styles.deletion]}>
+        {(!readOnly || (project.isOwner && project.status === 3)) && <View style={[styles.managementItem, styles.deletion]}>
           <View style={[styles.actionIcon, { backgroundColor: '#FFE6EB' }]}><HubIcon name={project.isOwner ? 'trash' : 'back'} size={20} color={c.error} /></View>
           <View style={styles.actionCopy}><Text style={[styles.actionTitle, { color: c.error }]}>{project.isOwner ? 'Xóa dự án' : 'Rời dự án'}</Text><Text style={styles.subtitle}>{project.isOwner ? 'Xóa vĩnh viễn dự án này.' : 'Kết thúc tham gia dự án này.'}</Text></View>
           <HubAction compact title={project.isOwner ? 'Xóa dự án' : 'Rời dự án'} variant="danger" onPress={() => onManage(project.isOwner ? 'delete' : 'leave')} style={styles.smallAction} />
-        </View>
+        </View>}
+        {readOnly && project.status !== 3 && <Text style={styles.subtitle}>Dự án đang thẩm định. Tạm khóa chỉnh sửa.</Text>}
       </View>
     </SettingsSection>
   </View>;

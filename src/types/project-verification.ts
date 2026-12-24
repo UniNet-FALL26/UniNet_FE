@@ -25,6 +25,7 @@ export type EvidenceModeration = {
 };
 export type VerificationMeetingReminder = { startAt: string; remindAt: string; endAt: string };
 export type Verification = {
+  projectVersion?: number | null;
   meetingReminder?: VerificationMeetingReminder | null;
   bookingConfirmedAt?: string | null;
   projectId?: string; projectTitle?: string; submittedAt?: string; createdAt?: string; updatedAt?: string;

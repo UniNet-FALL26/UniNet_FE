@@ -31,6 +31,9 @@ export const projectVerificationService = {
   hold(verificationId: string, slot: MeetingSlot) {
     return apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}/meeting`, { method: 'PUT', body: JSON.stringify({ startAt: slot.startAt, endAt: slot.endAt }) });
   },
+  history(projectId: string, page = 1, signal?: AbortSignal) {
+    return apiRequest<VerificationPage>(`${base()}/${id(projectId)}/verifications?page=${page}&pageSize=10`, { signal, feedback: false });
+  },
   async list(projectId: string, pendingOnly = false, signal?: AbortSignal, feedback?: false) {
     const result = await apiRequest<VerificationPage>(`${base()}/${id(projectId)}/verifications?page=1&pageSize=1${pendingOnly ? '&status=0' : ''}`, { signal, feedback });
     if (!result || !Array.isArray(result.verifications) || !Number.isInteger(result.totalPages)) throw new Error('Phản hồi hồ sơ thẩm định không hợp lệ.');

@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from './ProjectVersionBadge';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import type { HubProject } from '@/types/project-hub';
@@ -7,11 +8,11 @@ export function ProjectVerificationCard({ project, pendingVerificationId }: { pr
   if (project.status === 3) return null;
   const completed = project.status === 2;
   if (pendingVerificationId) return <HubPanel compact title="Thẩm định dự án" icon="check">
-    <Text style={styles.description}>Hồ sơ đang được xử lý. Bạn có thể theo dõi lịch hẹn và báo cáo thẩm định tại đây.</Text>
+    <ProjectVersionBadge version={project.version} /><Text style={styles.description}>Hồ sơ đang được xử lý. Bạn có thể theo dõi lịch hẹn và báo cáo thẩm định tại đây.</Text>
     <HubAction compact title="Xem hồ sơ thẩm định" icon="document" variant="primary" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: pendingVerificationId } })} />
   </HubPanel>;
   return <HubPanel compact title="Thẩm định dự án" icon="check">
-    <Text style={styles.description}>Giúp dự án của bạn được nhìn nhận từ góc độ chuyên môn và làm nổi bật giá trị đã tạo ra.</Text>
+    <ProjectVersionBadge version={project.version} /><Text style={styles.description}>Giúp dự án của bạn được nhìn nhận từ góc độ chuyên môn và làm nổi bật giá trị đã tạo ra.</Text>
     <View style={styles.benefits}>{[
       'Nhận đánh giá chuyên sâu từ chuyên gia',
       'Hiểu rõ điểm mạnh và lộ trình cải thiện',

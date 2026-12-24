@@ -6,6 +6,7 @@ const imports = {
   'react/jsx-runtime': { jsx, jsxs: jsx },
   'expo-router': { router: { push: value => navigations.push(value) } },
   'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: value => value } },
+  './ProjectVersionBadge': { ProjectVersionBadge: 'VersionBadge' },
   './ProjectHubUI': { HubPanel: 'Panel', HubAction: 'Action', HubIcon: 'Icon', hubColors: {} },
 };
 const source = fs.readFileSync('src/components/projects/hub/ProjectVerificationCard.tsx', 'utf8');
@@ -18,12 +19,13 @@ function flatten(node) {
 function render(status, isOwner) { return flatten(api.ProjectVerificationCard({ project: { id: 'project-id', status, isOwner } })); }
 
 test('introduces expert feedback before completion without a verification action', () => {
-  for (const status of [0, 1, 3]) {
+  for (const status of [0, 1]) {
     const nodes = render(status, true);
     assert.ok(nodes.some(node => node.type === 'Panel' && node.props.title === 'Thẩm định dự án'));
     assert.equal(nodes.filter(node => node.type === 'Action').length, 0);
   }
 });
+test('hidden project does not offer verification', () => { assert.equal(render(3, true).length, 0); });
 test('completed owner can enter the existing booking flow with the project ID', () => {
   const action = render(2, true).find(node => node.type === 'Action');
   assert.equal(action.props.title, 'Thẩm định dự án');

@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
 import { ProfileSkillIcon } from '@/components/profile/ProfileSkillIcon';
 import { useState, type ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -29,7 +30,7 @@ export function DetailHeader({ data, tab, onTab, active, canReport }: { data: As
   ];
   return <>
     <View role="region" accessibilityLabel="Chi tiết thẩm định" style={[styles.hero, narrow && styles.mobileHero]}>
-      <View style={styles.heroMain}>{hasText(logoUrl) && !imageFailed && <Image source={{ uri: logoUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text></View></View>
+      <View style={styles.heroMain}>{hasText(logoUrl) && !imageFailed && <Image source={{ uri: logoUrl! }} accessibilityLabel="Ảnh dự án" onError={() => setImageFailed(true)} style={styles.projectImage} />}<View style={styles.heroCopy}><Text style={styles.eyebrow}>Hồ sơ thẩm định</Text><Text role="heading" aria-level={1} style={[styles.heroTitle, narrow && styles.mobileHeroTitle]}>{project.title}</Text><ProjectVersionBadge version={data.projectVersion} legacy /></View></View>
       <View style={styles.heroStatus}><AssignmentStatus status={assignment.status} compact />{report?.submittedAt && <><Text style={styles.heroSubtitle}>Đã gửi báo cáo chính thức</Text><Text style={styles.heroSubtitle}>{assessorDate(report.submittedAt)}</Text></>}</View>
     </View>
     <View style={styles.steps}>{steps.map((step, i) => <View key={step.title} style={[styles.step, narrow && styles.mobileStep]}><View style={[styles.stepMark, step.done && (i === 2 ? styles.greenMark : styles.blueMark)]}><Text style={[styles.stepNumber, step.done && styles.white]}>{step.done ? '✓' : i + 1}</Text></View><View style={[styles.progressStepCopy, narrow && styles.mobileStepCopy]}><Text style={styles.stepTitle}>{step.title}</Text>{step.value && <Text style={styles.small}>{assessorDate(step.value)}</Text>}</View></View>)}</View>

@@ -1,4 +1,6 @@
-import { verificationStatus, formatVerificationDate } from '@/components/profile/PortfolioProjectDetails';
+import { currentVerification, currentVersionStatus } from '@/utils/project-versions';
+import { ProjectVersionBadge } from './ProjectVersionBadge';
+import { formatVerificationDate } from '@/components/profile/PortfolioProjectDetails';
 import { Image } from 'react-native';
 import { router } from 'expo-router';
 import { useScheduleClock } from '@/hooks/useScheduleClock';
@@ -14,8 +16,9 @@ export function ProjectListCard({ project, width, reminders }: { project: HubPro
   const updated = new Date(project.updatedAt).getTime() > new Date(project.createdAt).getTime();
   const timestamp = new Date(updated ? project.updatedAt : project.createdAt);
   const date = Number.isNaN(timestamp.getTime()) ? 'Chưa cập nhật' : timestamp.toLocaleDateString('vi-VN');
-  const summary = project.verification;
-  const status = verificationStatus(summary);
+  const summary = currentVerification(project);
+  const explicitStatus = currentVersionStatus(project);
+  const status = explicitStatus === 'Verified' && summary ? 'verified' : explicitStatus === 'Failed' && summary ? 'failed' : explicitStatus === 'Pending' ? 'pending' : 'unknown';
   const labels = { none: '', verified: 'Đạt thẩm định', failed: 'Không đạt thẩm định', pending: 'Chờ thẩm định', cancelled: 'Đã hủy thẩm định', unknown: 'Không xác định' };
   const achieved = status === 'verified' ? formatVerificationDate(summary?.verifiedAt) : null;
   const score = (status === 'verified' || status === 'failed') && typeof summary?.totalScore === 'number' && Number.isFinite(summary.totalScore) ? summary.totalScore : null;
@@ -25,16 +28,17 @@ export function ProjectListCard({ project, width, reminders }: { project: HubPro
   return <ProjectCard title={project.title} description={project.description} coverUrl={project.logoUrl} technologies={project.technologies} width={width} onOpen={open}
     independentFooter={!!reminders?.length || !!summary || project.status === 3} footer={<>
       {project.status === 3 && <Text style={{ color: '#B91C1C', fontWeight: '600', fontSize: 12 }}>Đã ẩn</Text>}
-      {!!summary && <View style={{ gap: 5, padding: 9, borderRadius: 8, backgroundColor: status === 'verified' ? '#ECFDF3' : '#F1F5F9' }}>
+      <ProjectVersionBadge version={project.version} />
+      {!!explicitStatus && <View style={{ gap: 5, padding: 9, borderRadius: 8, backgroundColor: status === 'verified' ? '#ECFDF3' : '#F1F5F9' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           {status === 'verified' && <Image source={require('@/assets/images/uninet-mark.png')} style={{ width: 16, height: 16 }} resizeMode="contain" />}
-          <Text style={{ color: status === 'verified' ? '#166534' : status === 'failed' ? '#B91C1C' : c.ink, fontWeight: '700', fontSize: 12 }}>{labels[status]}</Text>
+          <Text style={{ color: status === 'verified' ? '#166534' : status === 'failed' ? '#B91C1C' : c.ink, fontWeight: '700', fontSize: 12 }}>{explicitStatus === 'NotVerified' ? 'Chưa thẩm định' : labels[status]}</Text>
         </View>
         {score !== null && <Text style={styles.metaText}>Điểm thẩm định: {score.toLocaleString('vi-VN')}/100</Text>}
         {!!achieved && <Text style={styles.metaText}>Ngày đạt: {achieved}</Text>}
         {!!assessorId && <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: assessorId, source: 'portfolio-assessor' } })}><Text style={[styles.metaText, { color: c.primary, textDecorationLine: 'underline' }]}>Thẩm định viên: {assessor?.fullName || assessor?.nickname || 'Thẩm định viên'}</Text></Pressable>}
       </View>}
-      <View style={styles.footer}><View style={styles.meta}><HubIcon name="people" size={15} color={c.ink} /><Text style={styles.metaText}>{members} thành viên</Text></View><View style={styles.meta}><HubIcon name="calendar" size={15} color={c.ink} /><Text numberOfLines={1} style={styles.metaText}>{updated ? 'Cập nhật' : 'Tạo'}: {date}</Text></View></View>{reminders?.map(item => item.meetingReminder && <MeetingReminder key={item.id} id={item.id} reminder={item.meetingReminder} />)}</>}
+      <View style={styles.footer}><View style={styles.meta}><HubIcon name="people" size={15} color={c.ink} /><Text style={styles.metaText}>{members} thành viên</Text></View><View style={styles.meta}><HubIcon name="calendar" size={15} color={c.ink} /><Text numberOfLines={1} style={styles.metaText}>{updated ? 'Cập nhật' : 'Tạo'}: {date}</Text></View></View>{reminders?.filter(item => item.projectVersion === project.version).map(item => item.meetingReminder && <MeetingReminder key={item.id} id={item.id} reminder={item.meetingReminder} />)}</>}
   />;
 }
 

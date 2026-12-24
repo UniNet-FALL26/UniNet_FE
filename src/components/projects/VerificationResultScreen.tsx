@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
 import { useCallback, useState } from 'react';
 import { assessorService, reportErrorMessage } from '@/services/assessor.service';
 import { ApiError } from '@/services/api';
@@ -61,6 +62,7 @@ export function VerificationResultScreen() {
     {loading && <Text accessibilityRole="progressbar" style={ds.small}>Đang tải kết quả mới nhất…</Text>}
     {error && <Text accessibilityRole="alert" style={ds.error}>{error} Dữ liệu đang hiển thị có thể chưa được cập nhật.</Text>}
 
+    {detail && <ProjectVersionBadge version={detail.verification.projectVersion} legacy />}
     {detail && <DossierCard title="Kết quả thẩm định" icon="chart">
       <Text style={[ds.resultBadge, status === 1 && ds.resultSuccess, status === 2 && ds.resultFailed]}>{title}</Text>
       {concluded && <VerificationScores reports={reports} />}

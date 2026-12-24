@@ -1,3 +1,4 @@
+import { isVerifiedPortfolioProject } from '@/utils/project-versions';
 import { Image, Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
@@ -27,7 +28,7 @@ export function verifiedDate(verification?: PortfolioProjectVerification | null)
 }
 
 export function isVerifiedProject(project: PortfolioProject) {
-  return !!project.projectId && verificationStatus(project.verification) === 'verified';
+  return isVerifiedPortfolioProject(project);
 }
 
 export function PortfolioProjectVerifiedDate({ project }: { project: PortfolioProject }) {
