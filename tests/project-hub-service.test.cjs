@@ -93,3 +93,16 @@ test('membership decisions and personal reviews use separate endpoints with expl
   assert.equal(calls[1].path, '/project-hub/project-1/review');
   assert.equal(calls[1].options.method, 'PUT');
 });
+test('version endpoints always use singular hub, preserve signal and never retry plural', async () => {
+  const { api, calls } = service('https://api.example.test/api', path => {
+    if (path.includes('/versions')) throw new ApiError(404, 'PROJECT_VERSION_NOT_FOUND');
+    if (path.startsWith('/project-hub/')) throw new ApiError(404);
+    return { items: [] };
+  });
+  await api.mine();
+  const controller = new AbortController();
+  await assert.rejects(api.versions('a/b', 2, 20, controller.signal));
+  await assert.rejects(api.versionChanges('a/b', 3, controller.signal));
+  assert.deepEqual(calls.slice(-2).map(c => c.path), ['/project-hub/a%2Fb/versions?page=2&pageSize=20', '/project-hub/a%2Fb/versions/3/changes']);
+  assert.equal(calls.at(-1).options.signal, controller.signal);
+});

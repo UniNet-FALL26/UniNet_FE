@@ -1,6 +1,6 @@
 import { API_URL } from '@/constants/config';
 import { ApiError, apiRequest } from '@/services/api';
-import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest } from '@/types/project-hub';
+import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest, ProjectVersionHistory, ProjectVersionComparison } from '@/types/project-hub';
 
 const prefix = API_URL.endsWith('/api') ? '' : '/api';
 const currentRoot = `${prefix}/project-hub`;
@@ -27,6 +27,10 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const projectHubService = {
+  versions: (projectId: string, page = 1, pageSize = 20, signal?: AbortSignal) =>
+    apiRequest<ProjectVersionHistory>(`${currentRoot}/${id(projectId)}/versions?${new URLSearchParams({ page: String(page), pageSize: String(Math.min(50, Math.max(1, pageSize))) })}`, { signal, feedback: false }),
+  versionChanges: (projectId: string, version: number, signal?: AbortSignal) =>
+    apiRequest<ProjectVersionComparison>(`${currentRoot}/${id(projectId)}/versions/${version}/changes`, { signal, feedback: false }),
   report: (projectId: string, reason: string) => apiRequest<{ message: string }>(`${currentRoot}/${id(projectId)}/report`, { ...json('POST', { reason: reason.trim() }), feedback: false }),
   partnerGet: (projectId: string, signal?: AbortSignal) => apiRequest<HubProject>(`${currentRoot}/${id(projectId)}`, { signal, feedback: false }),
   mine: (page = 1, q = '', signal?: AbortSignal) => read<HubPage>(`/mine?${new URLSearchParams({ page: String(page), pageSize: '12', q })}`, signal),

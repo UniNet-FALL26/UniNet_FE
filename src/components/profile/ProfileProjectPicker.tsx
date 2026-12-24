@@ -31,10 +31,8 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh 
       const unique = new Map<string, PortfolioProject>();
       for (const project of eligible) {
         const projectId = project.projectId ?? project.id;
-        if (projectId) unique.set(projectId, { ...project, projectId, technologies: project.technologies ?? [], featured: false });
+        if (projectId) { const option = { ...project, projectId, technologies: project.technologies ?? [], featured: false }; if (isVerifiedProject(option)) unique.set(projectId, option); }
       }
-      // Keep selected entries if an older response does not include them.
-      for (const project of projects) if (project.projectId && !unique.has(project.projectId)) unique.set(project.projectId, project);
       setOptions([...unique.values()]);
     };
     load().catch(() => { if (!controller.signal.aborted) setError('Không tải được danh sách dự án. Vui lòng thử lại.'); })
@@ -42,6 +40,7 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh 
     return () => controller.abort();
   }, [attempt, refresh, projects]);
   const list = [...options, ...projects.filter(project => !project.projectId)];
+  const hiddenSelections = !loading && !error ? draft.filter(project => project.projectId && !options.some(option => option.projectId === project.projectId)).length : 0;
   const selectedIndex = (project: PortfolioProject) => draft.findIndex(item => project.projectId ? item.projectId === project.projectId : item === project);
   const toggle = (project: PortfolioProject) => setDraft(current => {
     const index = current.findIndex(item => project.projectId ? item.projectId === project.projectId : item === project);
@@ -53,9 +52,10 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh 
     footer={<View style={s.footer}><Text accessibilityLiveRegion="polite" style={s.count}>Đã chọn: {draft.length} dự án</Text><View style={s.actions}><HubAction compact title="Hủy" onPress={onClose} /><HubAction compact title="Thêm vào hồ sơ" icon="check" variant="primary" onPress={() => onApply(draft)} /></View></View>}>
     <View testID="profile-project-picker" style={{ gap: 12 }}>
       {!!notice && <Text accessibilityLiveRegion="polite" style={s.hint}>{notice}</Text>}
+      {hiddenSelections > 0 && <Text style={s.hint}>{hiddenSelections} dự án đã chọn chưa đạt ở phiên bản hiện tại. Lựa chọn được giữ lại nhưng dự án sẽ không hiển thị công khai.</Text>}
       {loading && <ActivityIndicator accessibilityLabel="Đang tải dự án" color={colors.primary} />}
       {!!error && <View style={s.empty}><Text accessibilityRole="alert" style={s.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => { setLoading(true); setError(''); setAttempt(value => value + 1); }} /></View>}
-      {!loading && !error && !list.length && <Text style={s.empty}>Chưa có dự án đã hoàn thành để thêm vào hồ sơ.</Text>}
+      {!loading && !error && !list.length && <Text style={s.empty}>Chưa có dự án đạt thẩm định ở phiên bản hiện tại để thêm vào hồ sơ.</Text>}
       {!loading && !error && list.map((project, index) => {
         const selected = selectedIndex(project), checked = selected >= 0, disabled = !checked && draft.length >= limit;
         return <View key={project.projectId ?? `manual-${index}`} style={[s.card, checked && s.selected]}>

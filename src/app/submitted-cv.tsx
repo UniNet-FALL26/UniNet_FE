@@ -48,7 +48,7 @@ function SubmittedCvContent() {
     {error ? <View style={styles.state}><Text accessibilityRole="alert" style={styles.error}>{error}</Text></View>
       : !portfolio ? <View style={styles.state}><ActivityIndicator color={colors.primary} /></View>
       : <ScrollView contentContainerStyle={styles.content}><View style={{ width: '100%', maxWidth: cvWidth, alignSelf: 'center' }} onLayout={event => setFrameWidth(event.nativeEvent.layout.width)}>
-        <ProfileTemplateRenderer templateId={template.id} data={portfolio} theme={theme} width={Math.min(frameWidth || cvWidth, cvWidth)} />
+        <ProfileTemplateRenderer historicalSnapshot templateId={template.id} data={portfolio} theme={theme} width={Math.min(frameWidth || cvWidth, cvWidth)} />
       </View></ScrollView>}
   </View>;
 }

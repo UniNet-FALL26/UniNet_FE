@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from './ProjectVersionBadge';
 import { ProjectReportButton } from './ProjectReportButton';
 import { StyleSheet, Text, View } from 'react-native';
 import type { HubProject } from '@/types/project-hub';
@@ -22,7 +23,7 @@ export function RecruitmentPostCard({ project, catalog, width, edgeToEdge = fals
         <View style={s.heading}>
           <View style={s.logo}>{project.logoUrl ? <ProjectCover url={project.logoUrl} title={project.title} height={56} hideTitle style={{ width: '100%' }} /> : <HubIcon name="folder" size={32} color="#FFFFFF" />}</View>
           <View style={s.identity}>
-            <View style={s.titleRow}><Text accessibilityRole="header" aria-level={2} style={s.title} numberOfLines={2}>{project.title}</Text><View style={[s.badge, !recruiting && s.closedBadge]}><View style={[s.dot, !recruiting && { backgroundColor: '#D8E1EF' }]} /><Text style={s.badgeText}>{recruiting ? 'Đang tuyển' : recruitment.status === 2 ? 'Đã đóng tuyển' : 'Bản nháp'}</Text></View></View>
+            <View style={s.titleRow}><Text accessibilityRole="header" aria-level={2} style={s.title} numberOfLines={2}>{project.title}</Text><ProjectVersionBadge version={project.version} /><View style={[s.badge, !recruiting && s.closedBadge]}><View style={[s.dot, !recruiting && { backgroundColor: '#D8E1EF' }]} /><Text style={s.badgeText}>{recruiting ? 'Đang tuyển' : recruitment.status === 2 ? 'Đã đóng tuyển' : 'Bản nháp'}</Text></View></View>
             <View style={s.metaRow}>
               <View style={s.creator}><PersonAvatar person={project.creator} size={20} /><Text style={s.meta} numberOfLines={1}>{project.creator.fullName}</Text></View>
               <View style={s.metaItem}><HubIcon name="person" size={13} color={c.ink} /><Text style={s.meta}>Chủ dự án</Text></View>

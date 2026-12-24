@@ -44,6 +44,7 @@ export type UpdateProjectRequest = {
   recruitmentDeadline: string;
 };
 export type ProjectListItem = {
+  version?: number;
   ownerUserId?: string | null;
   leader?: ProjectLeader | null;
   id: string;

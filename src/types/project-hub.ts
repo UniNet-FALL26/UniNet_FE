@@ -23,7 +23,9 @@ export type HubMember = {
 };
 export type HubRecruitment = { id: string; description: string | null; positions: HubPosition[];
   deadline: string | null; status: 0 | 1 | 2; publishedAt: string | null };
+export type VersionVerificationStatus = 'NotVerified' | 'Pending' | 'Verified' | 'Failed' | 'Cancelled';
 export type HubProject = {
+  version?: number; currentVersionVerificationStatus?: VersionVerificationStatus;
   id: string; title: string; logoUrl: string | null; description: string; technologies: string[];
   status: number; visibility: 0 | 1;
   isOwner: boolean; isMember: boolean; creator: HubPerson; details: HubDetails;
@@ -45,4 +47,21 @@ export type HubRequest = {
   avatarUrl: string | null; requestType: 0 | 1; inviterId: string | null;
   positionId: string | null; role: string; message: string | null;
   status: number; createdAt: string; reviewedAt: string | null;
+};
+
+export type ProjectVersionItem = {
+  version: number; isCurrent: boolean; verificationStatus: VersionVerificationStatus;
+  verificationId: string | null; verificationCount: number; totalScore: number | null;
+  finalizedAt: string | null; verifiedAt: string | null; snapshotCapturedAt: string | null;
+};
+export type ProjectVersionHistory = {
+  projectId: string; currentVersion: number; latestVerifiedVersion: number | null;
+  legacyVerificationCount: number; items: ProjectVersionItem[]; totalVersions: number; page: number; pageSize: number;
+};
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type ProjectVersionChange = { field: string; before: JsonValue; after: JsonValue };
+export type ProjectVersionComparison = {
+  projectId: string; version: number; previousVersion: number | null;
+  project: import('@/services/assessor.service').AssessorProject;
+  capturedAt: string | null; changes: ProjectVersionChange[];
 };

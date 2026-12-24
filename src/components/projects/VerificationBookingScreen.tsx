@@ -1,3 +1,4 @@
+import { ProjectVersionBadge } from './hub/ProjectVersionBadge';
 import { VerificationBookingIcon as BookingIcon } from './VerificationBookingIcon';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { verificationDate, VERIFICATION_TIME_ZONE, VERIFICATION_TIME_LABEL } from '@/utils/verification-date';
@@ -46,6 +47,7 @@ export function VerificationBookingScreen() {
   const { account } = useAuthStore();
   const wide = useWindowDimensions().width >= 900;
   const [title, setTitle] = useState('');
+  const [projectVersion, setProjectVersion] = useState<number | undefined>();
   const [detail, setDetail] = useState<VerificationDetail | null>(null);
   const [packages, setPackages] = useState<VerificationPackage[]>([]);
   const [packagePage, setPackagePage] = useState(1);
@@ -76,9 +78,11 @@ export function VerificationBookingScreen() {
       if (project.status === ApiProjectStatus.Hidden) throw new Error('Dự án đã bị ẩn, không thể đăng ký thẩm định.');
       if (!project.isOwner || project.status !== ApiProjectStatus.Completed) throw new Error('Chỉ người tạo dự án đã hoàn thành có thể đăng ký thẩm định.');
       const pending = await service.list(project.id, true, controller.signal);
+      const pendingVersion = pending.verifications[0]?.projectVersion;
+      if (pending.verifications[0] && project.version != null && pendingVersion != null && pendingVersion !== project.version) throw new Error('Hồ sơ đang xử lý thuộc phiên bản khác. Vui lòng kiểm tra lại hồ sơ.');
       const resumed = pending.verifications[0] ? await service.detail(pending.verifications[0].id, controller.signal) : null;
       if (controller.signal.aborted) return;
-      setTitle(project.title); setDetail(resumed);
+      setTitle(project.title); setProjectVersion(project.version); setDetail(resumed);
       if (resumed) {
         const hasPayment = holdSeconds(resumed, Date.now()) > 0 || resumed.payments.length > 0;
         if (!canChooseMeeting(resumed) || (hasPayment && editingSlotFor !== resumed.verification.id)) {
@@ -126,7 +130,13 @@ export function VerificationBookingScreen() {
     try {
       const pending = await service.list(id, true);
       let result: VerificationDetail;
-      if (!detail) result = pending.verifications[0] ? await service.detail(pending.verifications[0].id) : await service.create(id, selectedPackage!);
+      if (!detail) {
+        const latest = await projectHubService.get(id);
+        if (latest.version !== projectVersion || !latest.isOwner || latest.status !== ApiProjectStatus.Completed) throw new Error('Phiên bản dự án vừa thay đổi. Vui lòng kiểm tra lại trước khi đăng ký.');
+        const existing = pending.verifications[0];
+        if (existing && existing.projectVersion != null && projectVersion != null && existing.projectVersion !== projectVersion) throw new Error('Hồ sơ đang xử lý thuộc phiên bản khác. Vui lòng kiểm tra lại.');
+        result = existing ? await service.detail(existing.id) : await service.create(id, selectedPackage!);
+      }
       else result = await service.hold(detail.verification.id, selectedSlot!);
       if (current === generation.current) {
         setDetail(result);
@@ -172,6 +182,7 @@ export function VerificationBookingScreen() {
       <View style={s.hero}>
         <Text accessibilityRole="header" style={s.title}>{detail ? 'Chọn lịch thẩm định' : 'Đăng ký thẩm định dự án'}</Text>
         {!!title && <Text style={s.heroText}>{title}</Text>}
+        <ProjectVersionBadge version={detail ? detail.verification.projectVersion : projectVersion} legacy={!!detail} />
         <Text style={s.heroDescription}>{detail ? 'Chọn khung giờ phù hợp để trao đổi với chuyên viên.' : 'Đăng ký dịch vụ để dự án được chuyên viên xem xét và đánh giá.'}</Text>
         <View style={s.steps}>
           <Text style={detail ? s.step : s.stepActive}>{detail ? '✓ Dịch vụ' : '1. Dịch vụ'}</Text>

@@ -4,12 +4,17 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
+const versions = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/project-versions.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: versions });
 function loadComponent(filename, resolve) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(`src/components/profile/${filename}.tsx`, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
-  vm.runInNewContext(code, { exports, require: name => {
+  vm.runInNewContext(code, { exports, setTimeout: callback => callback(), require: name => {
+    if (name === '@/utils/project-versions') return versions;
+    if (name === './PortfolioSnapshotContext') return { useHistoricalPortfolio: () => false };
+    if (name.endsWith('/ProjectVersionBadge')) return { ProjectVersionBadge: 'ProjectVersionBadge' };
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (name === 'react-native') return { StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Pressable', Image: 'Image' };
     return resolve(name);
@@ -29,7 +34,7 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
     if (name.endsWith('/ProjectHubUI')) return { HubIcon: 'HubIcon', hubColors: {} };
     return {};
   });
-  const card = exports.PortfolioProjectCard({ project: { projectId, title: 'Profile project', technologies: [], verification, role, completedAt }, width: 300, theme: {}, thumbnail, onNavigate });
+  const card = exports.PortfolioProjectCard({ project: { projectId, title: 'Profile project', technologies: [], version: 1, verification: verification && { projectVersion: 1, ...verification }, role, completedAt }, width: 300, theme: {}, thumbnail, onNavigate });
   return { card, navigations };
 }
 
@@ -56,7 +61,7 @@ test('profile cards display the achieved badge only for verified linked projects
   ]) {
     const verification = status === undefined ? undefined : { status };
     const { card } = renderCard({ projectId, verification });
-    const badge = card.props.footer.props.children[0];
+    const badge = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectVerificationBadge');
     const rendered = badge.type(badge.props);
     const [logo, label] = rendered?.props.children ?? [];
     assert.equal(label?.props.children, expected);
@@ -115,7 +120,7 @@ test('verification badge reserves height only when requested for unverified card
   assert.equal(placeholder.type, 'View');
   assert.equal(placeholder.props['aria-hidden'], true);
   assert.equal(placeholder.props.style.height, 23);
-  const verified = { projectId: 'p2', title: 'Verified', technologies: [], verification: { status: 1 } };
+  const verified = { projectId: 'p2', title: 'Verified', technologies: [], version: 1, verification: { status: 1, projectVersion: 1 } };
   const badge = details.PortfolioProjectVerificationBadge({ project: verified, reserveSpace: true });
   assert.equal(badge.props.children[1].props.children, 'Đạt thẩm định');
 });
@@ -131,9 +136,9 @@ test('gallery reserves verification space across multi-column rows containing a 
     return {};
   });
   const projects = [
-    { projectId: 'p1', title: 'Verified', technologies: [], featured: false, verification: { status: 1 } },
-    { projectId: 'p2', title: 'Unverified row 1', technologies: [], featured: false },
-    { projectId: 'p3', title: 'Unverified row 2', technologies: [], featured: false },
+    { projectId: 'p1', title: 'Verified', technologies: [], featured: false, version: 1, verification: { status: 1, projectVersion: 1 } },
+    { projectId: null, title: 'Manual row 1', technologies: [], featured: false },
+    { projectId: null, title: 'Manual row 2', technologies: [], featured: false },
   ];
   const findCards = node => {
     if (!node || typeof node !== 'object') return [];

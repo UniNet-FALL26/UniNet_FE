@@ -4,7 +4,7 @@ import { HubIcon, hubColors as c, ui, type HubIconName } from './ProjectHubUI';
 
 export const lines = (text: string) => text.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
 export const technologies = (text: string) => [...new Set(text.split(/[,\n]/).map(value => value.trim()).filter(Boolean))];
-export const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Chưa thể thực hiện thao tác. Vui lòng thử lại.';
+export const messageOf = (error: unknown) => { const code = (error as { code?: string } | null)?.code; return code === 'PROJECT_VERIFICATION_IN_PROGRESS' ? 'Dự án đang được thẩm định. Vui lòng đợi hoàn tất.' : code === 'PROJECT_HIDDEN' ? 'Dự án đã bị ẩn, không thể chỉnh sửa.' : code === 'PROJECT_CONFLICT' || code === 'SPECIALIZATION_CONFLICT' ? 'Dữ liệu vừa thay đổi. Vui lòng tải lại và thử lại.' : error instanceof Error ? error.message : 'Chưa thể thực hiện thao tác. Vui lòng thử lại.'; }
 export const validDate = (value: string) => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
 export const safeUrl = (value: string) => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; } };
 export function openProjectUrl(url: string) { if (safeUrl(url)) void Linking.openURL(url); }

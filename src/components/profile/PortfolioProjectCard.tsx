@@ -1,3 +1,5 @@
+import { useHistoricalPortfolio } from './PortfolioSnapshotContext';
+import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
 import { StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import { router } from 'expo-router';
 import { useDismissDetail } from '@/components/navigation/NavigationDismissContext';
@@ -14,6 +16,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
   project: PortfolioProject; width: DimensionValue; theme: ProfileTheme; thumbnail?: boolean; testID?: string; onNavigate?: () => void; reserveVerificationSpace?: boolean;
 }) {
   const editing = useProfileEditing();
+  const historical = useHistoricalPortfolio();
   const dismissDetail = useDismissDetail();
   const navigateAfterDismiss = (navigate: () => void) => {
     const isDismissing = !!onNavigate || !!dismissDetail;
@@ -32,6 +35,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     independentFooter footerStyle={styles.footer} footer={<>
+      <ProjectVersionBadge version={project.version} legacy={historical && !!project.projectId} />
       <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
       <PortfolioProjectScore project={project} />
       <PortfolioProjectVerifiedDate project={project} />
