@@ -43,7 +43,7 @@ test('old API missing pending fields differs from an explicit zero', () => {
 });
 
 const details = load('src/components/profile/PortfolioProjectDetails.tsx');
-const { ProjectVerificationSummary } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
+const { ProjectVerificationSummary, ProjectVerificationTab, VerificationResultPanel, projectReportAccessKey } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
   '@/components/profile/PortfolioProjectDetails': details,
   './ProjectHubUI': { HubPanel: 'HubPanel', hubColors: {} },
 });
@@ -75,4 +75,40 @@ test('missing historical commission snapshot gets actionable Vietnamese report e
   const { reportErrorMessage } = load('src/services/assessor.service.ts', { '@/services/api': { ApiError } });
   assert.equal(reportErrorMessage(new ApiError('Conflict', 409, 'VERIFICATION_COMMISSION_SNAPSHOT_MISSING'), 'fallback'),
     'Giao dịch lịch sử chưa có thông tin hoa hồng. Vui lòng liên hệ bộ phận kế toán để đối soát.');
+});
+
+test('project report permission requires current viewer membership and rejects stale or partner data', () => {
+  const project = { id: 'p', isOwner: false, isMember: false };
+  const key = 'student:p';
+  assert.equal(projectReportAccessKey(project, 'p', key, key, false), null);
+  for (const member of [{ isMember: true }, { isOwner: true }]) {
+    const allowed = { ...project, ...member };
+    assert.equal(projectReportAccessKey(allowed, 'p', key, key, false), key);
+    assert.equal(projectReportAccessKey(allowed, 'p', key, key, true), null);
+    assert.equal(projectReportAccessKey(allowed, 'p', key, 'old-student:p', false), null);
+    assert.equal(projectReportAccessKey(allowed, 'p', key, null, false), null);
+    assert.equal(projectReportAccessKey(allowed, 'different', key, key, false), null);
+    assert.equal(projectReportAccessKey(allowed, 'p', null, null, false), null);
+  }
+});
+
+test('public verification tab retains score, status, assessor and date without rendering a report', () => {
+  const project = { id: 'p', isOwner: false, isMember: false, verification: { status: 'Verified', totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z', assessor: { userId: 'assessor', fullName: 'Nguyen Van A' } } };
+  const result = { status: 1, reports: [{ findings: 'private report' }] };
+  const copy = strings(ProjectVerificationSummary({ project })).join(' ');
+  assert.match(copy, /Đạt thẩm định/);
+  assert.match(copy, /78\s*\/100/);
+  assert.match(copy, /22\/12\/2026/);
+  assert.match(copy, /Nguyen Van A/);
+  const children = (p, canViewReport) => ProjectVerificationTab({ project: p, canViewReport, result }).props.children;
+  const outside = children(project, false);
+  assert.equal(outside[0].type, ProjectVerificationSummary);
+  assert.ok(!outside[1]);
+  assert.ok(!children(project, true)[1], 'even an erroneous permission prop cannot expose the report to a nonmember');
+  assert.ok(!children({ ...project, isMember: true }, false)[1], 'cached member data without current access cannot expose the report');
+  for (const membership of [{ isOwner: true }, { isMember: true }]) {
+    const inside = children({ ...project, ...membership }, true);
+    assert.equal(inside[1].type, VerificationResultPanel);
+    assert.equal(inside[1].props.result, result);
+  }
 });

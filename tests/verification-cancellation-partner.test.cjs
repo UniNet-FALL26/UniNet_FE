@@ -47,8 +47,8 @@ test('partner endpoints use singular hub and do not fall back on denied requests
   const calls = [];
   const api = load('src/services/project-hub.service.ts', { '@/constants/config': { API_URL: 'https://test/api' }, '@/services/api': { ApiError: Error, apiRequest: async (...args) => { calls.push(args); throw Error('404'); } } }).projectHubService;
   await assert.rejects(api.partnerGet('p'));
-  await assert.rejects(api.partnerVerifiedVersion('p'));
-  assert.deepEqual(calls.map(c => c[0]), ['/project-hub/p', '/project-hub/p/verified-version']);
+  assert.equal(api.partnerVerifiedVersion, undefined);
+  assert.deepEqual(calls.map(c => c[0]), ['/project-hub/p']);
   assert.ok(calls.every(c => c[1].method === undefined));
 });
 test('advertisement refund sends only reason and request key even if caller holds old bank data', async () => {

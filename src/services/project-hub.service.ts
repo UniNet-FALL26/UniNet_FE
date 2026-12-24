@@ -1,5 +1,3 @@
-import type { AssessorProject } from '@/services/assessor.service';
-import type { VerificationFinalResult } from '@/types/project-verification';
 import { API_URL } from '@/constants/config';
 import { ApiError, apiRequest } from '@/services/api';
 import type { HubFile, HubPage, HubPerson, HubProject, HubProjectInput, HubRecruitment, HubRequest } from '@/types/project-hub';
@@ -28,22 +26,9 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   }
 }
 
-export type PartnerVerifiedVersion = { verificationId: string; projectId?: string; capturedAt?: string | null; project?: AssessorProject | null; result: VerificationFinalResult | null };
-
-export function matchesVerifiedVersion(version: PartnerVerifiedVersion, projectId: string) {
-  return (version.projectId ?? version.project?.id)?.toLowerCase() === projectId.toLowerCase();
-}
-
 export const projectHubService = {
   report: (projectId: string, reason: string) => apiRequest<{ message: string }>(`${currentRoot}/${id(projectId)}/report`, { ...json('POST', { reason: reason.trim() }), feedback: false }),
   partnerGet: (projectId: string, signal?: AbortSignal) => apiRequest<HubProject>(`${currentRoot}/${id(projectId)}`, { signal, feedback: false }),
-  partnerVerifiedVersion: (projectId: string, signal?: AbortSignal) => apiRequest<PartnerVerifiedVersion>(`${currentRoot}/${id(projectId)}/verified-version`, { signal, feedback: false }),
-  async partnerVerifiedResult(project: HubProject, signal?: AbortSignal): Promise<VerificationFinalResult | null> {
-    const status = project.verification?.status;
-    if (status !== 1 && status !== 'Verified') return null;
-    const version = await projectHubService.partnerVerifiedVersion(project.id, signal);
-    return matchesVerifiedVersion(version, project.id) && version.result?.status === 1 ? version.result : null;
-  },
   mine: (page = 1, q = '', signal?: AbortSignal) => read<HubPage>(`/mine?${new URLSearchParams({ page: String(page), pageSize: '12', q })}`, signal),
   discover: (page = 1, q = '', signal?: AbortSignal) => read<HubPage>(`/discover?${new URLSearchParams({ page: String(page), pageSize: '12', q })}`, signal),
   get: (projectId: string, signal?: AbortSignal) => read<HubProject>(`/${id(projectId)}`, signal),

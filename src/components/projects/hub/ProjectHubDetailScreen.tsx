@@ -1,11 +1,10 @@
 import { canReportProject } from '@/utils/project-report';
 import { ProjectReportButton } from './ProjectReportButton';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { formatVerificationDate, verificationStatus } from '@/components/profile/PortfolioProjectDetails';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
-import { ApiError } from '@/services/api';
 import { projectService } from '@/services/project.service';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
@@ -66,13 +65,11 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const [specialization, setSpecialization] = useState<ProjectSpecialization | null | undefined>(undefined);
   const [recruitmentClock, setRecruitmentClock] = useState<{ deadline: string; now: number } | null>(null);
   const recruitmentDeadline = project?.recruitment?.deadline;
-  const verificationKey = project?.id === projectId && (project?.isOwner || project?.isMember) && account?.id
-    ? `${account.id}:${projectId}` : null;
+  const viewerKey = account?.id && projectId ? `${account.id}:${projectId}` : null;
+  const [loadedViewerKey, setLoadedViewerKey] = useState<string | null>(null);
+  const verificationKey = projectReportAccessKey(project, projectId, viewerKey, loadedViewerKey, partner);
   const [externalDetails, setExternalDetails] = useState<ProjectDetail['externalDetails']>(null);
-  const [partnerResult, setPartnerResult] = useState<{ key: string; result: VerificationFinalResult } | null>(null);
-  const [partnerReportError, setPartnerReportError] = useState('');
-  const partnerKey = partner && account?.id && projectId ? `${account.id}:${projectId}` : null;
-  const rawVerificationResult = partner ? (partnerKey && partnerResult?.key === partnerKey ? partnerResult.result : null) : verificationKey && verification?.key === verificationKey ? verification.result : null;
+  const rawVerificationResult = verificationKey && verification?.key === verificationKey ? verification.result : null;
   const currentSummary = project?.verification;
   const currentSummaryStatus = verificationStatus(currentSummary);
   const verificationResult = project?.verification === undefined ||
@@ -81,7 +78,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const pendingVerificationId = verificationKey && pendingVerification?.key === verificationKey ? pendingVerification.id : undefined;
   const { width } = useWindowDimensions(); const compact = width < 800; const columns = width >= 1050;
   useFocusEffect(useCallback(() => {
-    const controller = new AbortController(); setLoading(true); setProject(null); setPartnerResult(null); setExternalDetails(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'verification' || params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
+    const controller = new AbortController(); setLoading(true); setProject(null); setLoadedViewerKey(null); setExternalDetails(null); setSpecialization(undefined); setError(''); setTab(params.tab === 'verification' || params.tab === 'members' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); setImageFile(null); setImageError(''); setPickingImage(false); pickerLocked.current = false; setResourceError(null); setAddingResource(null); resourceLocked.current = false;
     if (!projectId || (partner && account?.role !== 1)) { setLoading(false); setError('Không tìm thấy mã dự án.'); return () => controller.abort(); }
     const signal = controller.signal;
     const load = partner ? projectHubService.partnerGet : projectHubService.get;
@@ -90,9 +87,9 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       if (partner && (value.id?.toLowerCase() !== projectId.toLowerCase() || value.visibility !== 1 || ![0, 1, 2].includes(value.status))) throw new Error('Không tìm thấy dự án công khai.');
       if (!partner && value.status === 3 && !value.isOwner && !value.isMember) throw new Error('Không tìm thấy dự án.');
       const visible = partner ? partnerPublicProject(value) : value;
-      setProject(visible);
+      setProject(visible); setLoadedViewerKey(viewerKey);
       if (value.specialization !== undefined) setSpecialization(value.specialization);
-      if (partner && partnerKey) {
+      if (partner && viewerKey) {
         void projectService.getProjectById(projectId, signal, false).then(legacy => {
           if (!signal.aborted && legacy.id?.toLowerCase() === projectId.toLowerCase() && legacy.visibility === 1 && [0, 1, 2].includes(legacy.status)) {
             setExternalDetails(legacy.externalDetails);
@@ -102,17 +99,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       }
     }).catch(cause => { if (!signal.aborted) setError(messageOf(cause)); }).finally(() => { if (!signal.aborted) setLoading(false); });
     return () => { controller.abort(); imageRequest.current++; };
-  }, [projectId, account?.id, attempt, params.tab, partner, partnerKey, account?.role]));
-  useEffect(() => {
-    setPartnerResult(null); setPartnerReportError('');
-    if (!partnerKey || !project || tab !== 'verification' || verificationStatus(project.verification) !== 'verified') return;
-    const controller = new AbortController();
-    void projectHubService.partnerVerifiedResult(project, controller.signal).then(result => {
-      if (!controller.signal.aborted && result) setPartnerResult({ key: partnerKey, result });
-      else if (!controller.signal.aborted) setPartnerReportError('Chưa có phiên bản thẩm định khả dụng.');
-    }).catch(cause => { if (!controller.signal.aborted) setPartnerReportError(cause instanceof ApiError && cause.status === 404 ? 'Chưa có phiên bản thẩm định khả dụng.' : 'Chưa tải được phiên bản thẩm định. Thông tin kết quả vẫn được hiển thị bên trên.'); });
-    return () => controller.abort();
-  }, [partnerKey, project, tab]);
+  }, [projectId, attempt, params.tab, partner, viewerKey, account?.role])); // eslint-disable-line react-hooks/exhaustive-deps -- attempt triggers an explicit reload
   useFocusEffect(useCallback(() => {
     setVerification(null);
     setPendingVerification(null);
@@ -142,7 +129,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       // A missing or inaccessible result should not interrupt project details.
     });
     return () => controller.abort();
-  }, [projectId, verificationKey, attempt, currentSummary]));
+  }, [projectId, verificationKey, attempt, currentSummary])); // eslint-disable-line react-hooks/exhaustive-deps -- attempt triggers an explicit reload
   useFocusEffect(useCallback(() => {
     if (!recruitmentDeadline) return;
     const expiresAt = Date.parse(recruitmentDeadline);
@@ -238,7 +225,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       {tab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} onManage={show} onSaved={saved} />}
       {tab === 'insights' && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} onOpenSettings={() => setTab('settings')} />}
       {tab === 'contribution' && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => { if (project.status !== 3) show('complete'); }} onOpenSettings={() => setTab('settings')} />}
-      {tab === 'verification' && <><ProjectVerificationSummary project={project} />{!!partnerReportError && <Text style={ui.muted}>{partnerReportError}</Text>}{verificationResult && <><Text style={ui.muted}>Báo cáo thẩm định đã hoàn tất.</Text><VerificationResultPanel result={verificationResult} /></>}</>}
+      {tab === 'verification' && <ProjectVerificationTab project={project} canViewReport={!!verificationKey} result={verificationResult} />}
       {tab === 'overview' && <><ProjectOverview project={project} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />
         {partner && externalDetails && <HubPanel compact title="Thông tin thực hiện" icon="info">
           {!!externalDetails.startDate && <Text style={styles.description}>Bắt đầu: {externalDetails.startDate}</Text>}
@@ -276,6 +263,19 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
     {member && <MemberRoleModal project={project} member={member} onSaved={saved} onClose={closeMember} />}
     {(modal === 'complete' || modal === 'delete' || modal === 'leave') && <HubModal wide={false} title={modal === 'delete' ? 'Xóa dự án?' : modal === 'leave' ? 'Rời dự án?' : 'Hoàn thành dự án?'} onClose={busy ? () => undefined : closeModal} footer={<><HubAction compact title="Hủy" onPress={closeModal} disabled={busy} /><HubAction compact title={modal === 'delete' ? 'Xóa dự án' : modal === 'leave' ? 'Xác nhận rời dự án' : 'Xác nhận hoàn thành'} variant={modal === 'complete' ? 'primary' : 'danger'} busy={busy} onPress={() => void confirm()} /></>}><Text style={styles.description}>{modal === 'delete' ? `Bạn đang xóa “${project.title}”. Dự án có lịch sử nghiệp vụ liên quan có thể không được phép xóa.` : modal === 'leave' ? 'Bạn sẽ không còn là thành viên hoạt động của dự án. Lịch sử tham gia vẫn được giữ.' : 'Dự án sẽ chuyển sang trạng thái hoàn thành và đóng tuyển thành viên.'}</Text>{!!mutationError && <Text accessibilityRole="alert" style={ui.error}>{mutationError}</Text>}</HubModal>}
   </View>;
+}
+
+// The hub response determines current membership; never reuse membership from another viewer or project.
+export function projectReportAccessKey(project: HubProject | null, projectId: string | undefined, viewerKey: string | null, loadedViewerKey: string | null, partner: boolean): string | null {
+  return !partner && viewerKey && loadedViewerKey === viewerKey && project?.id === projectId &&
+    (project?.isOwner === true || project?.isMember === true) ? viewerKey : null;
+}
+
+export function ProjectVerificationTab({ project, canViewReport, result }: { project: HubProject; canViewReport: boolean; result: VerificationFinalResult | null }) {
+  return <>
+    <ProjectVerificationSummary project={project} />
+    {canViewReport && (project.isOwner || project.isMember) && result && <VerificationResultPanel result={result} />}
+  </>;
 }
 
 export function ProjectVerificationSummary({ project }: { project: HubProject }) {
