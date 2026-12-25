@@ -36,10 +36,10 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     independentFooter footerStyle={styles.footer} footer={<>
       <ProjectVersionBadge version={project.version} legacy={historical && !!project.projectId} />
-      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
-      <PortfolioProjectScore project={project} />
-      <PortfolioProjectVerifiedDate project={project} />
-      <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
+      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} historical={historical} />
+      <PortfolioProjectScore project={project} historical={historical} />
+      <PortfolioProjectVerifiedDate project={project} historical={historical} />
+      <PortfolioProjectAssessor project={project} historical={historical} onOpen={thumbnail || editing ? undefined : userId => {
       navigateAfterDismiss(() => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } }));
       }} />
       {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}

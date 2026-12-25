@@ -122,7 +122,8 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
     ['Chuyên ngành', project.specialization?.name],
     ['Thời điểm lưu phiên bản', data.projectSnapshotCapturedAt && assessorDate(data.projectSnapshotCapturedAt)],
     ['Ngày phân công', assignment.assignedAt && assessorDate(assignment.assignedAt)],
-    ['Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
+    [assignment.reportDueAtIsEstimated ? 'Hạn báo cáo (dự kiến)' : 'Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
+    ['Nhắc nộp báo cáo', assignment.reportReminder && Date.now() >= Date.parse(assignment.reportReminder.remindAt) ? (Date.now() >= Date.parse(assignment.reportReminder.dueAt) ? 'Đã quá hạn nộp báo cáo' : 'Sắp đến hạn nộp báo cáo (trong 24 giờ)') : null],
   ].filter(([, value]) => hasText(value));
 
   return <View testID="assessment-project-info" onLayout={event => setLayoutWidth(event.nativeEvent.layout.width)} style={[styles.infoLayout, wide && styles.wideInfo]}>

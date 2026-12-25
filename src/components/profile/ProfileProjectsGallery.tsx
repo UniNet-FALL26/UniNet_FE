@@ -1,4 +1,3 @@
-import { useHistoricalPortfolio } from './PortfolioSnapshotContext';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import type { PortfolioProject, ProfileTheme } from '@/types/portfolio';
@@ -20,7 +19,7 @@ function cardWidth(width: number): DimensionValue {
 function rowHasVerifiedProject(projects: PortfolioProject[], index: number, columns: number) {
   if (columns <= 1) return false;
   const rowStart = Math.floor(index / columns) * columns;
-  return projects.slice(rowStart, rowStart + columns).some(isVerifiedProject);
+  return projects.slice(rowStart, rowStart + columns).some(project => isVerifiedProject(project));
 }
 
 export function ProfileProjectsGallery({ projects, theme, thumbnail, width = 0, cardTestID, heading }: {
@@ -28,13 +27,13 @@ export function ProfileProjectsGallery({ projects, theme, thumbnail, width = 0, 
   heading: (action: ReactNode) => ReactNode;
 }) {
   const editing = useProfileEditing();
-  const historical = useHistoricalPortfolio();
   const [open, setOpen] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(width);
   const [modalWidth, setModalWidth] = useState(0);
   const previewColumns = columnsForWidth(previewWidth);
   const modalColumns = columnsForWidth(modalWidth);
-  const displayed = editing || historical ? projects : projects.filter(project => !project.projectId || isVerifiedProject(project));
+  // Verification decorates the card; it is never a visibility filter.
+  const displayed = projects;
   const visibleProjects = editing ? displayed : displayed.slice(0, 3);
   const remaining = displayed.length - visibleProjects.length;
   const close = () => setOpen(false);

@@ -63,5 +63,5 @@ export type ProjectVersionChange = { field: string; before: JsonValue; after: Js
 export type ProjectVersionComparison = {
   projectId: string; version: number; previousVersion: number | null;
   project: import('@/services/assessor.service').AssessorProject;
-  capturedAt: string | null; changes: ProjectVersionChange[];
+  capturedAt: string | null; changes: ProjectVersionChange[]; comparisonAvailable?: boolean;
 };

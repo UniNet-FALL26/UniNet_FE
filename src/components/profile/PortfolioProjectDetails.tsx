@@ -1,4 +1,4 @@
-import { isVerifiedPortfolioProject } from '@/utils/project-versions';
+import { isVerifiedPortfolioProject, versionLabel } from '@/utils/project-versions';
 import { Image, Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
@@ -27,32 +27,36 @@ export function verifiedDate(verification?: PortfolioProjectVerification | null)
   return formatVerificationDate(verification.verifiedAt === undefined ? verification.finalizedAt : verification.verifiedAt);
 }
 
-export function isVerifiedProject(project: PortfolioProject) {
+export function isVerifiedProject(project: PortfolioProject, historical = false) {
+  // An immutable pre-versioning submitted CV retains its recorded decision;
+  // never apply this exception to a live project or the selection list.
+  if (historical === true && project.projectId && !versionLabel(project.version) && !versionLabel(project.verification?.projectVersion))
+    return verificationStatus(project.verification) === 'verified';
   return isVerifiedPortfolioProject(project);
 }
 
-export function PortfolioProjectVerifiedDate({ project }: { project: PortfolioProject }) {
-  const date = isVerifiedProject(project) ? verifiedDate(project.verification) : null;
+export function PortfolioProjectVerifiedDate({ project, historical = false }: { project: PortfolioProject; historical?: boolean }) {
+  const date = isVerifiedProject(project, historical) ? verifiedDate(project.verification) : null;
   return date ? <Text style={styles.assessor}>Ngày đạt thẩm định: {date}</Text> : null;
 }
 
-export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
-  if (isVerifiedProject(project)) return <View style={styles.badge}>
+export function PortfolioProjectVerificationBadge({ project, reserveSpace = false, historical = false }: { project: PortfolioProject; reserveSpace?: boolean; historical?: boolean }) {
+  if (isVerifiedProject(project, historical)) return <View style={styles.badge}>
     <Image source={require('@/assets/images/uninet-mark.png')} style={styles.mark} resizeMode="contain" accessible={false} />
     <Text style={styles.verified}>Đạt thẩm định</Text>
   </View>;
   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
 }
 
-export function PortfolioProjectScore({ project }: { project: PortfolioProject }) {
-  if (!isVerifiedProject(project)) return null;
+export function PortfolioProjectScore({ project, historical = false }: { project: PortfolioProject; historical?: boolean }) {
+  if (!isVerifiedProject(project, historical)) return null;
   const score = project.verification?.totalScore;
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
   return <Text style={styles.assessor}>Điểm thẩm định: {score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
 }
 
-export function PortfolioProjectAssessor({ project, onOpen }: { project: PortfolioProject; onOpen?: (userId: string) => void }) {
-  if (!isVerifiedProject(project)) return null;
+export function PortfolioProjectAssessor({ project, onOpen, historical = false }: { project: PortfolioProject; onOpen?: (userId: string) => void; historical?: boolean }) {
+  if (!isVerifiedProject(project, historical)) return null;
   const assessor = project.verification?.assessor;
   const userId = assessor?.userId?.trim();
   if (!assessor) return null;
