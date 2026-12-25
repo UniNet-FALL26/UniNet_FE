@@ -3,7 +3,7 @@ import type { DraftData } from '@/types/external-project-draft';
 import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
 import type { HubDetails, HubRecruitment } from '@/types/project-hub';
 import { ApiError, apiRequest } from '@/services/api';
-export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null; cancelledReason?: string | null; updatedAt?: string | null; replacedAt?: string | null }
+export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; reportDueAtIsEstimated?: boolean; reportReminder?: { assignmentId: string; remindAt: string; dueAt: string; isOverdue: boolean } | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null; cancelledReason?: string | null; updatedAt?: string | null; replacedAt?: string | null }
 export interface AssignmentUser { userId: string; fullName: string | null; avatarUrl: string | null; nickname: string | null }
 export interface AssignmentProjectMember extends AssignmentUser { role: string | null; status: number; joinedAt: string | null }
 export interface AssignmentProjectSkill { skillId: string; skillName: string; category: string | null; iconUrl: string | null; minLevel: number | null }
