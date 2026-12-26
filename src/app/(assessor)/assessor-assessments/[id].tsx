@@ -1,3 +1,4 @@
+import { ProjectVersionHistoryPanel } from '@/components/projects/hub/ProjectVersionHistoryPanel';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -183,6 +184,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
   };
   const [selectedTab, setSelectedTab] = useState<DetailTab | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const preferredTab = selectedTab || (data?.report ? 'results' : active ? 'schedule' : 'info');
   const tab = data && detailTabs(data, active, canReport).some(item => item.key === preferredTab) ? preferredTab : data?.report ? 'results' : 'info';
   const submitReport = () => {
@@ -239,7 +241,7 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       <DetailHeader key={`header:${key}`} data={data} tab={tab} onTab={setSelectedTab} active={active} canReport={canReport} />
       {!!actionError && <Text accessibilityRole="alert" style={s.error}>{actionError}</Text>}
       {tab === 'results' && <AssessmentResults key={`results:${key}`} data={data} />}
-      {tab === 'info' && <ProjectInformation data={data} onLinkError={setActionError} />}
+      {tab === 'info' && <><ProjectInformation data={data} onLinkError={setActionError} />{assigned && !assignment.replacedAt && assignment.status !== 3 && <><Button title={versionsOpen ? 'Đóng lịch sử phiên bản' : 'Lịch sử phiên bản'} variant="outline" onPress={() => setVersionsOpen(v => !v)} />{versionsOpen && <ProjectVersionHistoryPanel key={key + ':' + attempt} assessor projectId={data.project.id} />}</>}</>}
       {tab === 'history' && <AssignmentHistory data={data} />}
       {tab === 'schedule' && <View role="region" accessibilityLabel="Lịch và phòng thẩm định" style={s.detailMeetingCard}><SectionHeading title="Lịch và phòng thẩm định" caption="Trao đổi, xác minh và hoàn tất buổi thẩm định" /><Text style={s.muted}>{room?.key === key ? room.data.meetingEndAt ? 'Phòng họp đã kết thúc' : roomReady ? 'Phòng họp đã sẵn sàng' : 'Chưa có đường dẫn tham gia' : 'Tạo / lấy phòng để chuẩn bị buổi thẩm định.'}</Text>{assignment.scheduledStartAt && <Text style={s.body}>Bắt đầu: {assessorDate(assignment.scheduledStartAt)}</Text>}{assignment.scheduledEndAt && <Text style={s.muted}>Kết thúc dự kiến: {assessorDate(assignment.scheduledEndAt)}</Text>}<Text style={s.muted}>Lịch dự kiến không phải thời lượng tối thiểu. Thoát phòng họp không tự kết thúc buổi thẩm định; hãy bấm “Kết thúc buổi thẩm định” khi hoàn tất trao đổi. Bạn có thể lưu bản nháp trước buổi thẩm định và gửi báo cáo sau khi buổi thẩm định bắt đầu.</Text>{meetingStartAt && <Text style={s.muted}>Đã bắt đầu: {assessorDate(meetingStartAt)}</Text>}{meetingEndAt && <Text style={s.muted}>Đã kết thúc: {assessorDate(meetingEndAt)}</Text>}
         {canUseMeeting && <View style={s.actions}><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tạo / lấy phòng họp" variant="outline" disabled={busy} onPress={() => void mutate(() => assessorService.createMeeting(id))} /><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tham gia phòng họp" disabled={busy || !roomReady} onPress={() => void join()} />{!meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Bắt đầu buổi thẩm định" disabled={busy || !roomReady} onPress={() => void mutate(() => assessorService.meetingAction(id, 'start'))} />}{meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Kết thúc buổi thẩm định" variant="outline" disabled={busy || !meetingStartAt} onPress={() => void mutate(() => assessorService.meetingAction(id, 'end'))} />}</View>}

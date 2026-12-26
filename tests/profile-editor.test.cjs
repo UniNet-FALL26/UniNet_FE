@@ -153,6 +153,6 @@ test('service submits only owner content to the existing endpoint and forwards c
   assert.equal(requests[2].url, '/profile/portfolio/me/eligible-projects');
   assert.equal(requests[2].options.signal, controller.signal);
   assert.deepEqual(JSON.parse(requests[3].options.body).portfolio.projects, [
-    { projectId: 'project-id', personalContribution: 'Built the UI', featured: true }, manual,
+    { projectId: 'project-id', projectVersionId: null, version: null, personalContribution: 'Built the UI', featured: true }, manual,
   ]);
 });

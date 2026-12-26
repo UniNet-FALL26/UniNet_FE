@@ -11,13 +11,14 @@ import { normalizeEmail, validEmail } from '@/utils/validation';
 import { colors } from '@/constants/colors';
 
 export function LoginForm() {
-  const { paymentReturn, registered } = useLocalSearchParams<{ paymentReturn?: string; registered?: string }>();
+  const { paymentReturn, registered, versionProject, versionNumber, versionId } = useLocalSearchParams<{ paymentReturn?: string; registered?: string; versionProject?: string; versionNumber?: string; versionId?: string }>();
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false); const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [lastAction, setLastAction] = useState<'login' | 'google'>('login');
   const { login, google, loading, error, clearError } = useAuth();
   function afterLogin() {
     if (typeof paymentReturn === 'string' && paymentReturn.length <= 128) router.replace({ pathname: '/payment/result', params: paymentReturn === 'resume' ? {} : { verificationId: paymentReturn } } as never);
+    else if (typeof versionProject === 'string' && /^[a-zA-Z0-9-]{1,128}$/.test(versionProject) && typeof versionNumber === 'string' && /^[1-9][0-9]{0,8}$/.test(versionNumber)) router.replace({ pathname: '/group/[id]/versions/[version]', params: { id: versionProject, version: versionNumber, ...(typeof versionId === 'string' ? { versionId } : {}) } } as never);
     else router.replace('/');
   }
   async function submit() {

@@ -573,7 +573,7 @@ export default function ProfileEditorScreen() {
         ) : section.id === "projects" ? (
           <ProfileProjectPicker
             key={account?.id}
-            projects={data.portfolio.projects}
+            projects={data.portfolio.projects} profileId={data.profile.id}
             limit={section.limit ?? 50}
             visible={!creatingProject && !projectSave}
             refresh={projectRefresh}

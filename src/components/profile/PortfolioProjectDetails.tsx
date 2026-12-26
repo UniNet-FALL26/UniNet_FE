@@ -1,4 +1,4 @@
-import { isVerifiedPortfolioProject, versionLabel } from '@/utils/project-versions';
+import { isVerifiedPortfolioProject } from '@/utils/project-versions';
 import { Image, Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { colors } from '@/constants/colors';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
@@ -16,6 +16,7 @@ export function verificationStatus(verification?: PortfolioProjectVerification |
 
 export function formatVerificationDate(value?: string | null) {
   if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('/');
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleDateString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
@@ -27,11 +28,7 @@ export function verifiedDate(verification?: PortfolioProjectVerification | null)
   return formatVerificationDate(verification.verifiedAt === undefined ? verification.finalizedAt : verification.verifiedAt);
 }
 
-export function isVerifiedProject(project: PortfolioProject, historical = false) {
-  // An immutable pre-versioning submitted CV retains its recorded decision;
-  // never apply this exception to a live project or the selection list.
-  if (historical === true && project.projectId && !versionLabel(project.version) && !versionLabel(project.verification?.projectVersion))
-    return verificationStatus(project.verification) === 'verified';
+export function isVerifiedProject(project: PortfolioProject, _historical = false) {
   return isVerifiedPortfolioProject(project);
 }
 

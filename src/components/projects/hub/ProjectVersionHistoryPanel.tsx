@@ -80,6 +80,7 @@ function Comparison({ projectId, version, onClose }: { projectId: string; versio
         <Text style={s.strong}>{data.previousVersion == null ? 'Phiên bản đầu tiên' : `So sánh ${versionLabel(data.previousVersion)} → ${versionLabel(version)}`}</Text>
         {data.comparisonAvailable === false && <Text style={ui.muted}>Không còn bản chụp phiên bản trước nên không thể đối chiếu thay đổi. Bạn vẫn có thể xem nội dung phiên bản này.</Text>}
         {data.comparisonAvailable !== false && !data.changes.length && <Text style={ui.muted}>{data.previousVersion == null ? 'Chưa có phiên bản trước để so sánh.' : 'Không phát hiện khác biệt trong các trường được so sánh.'}</Text>}
+        {data.comparisonAvailable !== false && data.previousVersion != null && <Text style={ui.muted}>{data.changes.length} trường thay đổi</Text>}
         {data.changes.map((change, index) => <View key={index} style={s.change}><Text style={s.strong}>{fields[change.field] ?? change.field}</Text><View style={{ flexDirection: compact ? 'column' : 'row', gap: 10 }}>
           <View style={[s.diff, { backgroundColor: '#FFF5F5' }]}><Text style={[s.caption, { color: '#B91C1C' }]}>Trước</Text><DataValue value={change.before} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.before.filter(item => !(change.after as JsonValue[]).includes(item)).length > 0 && change.before.every(item => typeof item === 'string') && <Text style={{ color: '#B91C1C', fontSize: 12 }}>Đã bỏ: {change.before.filter(item => !(change.after as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
           <View style={[s.diff, { backgroundColor: '#ECFDF3' }]}><Text style={[s.caption, { color: '#166534' }]}>Sau</Text><DataValue value={change.after} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.after.every(item => typeof item === 'string') && change.after.some(item => !(change.before as JsonValue[]).includes(item)) && <Text style={{ color: '#166534', fontSize: 12 }}>Đã thêm: {change.after.filter(item => !(change.before as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
@@ -104,7 +105,7 @@ function Attempts({ projectId, version, onClose }: { projectId: string; version:
     </View>
   </HubModal>;
 }
-export function ProjectVersionHistoryPanel({ projectId }: { projectId: string }) {
+export function ProjectVersionHistoryPanel({ projectId, assessor = false }: { projectId: string; assessor?: boolean }) {
   const [page, setPage] = useState(1), [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<ProjectVersionHistory | null>(null), [error, setError] = useState('');
   const [selection, setSelection] = useState<number | null>(null), [attempts, setAttempts] = useState<number | null | undefined>(undefined);
@@ -122,17 +123,20 @@ export function ProjectVersionHistoryPanel({ projectId }: { projectId: string })
     {!!error && <><Text style={ui.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(n => n + 1)} /></>}
     {data && <>
       <View style={s.summary}><View style={s.stack}><Text style={s.caption}>Phiên bản hiện tại</Text><Text style={s.number}>{versionLabel(data.currentVersion) ?? '—'}</Text></View><View style={s.stack}><Text style={s.caption}>Tổng số phiên bản</Text><Text style={s.number}>{data.totalVersions}</Text></View></View>
+      {!!data.latestVerifiedVersion && <Text style={ui.muted}>Phiên bản đạt thẩm định gần nhất: {versionLabel(data.latestVerifiedVersion)}. Kết quả chỉ áp dụng cho phiên bản đó.</Text>}
       {!data.items.length && <Text style={ui.muted}>Chưa có lịch sử phiên bản.</Text>}
       {data.items.map(item => <View key={item.version} style={s.change}>
         <View style={s.row}><ProjectVersionBadge version={item.version} />{item.isCurrent && <Text style={s.caption}>Hiện tại</Text>}<View style={{ flex: 1 }} /><Status status={item.verificationStatus} /></View>
+        {!item.projectVersionId && <Text style={ui.muted}>Không có dữ liệu phiên bản</Text>}
+        {!!item.snapshotCapturedAt && <Text style={ui.muted}>Ngày lưu: {formatVerificationDate(item.snapshotCapturedAt)}</Text>}
         <View style={s.row}>{typeof item.totalScore === 'number' && ['Verified', 'Failed'].includes(item.verificationStatus) && <Text style={s.strong}>{item.totalScore.toLocaleString('vi-VN')}/100 điểm</Text>}<Text style={ui.muted}>{item.verificationCount} lần thẩm định</Text></View>
         {!!(item.verifiedAt || item.finalizedAt) && <Text style={ui.muted}>{item.verificationStatus === 'Verified' && item.verifiedAt ? 'Ngày đạt: ' : 'Hoàn tất: '}{formatVerificationDate(item.verificationStatus === 'Verified' ? item.verifiedAt ?? item.finalizedAt : item.finalizedAt)}</Text>}
-        <View style={s.row}><HubAction compact title="Xem nội dung và thay đổi" icon="layers" onPress={() => setSelection(item.version)} />
-          {!!item.verificationId && <HubAction compact title="Xem hồ sơ" icon="document" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: item.verificationId! } })} />}
-          {item.verificationCount > 1 && <HubAction compact title="Các lần thẩm định" variant="quiet" onPress={() => setAttempts(item.version)} />}</View>
+        <View style={s.row}><HubAction compact title="Xem phiên bản" icon="layers" disabled={!item.projectVersionId} onPress={() => router.push({ pathname: '/group/[id]/versions/[version]', params: { id: projectId, version: String(item.version), versionId: item.projectVersionId! } } as never)} />{item.version > 1 && <HubAction compact title="Xem thay đổi" onPress={() => setSelection(item.version)} />}
+          {!assessor && !!item.verificationId && <HubAction compact title="Xem hồ sơ" icon="document" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: item.verificationId! } })} />}
+          {!assessor && item.verificationCount > 1 && <HubAction compact title="Các lần thẩm định" variant="quiet" onPress={() => setAttempts(item.version)} />}</View>
       </View>)}
       <Pager page={page} pages={Math.ceil(data.totalVersions / data.pageSize)} onChange={setPage} />
-      {data.legacyVerificationCount > 0 && <View style={s.change}><Text style={ui.muted}>Có {data.legacyVerificationCount} hồ sơ cũ chưa xác định phiên bản.</Text><HubAction compact title="Xem hồ sơ cũ" onPress={() => setAttempts(null)} /></View>}
+      {!assessor && data.legacyVerificationCount > 0 && <View style={s.change}><Text style={ui.muted}>Có {data.legacyVerificationCount} hồ sơ cũ chưa xác định phiên bản.</Text><HubAction compact title="Xem hồ sơ cũ" onPress={() => setAttempts(null)} /></View>}
     </>}
     {selection !== null && <Comparison key={selection} projectId={projectId} version={selection} onClose={() => setSelection(null)} />}
     {attempts !== undefined && <Attempts key={String(attempts)} projectId={projectId} version={attempts} onClose={() => setAttempts(undefined)} />}

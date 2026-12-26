@@ -358,7 +358,7 @@ export default function OpportunitiesScreen() {
 
         <View style={isWideWeb && styles.browseControlsWide}>
         <View style={[styles.browseToolbar, phone && styles.phoneInset, isWideWeb && styles.browseToolbarWide]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.viewTabs}>{[...views, { value: 'recommended' as const, label: 'Phù hợp với bạn' }].map(item => { const selected = item.value === 'recommended' ? recommendedOnly : !recommendedOnly && view === item.value; const icon = item.value === 'saved' ? { ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' } : item.value === 'applied' ? { ios: 'paperplane', android: 'send', web: 'send' } : item.value === 'recommended' ? { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' } : { ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' }; return <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => item.value === 'recommended' ? showRecommended() : changeView(item.value as OpportunityView)} style={[styles.viewTab, selected && styles.viewTabSelected]}><SymbolView name={icon} size={14} tintColor={selected ? '#FFFFFF' : item.value === 'recommended' ? colors.primary : colors.textSecondary} /><Text style={[styles.viewTabText, selected && styles.viewTabTextSelected]}>{item.label}</Text></Pressable>; })}</ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.viewTabs}>{[...views, { value: 'recommended' as const, label: 'Phù hợp với bạn' }].map(item => { const selected = item.value === 'recommended' ? recommendedOnly : !recommendedOnly && view === item.value; const icon: React.ComponentProps<typeof SymbolView>['name'] = item.value === 'saved' ? { ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' } : item.value === 'applied' ? { ios: 'paperplane', android: 'send', web: 'send' } : item.value === 'recommended' ? { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' } : { ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' }; return <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => item.value === 'recommended' ? showRecommended() : changeView(item.value as OpportunityView)} style={[styles.viewTab, selected && styles.viewTabSelected]}><SymbolView name={icon} size={14} tintColor={selected ? '#FFFFFF' : item.value === 'recommended' ? colors.primary : colors.textSecondary} /><Text style={[styles.viewTabText, selected && styles.viewTabTextSelected]}>{item.label}</Text></Pressable>; })}</ScrollView>
         </View>
         <View style={[styles.listHeader, phone && styles.phoneInset, isWideWeb && styles.listHeaderWide]}><View><Text style={styles.sectionTitle}>{view === 'saved' ? 'Cơ hội đã lưu' : view === 'applied' ? 'Cơ hội đã ứng tuyển' : recommendedOnly ? 'Phù hợp với bạn' : 'Danh sách cơ hội'}</Text><Text style={styles.sectionHint}>{loading ? 'Đang tìm cơ hội phù hợp' : `Tìm thấy ${filteredJobs.length} cơ hội phù hợp`}</Text></View></View>
         </View>
@@ -473,6 +473,17 @@ function relativeDate(value: string) { const days = Math.max(0, Math.floor((Date
 function dateLabel(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Chưa xác định' : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date); }
 
 const styles = StyleSheet.create({
+  errorBox: { padding: 16, gap: 8, borderRadius: 10, backgroundColor: '#FFF1F2', marginVertical: 10 },
+  errorText: { color: colors.error, fontSize: 13 },
+  retryText: { color: colors.primary, fontWeight: '600' },
+  loadingState: { padding: 28, alignItems: 'center', gap: 10 },
+  stateText: { color: colors.textSecondary, fontSize: 13 },
+  loadMore: { padding: 14, alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.surface },
+  loadMoreText: { color: colors.primary, fontWeight: '600' },
+  emptyCard: { padding: 28, borderRadius: 12, alignItems: 'center', gap: 10, backgroundColor: colors.surface },
+  emptyIcon: { padding: 12, borderRadius: 24, backgroundColor: colors.primaryLight },
+  emptyTitle: { color: colors.textPrimary, fontWeight: '700', fontSize: 15, textAlign: 'center' },
+  emptyText: { color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
   filterCountCorner: { position: 'absolute', top: -6, right: -6, minWidth: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#FFFFFF' },
   phoneContent: { flexGrow: 1, paddingHorizontal: 0, paddingTop: 8, paddingBottom: 24 },
   phoneInset: { marginHorizontal: 16 },

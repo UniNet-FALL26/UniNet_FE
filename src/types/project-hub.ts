@@ -50,6 +50,7 @@ export type HubRequest = {
 };
 
 export type ProjectVersionItem = {
+  projectVersionId: string | null;
   version: number; isCurrent: boolean; verificationStatus: VersionVerificationStatus;
   verificationId: string | null; verificationCount: number; totalScore: number | null;
   finalizedAt: string | null; verifiedAt: string | null; snapshotCapturedAt: string | null;
@@ -64,4 +65,10 @@ export type ProjectVersionComparison = {
   projectId: string; version: number; previousVersion: number | null;
   project: import('@/services/assessor.service').AssessorProject;
   capturedAt: string | null; changes: ProjectVersionChange[]; comparisonAvailable?: boolean;
+};
+
+export type ProjectVersionDetail = {
+  projectVersionId: string; projectId: string; version: number; currentVersion: number;
+  project: import('@/services/assessor.service').AssessorProject;
+  verification: PortfolioProjectVerification | null; createdAt: string;
 };
