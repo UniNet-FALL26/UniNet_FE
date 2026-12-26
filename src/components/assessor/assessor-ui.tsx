@@ -3,7 +3,7 @@ import { colors } from '@/constants/colors';
 export const assignmentStatusLabels = ['Đang thẩm định', 'Hoàn thành', 'Quá hạn', 'Đã hủy'];
 export const assessorDate = (value: string | null | undefined) => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có lịch';
 export function AssignmentStatus({ status, compact = false }: { status: number; compact?: boolean }) {
-  const palette = status === 1 ? { backgroundColor: '#EAF8F0', color: '#21845A' } : status === 2 ? { backgroundColor: '#FFF0F0', color: '#BE3542' } : status === 3 ? { backgroundColor: '#F0F3F8', color: '#68788F' } : { backgroundColor: colors.primaryLight, color: colors.primary };
+  const palette = status === 1 ? { backgroundColor: '#EAF8F0', color: '#21845A' } : status === 2 ? { backgroundColor: '#FFF1F2', color: '#B91C1C' } : status === 3 ? { backgroundColor: '#F0F3F8', color: '#68788F' } : { backgroundColor: colors.primaryLight, color: colors.primary };
   return <View style={{ backgroundColor: palette.backgroundColor, paddingHorizontal: compact ? 8 : 10, paddingVertical: compact ? 3 : 5, borderRadius: compact ? 5 : 20, alignSelf: 'flex-start' }}><Text style={{ fontSize: compact ? 11 : 12, color: palette.color, fontWeight: '600' }}>{assignmentStatusLabels[status] || 'Chưa xác định'}</Text></View>;
 }
 export function AssessorState({ loading, error, retry, empty }: { loading?: boolean; error?: string; retry?: () => void; empty?: string }) {

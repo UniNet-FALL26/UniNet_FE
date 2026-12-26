@@ -53,11 +53,10 @@ function Workload({ label, count, detail, color, wash, icon }: { label: string; 
 }
 
 export function AssessmentStatisticsSummary({ data }: { data: AssessorStatistics }) {
-  const hasOverdue = data.workload.overdueCount > 0;
   return <>
     <View style={s.grid}>
       <Workload label="Đang phụ trách" count={data.workload.activeCount} color="#1D4ED8" wash="#EAF2FF" icon="layers" />
-      <Workload label="Quá hạn" count={data.workload.overdueCount} detail="Trong số ca đang phụ trách" color={hasOverdue ? '#B91C1C' : '#52647E'} wash={hasOverdue ? '#FFF1F2' : '#F1F5F9'} icon="warning" />
+      <Workload label="Quá hạn" count={data.workload.overdueCount} detail="Trong số ca đang phụ trách" color="#B91C1C" wash="#FFF1F2" icon="warning" />
     </View>
     <View style={s.grid}>
       <PeriodCard period="Tuần" received={data.weekly} completed={data.completedWeekly} />
