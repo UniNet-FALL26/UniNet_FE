@@ -1,4 +1,4 @@
-import type { HubProject } from '@/types/project-hub';
+import type { HubProject, ProjectVersionItem, ProjectVersionDetail } from '@/types/project-hub';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
 
 export function versionLabel(version?: number | null): string | null {
@@ -26,11 +26,21 @@ export const versionStatusLabels = {
   Failed: 'Không đạt thẩm định', Cancelled: 'Đã hủy',
 };
 
+/** History responses may omit the snapshot ID. Resolve it from the detail endpoint. */
+export function versionSelection(item: Pick<ProjectVersionItem, 'version' | 'projectVersionId'>) {
+  return versionLabel(item.version) ? { version: item.version, id: item.projectVersionId || null } : null;
+}
+
 /** Reject mismatched or missing snapshots; never substitute the current project. */
 export function matchesSnapshot(detail: import('@/types/project-hub').ProjectVersionDetail, projectId: string, version: number, versionId?: string | null) {
   return !!versionLabel(version) && !!detail?.projectVersionId && detail.projectId === projectId &&
     detail.project?.id === projectId && detail.version === version &&
     (!versionId || detail.projectVersionId === versionId);
+}
+
+export function matchesHistorySnapshot(detail: ProjectVersionDetail, projectId: string, selection: { version: number; id: string | null }, row?: ProjectVersionItem) {
+  return matchesSnapshot(detail, projectId, selection.version, selection.id) &&
+    (!row || (row.version === selection.version && (!row.projectVersionId || row.projectVersionId === detail.projectVersionId)));
 }
 
 export function portfolioFromSnapshot(detail: import('@/types/project-hub').ProjectVersionDetail, profileId?: string, previous?: PortfolioProject): PortfolioProject {

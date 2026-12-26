@@ -59,3 +59,26 @@ test('snapshot preview retains personal CV fields, independent content and membe
   assert.equal(result.personalContribution, 'API');
   assert.equal(portfolioFromSnapshot(detail, 'outsider').role, null);
 });
+test('history without projectVersionId still allows selecting each version and resolving the snapshot from detail', () => {
+  const { versionSelection, matchesHistorySnapshot, portfolioFromSnapshot } = exportsObject;
+  const projectId = '4b06b295-96d3-4ea5-8263-8bacfc20ca17';
+  // The deployed history response can return a version number without the snapshot UUID.
+  const rows = [
+    { version: 2, isCurrent: true, verificationStatus: 'NotVerified', verificationId: null, snapshotCapturedAt: null },
+    { version: 1, isCurrent: false, verificationStatus: 'Verified', verificationId: 'assessment-1', totalScore: 88.3125 },
+  ];
+  for (const row of rows) {
+    const selected = versionSelection(row);
+    assert.equal(selected.version, row.version);
+    assert.equal(selected.id, null);
+    const detail = { projectId, version: row.version, currentVersion: 2, projectVersionId: 'snapshot-' + row.version, project: { id: projectId, title: 'FairSplit v' + row.version } };
+    assert.equal(matchesHistorySnapshot(detail, projectId, selected, row), true);
+    assert.equal(portfolioFromSnapshot(detail).projectVersionId, detail.projectVersionId);
+    assert.equal(matchesHistorySnapshot({ ...detail, projectVersionId: null }, projectId, selected, row), false);
+    assert.equal(matchesHistorySnapshot({ ...detail, version: 3 }, projectId, selected, row), false);
+    assert.equal(matchesHistorySnapshot(detail, projectId, selected, { ...row, projectVersionId: 'different-snapshot' }), false);
+  }
+  assert.equal(versionSelection({ version: 0 }), null);
+  assert.equal(versionSelection({ version: 1, projectVersionId: null }).id, null);
+  assert.equal(versionSelection({ version: 1, projectVersionId: 'snapshot-1' }).id, 'snapshot-1');
+});

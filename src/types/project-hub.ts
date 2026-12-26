@@ -50,7 +50,7 @@ export type HubRequest = {
 };
 
 export type ProjectVersionItem = {
-  projectVersionId: string | null;
+  projectVersionId?: string | null;
   version: number; isCurrent: boolean; verificationStatus: VersionVerificationStatus;
   verificationId: string | null; verificationCount: number; totalScore: number | null;
   finalizedAt: string | null; verifiedAt: string | null; snapshotCapturedAt: string | null;
