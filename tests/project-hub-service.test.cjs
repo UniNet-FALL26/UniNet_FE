@@ -103,6 +103,7 @@ test('version endpoints always use singular hub, preserve signal and never retry
   const controller = new AbortController();
   await assert.rejects(api.versions('a/b', 2, 20, controller.signal));
   await assert.rejects(api.versionChanges('a/b', 3, controller.signal));
-  assert.deepEqual(calls.slice(-2).map(c => c.path), ['/project-hub/a%2Fb/versions?page=2&pageSize=20', '/project-hub/a%2Fb/versions/3/changes']);
+  await assert.rejects(api.versionDetail('a/b', 3, controller.signal));
+  assert.deepEqual(calls.slice(-3).map(c => c.path), ['/project-hub/a%2Fb/versions?page=2&pageSize=20', '/project-hub/a%2Fb/versions/3/changes', '/project-hub/a%2Fb/versions/3']);
   assert.equal(calls.at(-1).options.signal, controller.signal);
 });

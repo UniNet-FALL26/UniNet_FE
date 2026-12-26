@@ -31,3 +31,31 @@ test('portfolio only certifies linked projects with matching verified version', 
   assert.equal(isVerifiedPortfolioProject({ ...p, version: null, verification: { status: 'Verified', projectVersion: null } }), false);
   assert.equal(isVerifiedPortfolioProject({ ...p, verification: { status: 'Failed', projectVersion: 2 } }), false);
 });
+test('snapshot validation rejects a mismatched project, number or snapshot identity', () => {
+  const { matchesSnapshot } = exportsObject;
+  const detail = { projectId: 'p', projectVersionId: 'snapshot-1', version: 1, currentVersion: 3, project: { id: 'p' } };
+  assert.equal(matchesSnapshot(detail, 'p', 1, 'snapshot-1'), true);
+  assert.equal(matchesSnapshot(detail, 'p', 1, null), true);
+  assert.equal(matchesSnapshot(detail, 'p', 2, 'snapshot-1'), false);
+  assert.equal(matchesSnapshot(detail, 'p', 1, 'snapshot-3'), false);
+  assert.equal(matchesSnapshot({ ...detail, project: { id: 'other' } }, 'p', 1), false);
+  assert.equal(matchesSnapshot({ ...detail, projectVersionId: null }, 'p', 1), false);
+});
+test('snapshot preview retains personal CV fields, independent content and member role', () => {
+  const { portfolioFromSnapshot } = exportsObject;
+  const detail = { projectId: 'p', projectVersionId: 'v1', version: 1, currentVersion: 3, project: {
+    id: 'p', title: 'Old', logoUrl: 'old.png', technologies: ['C#'], members: [
+      { userId: 'another', role: 'Leader', status: 0 }, { userId: 'student', role: 'Developer', status: 0 }
+    ], details: { completedAt: '2026-12-01' }
+  }, verification: { status: 'Verified', projectVersion: 3, totalScore: 99 } };
+  const result = portfolioFromSnapshot(detail, 'student', { featured: true, personalContribution: 'API' });
+  assert.equal(result.title, 'Old');
+  assert.equal(result.projectVersionId, 'v1');
+  assert.equal(result.version, 1);
+  assert.equal(result.currentVersion, 3);
+  assert.equal(result.role, 'Developer');
+  assert.equal(result.verification, null);
+  assert.equal(result.featured, true);
+  assert.equal(result.personalContribution, 'API');
+  assert.equal(portfolioFromSnapshot(detail, 'outsider').role, null);
+});

@@ -44,6 +44,7 @@ export function detailNavigation(pathname: string, role = 0, params: { id?: stri
     return make(pathname === '/cv' ? [personal, crumb('CV')] : [personal, crumb('CV', '/cv'), crumb(label)]);
   }
   if (pathname === '/payment/result') return make([projects, crumb('Kết quả thanh toán')], '/profile/projects');
+  if (/^\/group\/[^/]+\/versions\/[^/]+$/.test(pathname)) return make([crumb('Chi tiết phiên bản')], profile);
   if (pathname.startsWith('/group/')) {
     const section = pathname.split('/')[2];
     if (section === 'create') return make([projects, crumb('Tạo dự án')]);

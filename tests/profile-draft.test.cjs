@@ -63,3 +63,13 @@ test('missing route appearance keeps saved selection; legacy orange maps to ambe
   assert.equal(createProfileDraft(legacy).portfolio.appearance.profile.theme, 'amber');
   assert.equal(isProfileDraftDirty(createProfileDraft(legacy), legacy), false);
 });
+test('saving a different section never repins or sends derived snapshot data', () => {
+  const { portfolioSavePayload } = load('utils/profile-draft.ts');
+  const data = original().portfolio;
+  data.projects = [{ projectId: 'p', projectVersionId: 'v1', version: 1, currentVersion: 3, title: 'Old project', verification: { status: 'Verified' }, featured: true, personalContribution: 'API' }, { title: 'Manual', technologies: [], featured: false }];
+  const saved = JSON.parse(JSON.stringify(portfolioSavePayload(data)));
+  assert.deepEqual(saved.projects[0], { projectId: 'p', projectVersionId: 'v1', version: 1, personalContribution: 'API', featured: true });
+  assert.equal(saved.projects[1].title, 'Manual');
+  assert.deepEqual(saved.education, data.education);
+  assert.deepEqual(saved.appearance, data.appearance);
+});

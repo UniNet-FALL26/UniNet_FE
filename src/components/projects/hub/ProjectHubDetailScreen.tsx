@@ -97,7 +97,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       if (!partner && value.status === 3 && !value.isOwner && !value.isMember) throw new Error('Không tìm thấy dự án.');
       const visible = partner ? partnerPublicProject(value) : value;
       const previous = lastLoadedVersion.current;
-      if (previous.key === viewerKey && previous.version && value.version && value.version > previous.version) toast.success(`Đã cập nhật dự án. Phiên bản mới ${versionLabel(value.version)} chưa được thẩm định.`);
+      if (previous.key === viewerKey && previous.version && value.version && value.version > previous.version) toast.success(`Đã cập nhật dự án lên phiên bản ${versionLabel(value.version)}.`);
       lastLoadedVersion.current = { key: viewerKey, version: value.version };
       setProject(visible); setLoadedViewerKey(viewerKey);
       if (value.specialization !== undefined) setSpecialization(value.specialization);
@@ -234,7 +234,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       </View>
     </View>
     {project.isOwner && versionStatus === 'Pending' && <Text style={ui.muted}>Dự án đang được thẩm định, nội dung tạm thời không thể chỉnh sửa.</Text>}
-    {project.isOwner && canEdit && (versionStatus === 'Verified' || versionStatus === 'Failed') && <Text style={ui.muted}>Thay đổi nội dung liên quan đến thẩm định sẽ tạo phiên bản mới.</Text>}
+    {project.isOwner && canEdit && project.status === 2 && <Text style={ui.muted}>Thay đổi nội dung dự án đã hoàn thành sẽ tạo phiên bản mới. Kết quả thẩm định và CV của phiên bản trước được giữ nguyên.</Text>}
     {width < 1300 && actions && <View style={styles.toolbar}>{actions}</View>}
     {project.status === 3 && <View style={[styles.notice, { backgroundColor: '#FFF1F2', padding: 12 }]}><HubIcon name="warning" color="#B91C1C" /><Text style={{ color: '#B91C1C', flex: 1 }}>Dự án đã bị ẩn. Không thể tuyển thành viên hoặc đăng ký thẩm định.</Text></View>}
     {!!notice && <View role="status" accessibilityLiveRegion="polite" style={styles.notice}><Text style={{ color: c.primary, fontSize: 13, flex: 1 }}>{notice}</Text><Pressable accessibilityRole="button" accessibilityLabel="Đóng thông báo" onPress={() => setNotice('')} style={ui.iconButton}><HubIcon name="close" size={17} /></Pressable></View>}

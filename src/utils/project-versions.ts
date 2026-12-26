@@ -25,3 +25,31 @@ export const versionStatusLabels = {
   NotVerified: 'Chưa thẩm định', Pending: 'Chờ thẩm định', Verified: 'Đạt thẩm định',
   Failed: 'Không đạt thẩm định', Cancelled: 'Đã hủy',
 };
+
+/** Reject mismatched or missing snapshots; never substitute the current project. */
+export function matchesSnapshot(detail: import('@/types/project-hub').ProjectVersionDetail, projectId: string, version: number, versionId?: string | null) {
+  return !!versionLabel(version) && !!detail?.projectVersionId && detail.projectId === projectId &&
+    detail.project?.id === projectId && detail.version === version &&
+    (!versionId || detail.projectVersionId === versionId);
+}
+
+export function portfolioFromSnapshot(detail: import('@/types/project-hub').ProjectVersionDetail, profileId?: string, previous?: PortfolioProject): PortfolioProject {
+  const project = detail.project;
+  const member = project.members?.find(m => m.userId === profileId && m.status === 0);
+  const owner = !!profileId && (project.ownerUserId === profileId || project.leaderId === profileId);
+  return {
+    projectId: detail.projectId, projectVersionId: detail.projectVersionId,
+    version: detail.version, currentVersion: detail.currentVersion,
+    title: project.title, description: project.description, type: project.projectField,
+    coverUrl: project.logoUrl ?? project.imageUrl ?? null,
+    technologies: project.technologies ?? [],
+    role: member?.role ?? (owner ? project.externalDetails?.submitterRole ?? project.leader?.role : null),
+    completedAt: project.details?.completedAt ?? null,
+    verification: matchesVersion(detail.version, detail.verification?.projectVersion) ? detail.verification : null,
+    featured: previous?.featured ?? false, personalContribution: previous?.personalContribution ?? null,
+  };
+}
+export function verificationStatusLabel(status?: string | number | null) {
+  const normalized = status === 0 ? 'Pending' : status === 1 ? 'Verified' : status === 2 ? 'Failed' : status === 3 ? 'Cancelled' : status;
+  return normalized && normalized in versionStatusLabels ? versionStatusLabels[normalized as keyof typeof versionStatusLabels] : 'Chưa có kết quả thẩm định';
+}

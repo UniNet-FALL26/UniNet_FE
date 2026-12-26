@@ -3,7 +3,7 @@ import { getProfileTemplate, getProfileTheme } from '@/data/profile-templates';
 
 export function portfolioSavePayload(content: PortfolioContent) {
   return { ...content, projects: content.projects.map(project => project.projectId
-    ? { projectId: project.projectId, personalContribution: project.personalContribution ?? null, featured: project.featured }
+    ? { projectId: project.projectId, projectVersionId: project.projectVersionId ?? null, version: project.version ?? null, personalContribution: project.personalContribution ?? null, featured: project.featured }
     : project) };
 }
 

@@ -26,6 +26,10 @@ const messages: Record<string, string> = {
   PROJECT_LIMIT_REACHED: 'Bạn đã đạt giới hạn số dự án có thể đồng thời làm trưởng nhóm.',
   PROJECT_VERIFICATION_IN_PROGRESS: 'Dự án đang được thẩm định. Bạn có thể chỉnh sửa sau khi yêu cầu kết thúc.',
   PROJECT_HIDDEN: 'Dự án đã bị ẩn, không thể đăng ký thẩm định.',
+  PROJECT_VERSION_NOT_FOUND: 'Phiên bản dự án không có dữ liệu hoặc không còn khả dụng. Vui lòng chọn lại.',
+  PROJECT_NOT_ELIGIBLE: 'Chỉ có thể thêm dự án đã hoàn thành mà bạn tạo hoặc đang tham gia.',
+  INVALID_PROJECT_REFERENCE: 'Mỗi dự án chỉ được thêm một lần; vui lòng kiểm tra phiên bản đã chọn.',
+  PROJECT_NOT_COMPLETED: 'Dự án cần hoàn thành trước khi lưu phiên bản.',
   PROJECT_NOT_FOUND: 'Không tìm thấy dự án.',
   SPECIALIZATION_REQUIRED: 'Vui lòng chọn chuyên ngành cho dự án.',
   INVALID_SPECIALIZATION: 'Vui lòng chọn một chuyên ngành đang hoạt động.',
@@ -75,6 +79,7 @@ const messages: Record<string, string> = {
 export function localizeProjectError(path: string, method: string, status: number, code: string | undefined, message: string): string {
   const route = path.split('?')[0].replace(/^\/api(?=\/)/, '');
   if (code && Object.hasOwn(verificationMessages, code)) return verificationMessages[code];
+  if (route.startsWith('/profile/portfolio/') && code && ['PROJECT_VERSION_NOT_FOUND', 'PROJECT_NOT_ELIGIBLE', 'INVALID_PROJECT_REFERENCE', 'PROJECT_NOT_COMPLETED'].includes(code)) return messages[code];
   if (/^\/(?:verificator\/)?assignments\/[^/]+\/meeting(?:\/|$)/.test(route)) {
     if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     if (status === 403) return 'Bạn không có quyền tham gia buổi thẩm định này.';

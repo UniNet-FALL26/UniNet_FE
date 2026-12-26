@@ -44,7 +44,7 @@ test('student role and completion date are last in the footer with or without ve
     const { card } = renderCard({ verification, role: 'Developer', completedAt });
     const metadata = card.props.footer.props.children.at(-1);
     assert.equal(metadata.props.children[0].props.children[1].props.children, 'Developer');
-    assert.equal(metadata.props.children[1].props.children[1].props.children, new Date(completedAt).toLocaleDateString('vi-VN'));
+    assert.equal(metadata.props.children[1].props.children[1].props.children, new Date(completedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }));
   }
 });
 
@@ -95,7 +95,7 @@ test('any profile viewer can open a linked project using its identity', () => {
   const { card, navigations } = renderCard();
   assert.equal(typeof card.props.onOpen, 'function');
   card.props.onOpen();
-  assert.deepEqual(JSON.parse(JSON.stringify(navigations)), [{ pathname: '/group/[id]', params: { id: 'project / 123' } }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(navigations)), [{ pathname: '/group/[id]/versions/[version]', params: { id: 'project / 123', version: '1' } }]);
 });
 
 test('unlinked historical entries, thumbnails and profile editing do not navigate', () => {

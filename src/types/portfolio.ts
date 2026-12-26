@@ -9,6 +9,7 @@ export type PortfolioAssessor = { userId?: string | null; fullName: string | nul
 export type PortfolioProjectVerification = { projectVersion?: number | null; id: string; status: number | string; finalizedAt: string | null; verifiedAt?: string | null; totalScore?: number | null; assessor?: PortfolioAssessor | null };
 export type PortfolioProject = {
   version?: number | null;
+  projectVersionId?: string | null; currentVersion?: number | null;
   projectId?: string | null; title: string; description?: string | null; type?: string | null;
   coverUrl?: string | null; technologies: string[]; url?: string | null; githubUrl?: string | null; featured: boolean;
   role?: string | number | null; completedAt?: string | null; personalContribution?: string | null;
