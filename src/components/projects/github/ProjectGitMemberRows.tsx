@@ -11,7 +11,6 @@ import { gitError, gitIdentitiesFor, gitIdentityForConnection } from '@/utils/pr
 import { useGitHubRevalidation } from '@/hooks/useGitHubRevalidation';
 import { HubAction, HubModal, hubColors as c } from '../hub/ProjectHubUI';
 import { PersonAvatar } from '../hub/ProjectCommunityModals';
-import { UserDetails } from '../contribution/UserDetails';
 import { GitHubAccountPicker } from './GitHubAccountPicker';
 
 type Props = { project: HubProject; members: HubMember[]; management: (member: HubMember) => ReactNode };
@@ -57,9 +56,14 @@ function MemberRows({ project, members, management }: Props) {
         <PersonAvatar person={member} size={32} />
         <View style={s.member}><Text style={s.name}>{member.fullName}{self || (project.isOwner && member.userId === project.creator.id) ? ' (Bạn)' : ''}</Text>
           <Text style={s.hint}>{projectRoleLabel(member.role)}{member.status === 1 ? ' · Đã kết thúc tham gia' : member.status === 2 ? ' · Đã rời dự án' : ''}</Text>
-          {allowed && !identityLoading && !identityError && (memberIdentities.length ? memberIdentities.map(identity => <Text key={identity.id} style={[s.identity, { color: c.primary }]}>GitHub: @{identity.externalUsername} · Đã xác minh</Text>) : <Text style={s.identity}>GitHub: Chưa liên kết với dự án</Text>)}
+          {allowed && !identityLoading && !identityError && (memberIdentities.length ? memberIdentities.map(identity => self && canLinkSelf
+            ? <View key={identity.id} style={s.identityActionRow}>
+                <Text numberOfLines={1} style={[s.identity, { color: c.primary, flex: 1 }]}>GitHub: @{identity.externalUsername} · Đã xác minh</Text>
+                <HubAction compact title="Ngắt liên kết" variant="danger" disabled={busy} onPress={() => setUnlinking(identity)} />
+              </View>
+            : <Text key={identity.id} style={[s.identity, { color: c.primary }]}>GitHub: @{identity.externalUsername} · Đã xác minh</Text>) : <Text style={s.identity}>GitHub: Chưa liên kết với dự án</Text>)}
           {self && canLinkSelf && !identityLoading && !identityError && <View style={s.selfActions}>
-            {memberIdentities.length > 0 && <UserDetails title="Quản lý GitHub của tôi">{memberIdentities.map(identity => <HubAction key={identity.id} compact title={`Ngắt liên kết @${identity.externalUsername}`} variant="quiet" onPress={() => setUnlinking(identity)} />)}<Text style={s.hint}>Tài khoản mới không thay thế tài khoản đã liên kết. Điểm đã công bố chỉ cập nhật qua quy trình điều chỉnh đóng góp.</Text></UserDetails>}
+            {memberIdentities.length > 0 && <Text style={s.hint}>Tài khoản GitHub và lịch sử đóng góp vẫn được giữ lại sau khi ngắt liên kết.</Text>}
             <HubAction compact title={memberIdentities.length ? 'Liên kết tài khoản GitHub khác' : 'Liên kết GitHub của tôi'} variant="quiet" onPress={() => setLinking(true)} />
           </View>}
         </View>
@@ -85,4 +89,4 @@ function MemberRows({ project, members, management }: Props) {
     }} /></>}><Text style={s.hint}>Ngắt liên kết @{unlinking.externalUsername} khỏi danh tính của bạn trong dự án này? Tài khoản GitHub và lịch sử đóng góp vẫn được giữ lại.</Text>{!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}</HubModal>}
   </>;
 }
-const s = StyleSheet.create({ tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14 }, row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: c.line }, member: { flex: 1, minWidth: 0, gap: 4 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, identity: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, selfActions: { alignItems: 'flex-start', marginTop: 4 }, right: { alignItems: 'flex-end', gap: 5, maxWidth: '32%' }, score: { color: c.ink, fontWeight: '600', fontSize: 14, textAlign: 'right' }, scoreCaption: { color: c.textSecondary, fontSize: 11 }, error: { color: c.error, fontSize: 13, lineHeight: 20 } });
+const s = StyleSheet.create({ tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14 }, row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: c.line }, member: { flex: 1, minWidth: 0, gap: 4 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, identity: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, selfActions: { alignItems: 'stretch', marginTop: 4, gap: 6 }, identityActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }, right: { alignItems: 'flex-end', gap: 5, maxWidth: '32%' }, score: { color: c.ink, fontWeight: '600', fontSize: 14, textAlign: 'right' }, scoreCaption: { color: c.textSecondary, fontSize: 11 }, error: { color: c.error, fontSize: 13, lineHeight: 20 } });

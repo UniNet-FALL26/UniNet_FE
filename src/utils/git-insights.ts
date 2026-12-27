@@ -6,6 +6,7 @@ export function insightQuery(filter: GitInsightsFilter) {
   if (!Number.isFinite(Date.parse(filter.startDate)) || (filter.endDate && !Number.isFinite(Date.parse(filter.endDate)))) throw new Error('Ngày không hợp lệ.');
   if (filter.repositoryIds.length > 100 || filter.repositoryIds.some(id => !uuid.test(id)) || (filter.memberId && !uuid.test(filter.memberId))) throw new Error('ID bộ lọc không hợp lệ.');
   const query = new URLSearchParams({ startDate: filter.startDate, granularity: filter.granularity });
+  if (filter.fullHistory) query.set('fullHistory', 'true');
   if (filter.endDate) query.set('endDate', filter.endDate);
   for (const id of filter.repositoryIds) query.append('repositoryIds', id);
   if (filter.memberId) query.set('memberId', filter.memberId);
