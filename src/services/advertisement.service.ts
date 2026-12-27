@@ -98,6 +98,7 @@ export interface TransactionResponse {
 }
 export interface RequestRefundRequest {
   reason: string;
+  manualPayingAccount: string;
   requestKey?: string;
 }
 export interface RefundException {
@@ -221,11 +222,15 @@ export const advertisementService = {
   },
   requestRefund: (
     campaignId: string,
-    { reason, requestKey }: RequestRefundRequest,
+    { reason, manualPayingAccount, requestKey }: RequestRefundRequest,
   ) => {
     return apiRequest(`/advertisements/campaigns/${campaignId}/refund`, {
       method: "POST",
-      body: JSON.stringify({ reason: reason.trim(), requestKey }),
+      body: JSON.stringify({
+        reason: reason.trim(),
+        manualPayingAccount: manualPayingAccount.trim(),
+        requestKey,
+      }),
     });
   },
 };
