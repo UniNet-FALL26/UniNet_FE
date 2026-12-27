@@ -23,7 +23,12 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-
+function cleanAvatarUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "string" || trimmed === "null") return null;
+  return trimmed;
+}
 export function CommunityComposer({
   onCreated,
 }: {
@@ -51,7 +56,9 @@ export function CommunityComposer({
     account?.email ||
     "U";
   const firstLetter = authorName.charAt(0).toUpperCase();
-
+  const fallbackProfileAvatar = cleanAvatarUrl(
+    (account as any)?.profile?.avatarUrl,
+  );
   useEffect(() => {
     const request = new AbortController();
     setAvatar(null);
@@ -65,19 +72,24 @@ export function CommunityComposer({
               "/profile/me",
               { signal: request.signal, feedback: false },
             ).then((data) => data.profile?.avatarUrl);
+
       loadAvatar
         .then((url) => {
-          if (!request.signal.aborted)
-            setAvatar(url && url !== "string" ? url : null);
+          if (!request.signal.aborted) {
+            setAvatar(cleanAvatarUrl(url) ?? fallbackProfileAvatar);
+          }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!request.signal.aborted) {
+            setAvatar(fallbackProfileAvatar);
+          }
+        });
     }
     return () => {
       request.abort();
       controller.current?.abort();
     };
-  }, [account?.id]);
-
+  }, [account?.id, account?.role, fallbackProfileAvatar]);
   function close() {
     if (!busy) {
       setOpen(false);

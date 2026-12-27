@@ -46,31 +46,84 @@ enum CampaignStatus {
 const getStatusConfig = (status: number) => {
   switch (status) {
     case CampaignStatus.Draft:
-      return { label: "Chưa hoàn thiện", color: "#6B7280", bg: "#F3F4F6" };
+      return {
+        label: "Chưa hoàn thiện",
+        color: "#475569",
+        bg: "#F1F5F9",
+        border: "#E2E8F0",
+        dot: "#64748B",
+      };
     case CampaignStatus.PendingModeration:
-      return { label: "Chờ duyệt", color: "#2563EB", bg: "#DBEAFE" };
+      return {
+        label: "Chờ duyệt",
+        color: "#1D4ED8",
+        bg: "#EFF6FF",
+        border: "#BFDBFE",
+        dot: "#2563EB",
+      };
     case CampaignStatus.PendingPayment:
-      return { label: "Chờ thanh toán", color: "#D97706", bg: "#FEF3C7" };
+      return {
+        label: "Chờ thanh toán",
+        color: "#B45309",
+        bg: "#FFFBEB",
+        border: "#FDE68A",
+        dot: "#D97706",
+      };
     case CampaignStatus.Active:
-      return { label: "Đang chạy", color: "#059669", bg: "#D1FAE5" };
+      return {
+        label: "Đang chạy",
+        color: "#047857",
+        bg: "#ECFDF5",
+        border: "#A7F3D0",
+        dot: "#059669",
+      };
     case CampaignStatus.Completed:
-      return { label: "Hoàn thành/Hết hạn", color: "#4B5563", bg: "#E5E7EB" };
+      return {
+        label: "Hoàn thành/Hết hạn",
+        color: "#334155",
+        bg: "#F1F5F9",
+        border: "#CBD5E1",
+        dot: "#475569",
+      };
     case CampaignStatus.Rejected:
-      return { label: "Bị từ chối", color: "#DC2626", bg: "#FEE2E2" };
+      return {
+        label: "Bị từ chối",
+        color: "#B91C1C",
+        bg: "#FEF2F2",
+        border: "#FECACA",
+        dot: "#DC2626",
+      };
     case CampaignStatus.Refunded:
-      return { label: "Đã hoàn tiền", color: "#7C3AED", bg: "#EDE9FE" };
+      return {
+        label: "Đã hoàn tiền",
+        color: "#6D28D9",
+        bg: "#F5F3FF",
+        border: "#DDD6FE",
+        dot: "#7C3AED",
+      };
     default:
       return {
         label: `Trạng thái: ${status}`,
-        color: "#4B5563",
-        bg: "#E5E7EB",
+        color: "#334155",
+        bg: "#F1F5F9",
+        border: "#CBD5E1",
+        dot: "#475569",
       };
   }
 };
 
+const getCampaignImageUrl = (campaign: Partial<AdCampaign>): string | null =>
+  (campaign as any).mediaUrl ||
+  (campaign as any).imageUrl ||
+  (campaign as any).mediaFiles?.[0]?.url ||
+  (campaign as any).media?.[0]?.url ||
+  null;
+
 export default function CompanyAdvertisementScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isWideScreen = windowWidth >= 680;
   const isWideStatsModal = windowWidth >= 768;
+
   const params = useLocalSearchParams<{
     orderCode?: string;
     status?: string;
@@ -211,6 +264,9 @@ export default function CompanyAdvertisementScreen() {
   });
   const [refundForm, setRefundForm] = useState({
     reason: "",
+    bankName: "",
+    accountNumber: "",
+    accountHolderName: "",
     requestKey: "",
   });
   const [submittingRefund, setSubmittingRefund] = useState(false);
@@ -326,6 +382,7 @@ export default function CompanyAdvertisementScreen() {
     setSelectedPackage(null);
     setAgreedTerms(false);
     setForm({ title: "", content: "", destinationUrl: "" });
+    setFormErrors({});
     setSelectedFiles([]);
   };
 
@@ -336,12 +393,7 @@ export default function CompanyAdvertisementScreen() {
       content: campaign.content || "",
       destinationUrl: campaign.destinationUrl || "",
     });
-    const currentImage =
-      (campaign as any).mediaUrl ||
-      (campaign as any).imageUrl ||
-      (campaign as any).mediaFiles?.[0]?.url ||
-      (campaign as any).media?.[0]?.url ||
-      null;
+    const currentImage = getCampaignImageUrl(campaign as Partial<AdCampaign>);
     setExistingEditImageUrl(currentImage);
     setEditFile(null);
     setEditModal({ visible: true, campaign: campaign as AdCampaign });
@@ -460,6 +512,9 @@ export default function CompanyAdvertisementScreen() {
   const handleOpenRefundModal = (campaign: AdCampaign) => {
     setRefundForm({
       reason: "",
+      bankName: "",
+      accountNumber: "",
+      accountHolderName: "",
       requestKey: generateRequestKey(),
     });
     setRefundModal({ visible: true, campaign });
@@ -469,11 +524,18 @@ export default function CompanyAdvertisementScreen() {
     if (!refundModal.campaign || submittingRefund) return;
 
     const reason = refundForm.reason.trim();
+    const bankName = refundForm.bankName.trim();
+    const accountNumber = refundForm.accountNumber.trim();
+    const accountHolderName = refundForm.accountHolderName.trim();
 
-    if (!reason) {
-      toast.error("Vui lòng nhập lý do yêu cầu hoàn tiền.");
+    if (!reason || !bankName || !accountNumber || !accountHolderName) {
+      toast.error(
+        "Vui lòng nhập đầy đủ lý do hoàn tiền và thông tin tài khoản ngân hàng.",
+      );
       return;
     }
+
+    const manualPayingAccount = `${bankName} - ${accountNumber} - ${accountHolderName}`;
 
     setSubmittingRefund(true);
     try {
@@ -481,6 +543,7 @@ export default function CompanyAdvertisementScreen() {
         refundModal.campaign.id,
         {
           reason,
+          manualPayingAccount,
           requestKey: refundForm.requestKey,
         },
       );
@@ -491,7 +554,6 @@ export default function CompanyAdvertisementScreen() {
     } catch (cause: any) {
       let cleanMessage = "Không thể gửi yêu cầu hoàn tiền.";
 
-      // Nếu cause.message bị stringify thành JSON thì parse ra để lấy đúng field message
       if (typeof cause?.message === "string") {
         try {
           const parsed = JSON.parse(cause.message);
@@ -510,7 +572,6 @@ export default function CompanyAdvertisementScreen() {
         cleanMessage = rawError.message;
       }
 
-      // Dùng console.warn thay vì console.error để không bật RedBox/Overlay dev trên Expo
       console.warn(
         "Lỗi yêu cầu hoàn tiền:",
         rawError?.code || cause?.code,
@@ -682,6 +743,7 @@ export default function CompanyAdvertisementScreen() {
     const diffTime = Math.abs(end.getTime() - now.getTime());
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   };
+
   const getRefundEligibility = (item: AdCampaign) => {
     const status = Number(item.status);
     // Bị từ chối -> được hoàn tiền ngay
@@ -718,6 +780,7 @@ export default function CompanyAdvertisementScreen() {
 
     return { canRefund: false, unlockTimeText: null };
   };
+
   // --- CÁC HÀM XỬ LÝ & TÍNH CHỈ SỐ CHO MODAL THỐNG KÊ ---
   const handleOpenStatsModal = (campaign: AdCampaign) => {
     setStatsModal({ visible: true, campaign });
@@ -822,6 +885,7 @@ export default function CompanyAdvertisementScreen() {
       dateRangeText,
     };
   };
+
   // Mốc CTR tham khảo (tùy chỉnh theo dữ liệu lịch sử thực tế của nền tảng)
   const CTR_BENCHMARK = {
     lowMax: 1.0, // < 1%: Thấp
@@ -1008,16 +1072,90 @@ export default function CompanyAdvertisementScreen() {
       </View>
     );
   };
+
+  // --- Đếm nhanh theo trạng thái cho dải tổng quan & chip lọc ---
+  const countByStatus = (status: CampaignStatus) =>
+    campaigns.filter((c) => Number(c.status) === status).length;
+
+  const activeCount = countByStatus(CampaignStatus.Active);
+  const pendingReviewCount = countByStatus(CampaignStatus.PendingModeration);
+  const pendingPaymentCount = countByStatus(CampaignStatus.PendingPayment);
+  const completedCount = countByStatus(CampaignStatus.Completed);
+  const draftCount = countByStatus(CampaignStatus.Draft);
+  const rejectedCount = countByStatus(CampaignStatus.Rejected);
+
+  const filterOptions = [
+    { label: "Tất cả", value: null as number | null, count: campaigns.length },
+    { label: "Đang chạy", value: CampaignStatus.Active, count: activeCount },
+    {
+      label: "Chờ duyệt",
+      value: CampaignStatus.PendingModeration,
+      count: pendingReviewCount,
+    },
+    {
+      label: "Chờ thanh toán",
+      value: CampaignStatus.PendingPayment,
+      count: pendingPaymentCount,
+    },
+    {
+      label: "Hoàn thành",
+      value: CampaignStatus.Completed,
+      count: completedCount,
+    },
+    { label: "Nháp", value: CampaignStatus.Draft, count: draftCount },
+    { label: "Từ chối", value: CampaignStatus.Rejected, count: rejectedCount },
+  ];
+
+  const formatCardDateRange = (
+    startDateStr?: string | null,
+    endDateStr?: string | null,
+  ) => {
+    const start = startDateStr ? new Date(startDateStr) : null;
+    const end = endDateStr ? new Date(endDateStr) : null;
+    const hasValidStart = start && !Number.isNaN(start.getTime());
+    const hasValidEnd = end && !Number.isNaN(end.getTime());
+
+    if (hasValidStart && hasValidEnd) {
+      return `${start.toLocaleDateString("vi-VN")} – ${end.toLocaleDateString("vi-VN")}`;
+    }
+    if (hasValidStart) {
+      return `Bắt đầu: ${start.toLocaleDateString("vi-VN")}`;
+    }
+    return "Chưa có lịch chạy";
+  };
+
   const renderCampaignCard = ({ item }: { item: AdCampaign }) => {
-    const statusConfig = getStatusConfig(item.status);
+    const status = Number(item.status);
+    const statusConfig = getStatusConfig(status);
     const remainingDays = getRemainingDays(item.startedAt, item.expiredAt);
-    const isDraft = Number(item.status) === CampaignStatus.Draft;
+    const isDraft = status === CampaignStatus.Draft;
+    const isActive = status === CampaignStatus.Active;
+    const isCompleted = status === CampaignStatus.Completed;
+    const isPendingModeration = status === CampaignStatus.PendingModeration;
+    const isPendingPayment = status === CampaignStatus.PendingPayment;
+    const isRejected = status === CampaignStatus.Rejected;
+    const imageUrl = getCampaignImageUrl(item);
+    const budgetValue = Number(item.budgetCap ?? 0);
+    const refundEligibility = isPendingModeration
+      ? getRefundEligibility(item)
+      : null;
+
+    const hasFooter =
+      isDraft ||
+      isActive ||
+      isCompleted ||
+      isPendingModeration ||
+      isPendingPayment ||
+      isRejected;
+
+    const dateRangeLabel = formatCardDateRange(item.startedAt, item.expiredAt);
 
     return (
       <Pressable
-        style={[
+        style={({ pressed }) => [
           styles.campaignCard,
-          isDraft && { borderColor: "#0284C7", borderWidth: 1.5 },
+          isDraft && styles.campaignCardDraft,
+          isDraft && pressed && { opacity: 0.92 },
         ]}
         disabled={!isDraft}
         onPress={() => {
@@ -1030,162 +1168,363 @@ export default function CompanyAdvertisementScreen() {
           setModalStep(2);
         }}
       >
-        <View style={styles.headerRow}>
-          <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={1}>
-            {item.title} {isDraft ? "(Nhấn để chọn gói)" : ""}
-          </Text>
-          <View
-            style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}
-          >
-            <Text style={[styles.statusText, { color: statusConfig.color }]}>
-              {statusConfig.label}
-            </Text>
-          </View>
-        </View>
-
-        {item.rejectionReason && (
-          <Text style={{ fontSize: 12, color: colors.error, marginTop: -4 }}>
-            {item.rejectionReason}
-          </Text>
-        )}
-
-        <View style={styles.infoContainer}>
-          <View style={styles.dateContainer}>
-            <SymbolView
-              name={{
-                ios: "calendar",
-                android: "calendar_today",
-                web: "calendar_today",
-              }}
-              size={14}
-              tintColor={colors.textSecondary}
-            />
-            <Text style={styles.date}>
-              {item.startedAt
-                ? new Date(item.startedAt).toLocaleDateString("vi-VN")
-                : "---"}{" "}
-              -{" "}
-              {item.expiredAt
-                ? new Date(item.expiredAt).toLocaleDateString("vi-VN")
-                : "---"}
-            </Text>
-          </View>
-          {remainingDays !== null &&
-            Number(item.status) === CampaignStatus.Active && (
-              <Text style={styles.remainingText}>
-                Còn lại: {remainingDays} ngày
-              </Text>
+        {/* Phần trên: Thumbnail + Tiêu đề + Badge + Metadata */}
+        <View style={styles.cardMainRow}>
+          <View style={styles.cardThumbWrapper}>
+            {imageUrl ? (
+              <Image
+                source={{ uri: imageUrl }}
+                contentFit="cover"
+                style={styles.cardThumbImage}
+              />
+            ) : (
+              <View style={styles.cardThumbPlaceholder}>
+                <SymbolView
+                  name={{ ios: "photo", android: "image", web: "image" }}
+                  size={22}
+                  tintColor="#94A3B8"
+                />
+              </View>
             )}
+          </View>
+
+          <View style={styles.cardBody}>
+            <View style={styles.headerRow}>
+              <Text style={styles.cardTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+              <View
+                style={[
+                  styles.statusBadge,
+                  {
+                    backgroundColor: statusConfig.bg,
+                    borderColor: statusConfig.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: statusConfig.dot },
+                  ]}
+                />
+                <Text
+                  style={[styles.statusText, { color: statusConfig.color }]}
+                >
+                  {statusConfig.label}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.metaRow}>
+              <View style={styles.metaChip}>
+                <SymbolView
+                  name={{
+                    ios: "calendar",
+                    android: "calendar_today",
+                    web: "calendar_today",
+                  }}
+                  size={13}
+                  tintColor="#64748B"
+                />
+                <Text
+                  style={[
+                    styles.metaText,
+                    !item.startedAt && styles.metaTextMuted,
+                  ]}
+                >
+                  {dateRangeLabel}
+                </Text>
+              </View>
+
+              {remainingDays !== null && isActive && (
+                <View style={styles.remainingPill}>
+                  <SymbolView
+                    name={{
+                      ios: "clock.fill",
+                      android: "schedule",
+                      web: "schedule",
+                    }}
+                    size={12}
+                    tintColor="#B45309"
+                  />
+                  <Text style={styles.remainingText}>
+                    Còn lại: {remainingDays} ngày
+                  </Text>
+                </View>
+              )}
+
+              {budgetValue > 0 && (
+                <View style={styles.budgetPill}>
+                  <SymbolView
+                    name={{
+                      ios: "banknote",
+                      android: "payments",
+                      web: "payments",
+                    }}
+                    size={12}
+                    tintColor="#0F766E"
+                  />
+                  <Text style={styles.budgetText}>
+                    {budgetValue.toLocaleString("vi-VN")} ₫
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
         </View>
 
-        {/* <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{item.impressionCount ?? 0}</Text>
-            <Text style={styles.statLabel}>Lượt hiển thị</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{item.clickCount ?? 0}</Text>
-            <Text style={styles.statLabel}>Lượt click</Text>
-          </View>
-        </View> */}
-        {(Number(item.status) === CampaignStatus.Active ||
-          Number(item.status) === CampaignStatus.Completed) && (
-          <Pressable
-            style={styles.statsBtn}
-            onPress={() => handleOpenStatsModal(item)}
+        {/* Hộp thông báo kiểm duyệt / lý do từ chối */}
+        {item.rejectionReason && (
+          <View
+            style={[
+              styles.cardNoticeBox,
+              isPendingModeration
+                ? styles.cardNoticeAmber
+                : styles.cardNoticeRed,
+            ]}
           >
             <SymbolView
-              name={{
-                ios: "chart.bar.fill",
-                android: "bar_chart",
-                web: "bar_chart",
-              }}
-              size={16}
-              tintColor="#0284C7"
-            />
-            <Text style={styles.statsBtnText}>Xem thống kê</Text>
-          </Pressable>
-        )}
-        {Number(item.status) === CampaignStatus.PendingPayment && (
-          <View style={{ marginTop: 12 }}>
-            <Button
-              title={
-                payingCampaignId === item.id
-                  ? "Đang xử lý..."
-                  : "Thanh toán ngay"
+              name={
+                isPendingModeration
+                  ? {
+                      ios: "exclamationmark.triangle.fill",
+                      android: "warning",
+                      web: "warning",
+                    }
+                  : {
+                      ios: "xmark.circle.fill",
+                      android: "cancel",
+                      web: "cancel",
+                    }
               }
-              onPress={() => handlePayExistingCampaign(item.id)}
-              disabled={payingCampaignId === item.id}
+              size={15}
+              tintColor={isPendingModeration ? "#B45309" : "#DC2626"}
             />
+            <Text
+              style={[
+                styles.cardNoticeText,
+                { color: isPendingModeration ? "#92400E" : "#B91C1C" },
+              ]}
+            >
+              {item.rejectionReason}
+            </Text>
           </View>
         )}
 
-        {/* 1. Khi CHỜ DUYỆT (PendingModeration): Chỉ hiện nút Hoàn tiền (mở khóa sau 24h), KHÔNG hiện nút Sửa */}
-        {Number(item.status) === CampaignStatus.PendingModeration &&
-          (() => {
-            const { canRefund, unlockTimeText } = getRefundEligibility(item);
-            return (
-              <View style={{ marginTop: 12, gap: 6 }}>
+        {/* Chân thẻ gọn gàng: Ghi chú trái + Nút thao tác phải */}
+        {hasFooter && (
+          <View
+            style={[styles.cardFooter, isWideScreen && styles.cardFooterWide]}
+          >
+            {/* Vùng ghi chú bên trái */}
+            <View style={styles.cardFooterNoteArea}>
+              {isDraft && (
+                <Text style={styles.draftHintText}>
+                  Nhấn vào thẻ để tiếp tục chọn gói quảng cáo
+                </Text>
+              )}
+
+              {isPendingModeration &&
+                refundEligibility &&
+                !refundEligibility.canRefund &&
+                refundEligibility.unlockTimeText && (
+                  <View style={styles.inlineInfoNote}>
+                    <SymbolView
+                      name={{
+                        ios: "info.circle.fill",
+                        android: "info",
+                        web: "info",
+                      }}
+                      size={13}
+                      tintColor="#64748B"
+                    />
+                    <Text style={styles.inlineInfoNoteText}>
+                      Đang trong thời gian duyệt thủ công (tối đa 24h). Có thể
+                      hoàn tiền sau {refundEligibility.unlockTimeText}.
+                    </Text>
+                  </View>
+                )}
+
+              {isActive && (
+                <Text style={styles.footerSubtleLabel}>
+                  Chiến dịch đang phân phối trên hệ thống
+                </Text>
+              )}
+
+              {isCompleted && (
+                <Text style={styles.footerSubtleLabel}>
+                  Chiến dịch đã kết thúc thời gian chạy
+                </Text>
+              )}
+
+              {isPendingPayment && (
+                <Text style={styles.footerSubtleLabel}>
+                  Hoàn tất thanh toán để bắt đầu kiểm duyệt
+                </Text>
+              )}
+
+              {isRejected && (
+                <Text style={styles.footerSubtleLabel}>
+                  Chỉnh sửa nội dung để duyệt lại hoặc yêu cầu hoàn tiền
+                </Text>
+              )}
+            </View>
+
+            {/* Vùng nút thao tác bên phải */}
+            <View
+              style={[
+                styles.cardActionsGroup,
+                !isWideScreen && styles.cardActionsGroupMobile,
+              ]}
+            >
+              {isDraft && (
+                <View style={styles.draftActionBadge}>
+                  <Text style={styles.draftActionBadgeText}>Chọn gói</Text>
+                  <SymbolView
+                    name={{
+                      ios: "chevron.right",
+                      android: "chevron_right",
+                      web: "chevron_right",
+                    }}
+                    size={14}
+                    tintColor="#0284C7"
+                  />
+                </View>
+              )}
+
+              {(isActive || isCompleted) && (
                 <Pressable
-                  style={[
+                  style={({ pressed }) => [
+                    styles.statsBtn,
+                    !isWideScreen && styles.cardBtnFullWidth,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                  onPress={() => handleOpenStatsModal(item)}
+                >
+                  <SymbolView
+                    name={{
+                      ios: "chart.bar.fill",
+                      android: "bar_chart",
+                      web: "bar_chart",
+                    }}
+                    size={15}
+                    tintColor="#0369A1"
+                  />
+                  <Text style={styles.statsBtnText}>Xem thống kê</Text>
+                </Pressable>
+              )}
+
+              {isPendingPayment && (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.primaryCompactBtn,
+                    !isWideScreen && styles.cardBtnFullWidth,
+                    payingCampaignId === item.id && { opacity: 0.65 },
+                    pressed && { opacity: 0.9 },
+                  ]}
+                  disabled={payingCampaignId === item.id}
+                  onPress={() => handlePayExistingCampaign(item.id)}
+                >
+                  <SymbolView
+                    name={{
+                      ios: "creditcard.fill",
+                      android: "credit_card",
+                      web: "credit_card",
+                    }}
+                    size={15}
+                    tintColor="#FFFFFF"
+                  />
+                  <Text style={styles.primaryCompactBtnText}>
+                    {payingCampaignId === item.id
+                      ? "Đang xử lý..."
+                      : "Thanh toán ngay"}
+                  </Text>
+                </Pressable>
+              )}
+
+              {isPendingModeration && refundEligibility && (
+                <Pressable
+                  style={({ pressed }) => [
                     styles.refundBtn,
-                    !canRefund && {
-                      backgroundColor: "#F3F4F6",
-                      borderColor: "#E5E7EB",
-                    },
+                    !isWideScreen && styles.cardBtnFullWidth,
+                    !refundEligibility.canRefund && styles.refundBtnDisabled,
+                    pressed && refundEligibility.canRefund && { opacity: 0.85 },
                   ]}
                   onPress={() => {
-                    if (!canRefund) {
+                    if (!refundEligibility.canRefund) {
                       toast.error(
-                        `Ban quản trị đang duyệt thủ công. Bạn có thể yêu cầu hoàn tiền nếu bị từ chối hoặc sau ${unlockTimeText}.`,
+                        `Ban quản trị đang duyệt thủ công. Bạn có thể yêu cầu hoàn tiền nếu bị từ chối hoặc sau ${refundEligibility.unlockTimeText}.`,
                       );
                       return;
                     }
                     handleOpenRefundModal(item);
                   }}
                 >
+                  <SymbolView
+                    name={{
+                      ios: "arrow.uturn.backward",
+                      android: "undo",
+                      web: "undo",
+                    }}
+                    size={14}
+                    tintColor={
+                      refundEligibility.canRefund ? "#DC2626" : "#94A3B8"
+                    }
+                  />
                   <Text
                     style={[
                       styles.refundBtnText,
-                      !canRefund && { color: "#9CA3AF" },
+                      !refundEligibility.canRefund &&
+                        styles.refundBtnTextDisabled,
                     ]}
                   >
                     Yêu cầu hoàn tiền
                   </Text>
                 </Pressable>
+              )}
 
-                {!canRefund && unlockTimeText && (
-                  <Text
-                    style={{
-                      fontSize: 11.5,
-                      color: "#6B7280",
-                      fontStyle: "italic",
-                    }}
+              {isRejected && (
+                <>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.refundBtn,
+                      !isWideScreen && styles.cardBtnFlexMobile,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    onPress={() => handleOpenRefundModal(item)}
                   >
-                    * Đang trong thời gian duyệt thủ công (tối đa 24h). Có thể
-                    hoàn tiền sau {unlockTimeText}.
-                  </Text>
-                )}
-              </View>
-            );
-          })()}
+                    <SymbolView
+                      name={{
+                        ios: "arrow.uturn.backward",
+                        android: "undo",
+                        web: "undo",
+                      }}
+                      size={14}
+                      tintColor="#DC2626"
+                    />
+                    <Text style={styles.refundBtnText}>Yêu cầu hoàn tiền</Text>
+                  </Pressable>
 
-        {/* 2. Khi BỊ TỪ CHỐI (Rejected): Mới hiện cả nút Yêu cầu hoàn tiền VÀ nút Sửa và duyệt lại */}
-        {Number(item.status) === CampaignStatus.Rejected && (
-          <View style={styles.rejectedActionsRow}>
-            <Pressable
-              style={styles.refundBtn}
-              onPress={() => handleOpenRefundModal(item)}
-            >
-              <Text style={styles.refundBtnText}>Yêu cầu hoàn tiền</Text>
-            </Pressable>
-
-            <View style={{ flex: 1 }}>
-              <Button
-                title="Sửa và duyệt lại"
-                onPress={() => handleOpenEditModal(item)}
-              />
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.primaryCompactBtn,
+                      !isWideScreen && styles.cardBtnFlexMobile,
+                      pressed && { opacity: 0.9 },
+                    ]}
+                    onPress={() => handleOpenEditModal(item)}
+                  >
+                    <SymbolView
+                      name={{ ios: "pencil", android: "edit", web: "edit" }}
+                      size={14}
+                      tintColor="#FFFFFF"
+                    />
+                    <Text style={styles.primaryCompactBtnText}>
+                      Sửa và duyệt lại
+                    </Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           </View>
         )}
@@ -1194,68 +1533,117 @@ export default function CompanyAdvertisementScreen() {
   };
 
   const filteredCampaigns = campaigns.filter(
-    (c) => statusFilter === null || c.status === statusFilter,
+    (c) => statusFilter === null || Number(c.status) === statusFilter,
   );
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.contentWrapper}>
         <View style={styles.actionAndFilterWrapper}>
-          <Button
-            title="Tạo chiến dịch mới"
-            onPress={() => setModalStep(1)}
-            style={{ marginBottom: 12 }}
-          />
+          {/* Header gọn + Nút Tạo chiến dịch mới */}
+          <View
+            style={[
+              styles.pageHeaderRow,
+              !isWideScreen && styles.pageHeaderStack,
+            ]}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.pageTitle}>Quản lý quảng cáo</Text>
+              <Text style={styles.pageSubtitle}>
+                Theo dõi trạng thái, thanh toán và hiệu suất chiến dịch của bạn
+              </Text>
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.createCampaignBtn,
+                !isWideScreen && styles.cardBtnFullWidth,
+                pressed && { opacity: 0.9 },
+              ]}
+              onPress={() => setModalStep(1)}
+            >
+              <SymbolView
+                name={{ ios: "plus", android: "add", web: "add" }}
+                size={18}
+                tintColor="#FFFFFF"
+              />
+              <Text style={styles.createCampaignBtnText}>
+                Tạo chiến dịch mới
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Dải tổng quan nhanh */}
+          {!loading && campaigns.length > 0 && (
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>Tổng chiến dịch</Text>
+                <Text style={styles.summaryValue}>{campaigns.length}</Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>Đang chạy</Text>
+                <Text style={[styles.summaryValue, { color: "#059669" }]}>
+                  {activeCount}
+                </Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>Chờ xử lý</Text>
+                <Text style={[styles.summaryValue, { color: "#2563EB" }]}>
+                  {pendingReviewCount + pendingPaymentCount}
+                </Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>Hoàn thành</Text>
+                <Text style={[styles.summaryValue, { color: "#475569" }]}>
+                  {completedCount}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* Thanh lọc trạng thái kèm số lượng */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filterContainer}
           >
-            <Pressable
-              style={[
-                styles.filterChip,
-                statusFilter === null && styles.activeFilterChip,
-              ]}
-              onPress={() => setStatusFilter(null)}
-            >
-              <Text
-                style={[
-                  styles.filterText,
-                  statusFilter === null && styles.activeFilterText,
-                ]}
-              >
-                Tất cả
-              </Text>
-            </Pressable>
-            {[
-              { label: "Đang chạy", value: CampaignStatus.Active },
-              { label: "Chờ duyệt", value: CampaignStatus.PendingModeration },
-              {
-                label: "Chờ thanh toán",
-                value: CampaignStatus.PendingPayment,
-              },
-              { label: "Hoàn thành", value: CampaignStatus.Completed },
-              { label: "Nháp", value: CampaignStatus.Draft },
-              { label: "Từ chối", value: CampaignStatus.Rejected },
-            ].map((status) => (
-              <Pressable
-                key={status.value}
-                style={[
-                  styles.filterChip,
-                  statusFilter === status.value && styles.activeFilterChip,
-                ]}
-                onPress={() => setStatusFilter(status.value)}
-              >
-                <Text
+            {filterOptions.map((status) => {
+              const isSelected = statusFilter === status.value;
+              return (
+                <Pressable
+                  key={status.value === null ? "all" : status.value}
                   style={[
-                    styles.filterText,
-                    statusFilter === status.value && styles.activeFilterText,
+                    styles.filterChip,
+                    isSelected && styles.activeFilterChip,
                   ]}
+                  onPress={() => setStatusFilter(status.value)}
                 >
-                  {status.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={[
+                      styles.filterText,
+                      isSelected && styles.activeFilterText,
+                    ]}
+                  >
+                    {status.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.filterCountBadge,
+                      isSelected && styles.activeFilterCountBadge,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterCountText,
+                        isSelected && styles.activeFilterCountText,
+                      ]}
+                    >
+                      {status.count}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
           </ScrollView>
         </View>
 
@@ -1263,7 +1651,7 @@ export default function CompanyAdvertisementScreen() {
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={colors.primary} />
             {syncingPayment && (
-              <Text style={{ marginTop: 12, color: colors.textSecondary }}>
+              <Text style={styles.syncingText}>
                 Đang đồng bộ kết quả thanh toán...
               </Text>
             )}
@@ -1284,12 +1672,23 @@ export default function CompanyAdvertisementScreen() {
             }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <SymbolView
-                  name={{ ios: "tray", android: "inbox", web: "inbox" }}
-                  size={48}
-                  tintColor="#D1D5DB"
-                />
-                <Text style={styles.emptyText}>Chưa có dữ liệu hiển thị.</Text>
+                <View style={styles.emptyIconCircle}>
+                  <SymbolView
+                    name={{ ios: "tray", android: "inbox", web: "inbox" }}
+                    size={28}
+                    tintColor="#94A3B8"
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {statusFilter === null
+                    ? "Chưa có chiến dịch nào"
+                    : "Không có chiến dịch phù hợp"}
+                </Text>
+                <Text style={styles.emptyText}>
+                  {statusFilter === null
+                    ? "Nhấn 'Tạo chiến dịch mới' để bắt đầu quảng bá thương hiệu của bạn."
+                    : "Thử chọn trạng thái khác để xem toàn bộ danh sách chiến dịch."}
+                </Text>
               </View>
             }
           />
@@ -1311,8 +1710,72 @@ export default function CompanyAdvertisementScreen() {
           />
           {modalStep > 0 && <ToastHost modal />}
           <View
-            style={[styles.modalContent, modalStep === 2 && { height: "80%" }]}
+            style={[
+              styles.modalContent,
+              { maxHeight: Math.round(windowHeight * 0.9) },
+              modalStep === 2 && { height: Math.min(620, windowHeight * 0.8) },
+            ]}
           >
+            {/* Chỉ báo bước 1 -> 2 */}
+            <View style={styles.stepperRow}>
+              <View style={styles.stepItem}>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    modalStep >= 1 && styles.stepCircleActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stepCircleText,
+                      modalStep >= 1 && styles.stepCircleTextActive,
+                    ]}
+                  >
+                    1
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    modalStep === 1 && styles.stepLabelActive,
+                  ]}
+                >
+                  Nội dung
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.stepLine,
+                  modalStep === 2 && styles.stepLineActive,
+                ]}
+              />
+              <View style={styles.stepItem}>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    modalStep === 2 && styles.stepCircleActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stepCircleText,
+                      modalStep === 2 && styles.stepCircleTextActive,
+                    ]}
+                  >
+                    2
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    modalStep === 2 && styles.stepLabelActive,
+                  ]}
+                >
+                  Chọn gói
+                </Text>
+              </View>
+            </View>
+
             {modalStep === 1 && (
               <>
                 <View style={styles.modalHeader}>
@@ -1323,8 +1786,8 @@ export default function CompanyAdvertisementScreen() {
                 </View>
 
                 <ScrollView
-                  style={{ flex: 1 }}
-                  contentContainerStyle={{ gap: 16 }}
+                  style={{ flexShrink: 1 }}
+                  contentContainerStyle={{ gap: 14, paddingBottom: 4 }}
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={styles.formGroup}>
@@ -1337,7 +1800,7 @@ export default function CompanyAdvertisementScreen() {
                         formErrors.title && { borderColor: colors.error },
                       ]}
                       placeholder="Nhập tên chiến dịch..."
-                      placeholderTextColor={colors.textSecondary}
+                      placeholderTextColor="#94A3B8"
                       maxLength={255}
                       value={form.title}
                       onChangeText={(txt) => {
@@ -1347,7 +1810,7 @@ export default function CompanyAdvertisementScreen() {
                       }}
                     />
                     {formErrors.title && (
-                      <Text style={{ fontSize: 12, color: colors.error }}>
+                      <Text style={styles.fieldErrorText}>
                         {formErrors.title}
                       </Text>
                     )}
@@ -1360,11 +1823,11 @@ export default function CompanyAdvertisementScreen() {
                     <TextInput
                       style={[
                         styles.inputField,
-                        { height: 100, textAlignVertical: "top" },
+                        styles.inputMultiline,
                         formErrors.content && { borderColor: colors.error },
                       ]}
                       placeholder="Mô tả nội dung bạn muốn truyền tải..."
-                      placeholderTextColor={colors.textSecondary}
+                      placeholderTextColor="#94A3B8"
                       multiline
                       value={form.content}
                       onChangeText={(txt) => {
@@ -1374,7 +1837,7 @@ export default function CompanyAdvertisementScreen() {
                       }}
                     />
                     {formErrors.content && (
-                      <Text style={{ fontSize: 12, color: colors.error }}>
+                      <Text style={styles.fieldErrorText}>
                         {formErrors.content}
                       </Text>
                     )}
@@ -1436,12 +1899,7 @@ export default function CompanyAdvertisementScreen() {
                     <Pressable
                       style={[
                         styles.attachMediaBar,
-                        {
-                          backgroundColor: "#F3F4F6",
-                          borderColor: "#F59E0B",
-                          borderStyle: "solid",
-                          borderWidth: 1.5,
-                        },
+                        styles.attachMediaBarReplace,
                       ]}
                       onPress={() => void attach()}
                       disabled={submitting}
@@ -1453,10 +1911,10 @@ export default function CompanyAdvertisementScreen() {
                           web: "sync",
                         }}
                         size={20}
-                        tintColor="#4B5563"
+                        tintColor="#475569"
                       />
                       <Text
-                        style={[styles.attachMediaText, { color: "#4B5563" }]}
+                        style={[styles.attachMediaText, { color: "#475569" }]}
                       >
                         Đổi ảnh khác
                       </Text>
@@ -1475,7 +1933,7 @@ export default function CompanyAdvertisementScreen() {
                         },
                       ]}
                       placeholder="https://yourwebsite.com"
-                      placeholderTextColor={colors.textSecondary}
+                      placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                       keyboardType="url"
                       value={form.destinationUrl}
@@ -1489,7 +1947,7 @@ export default function CompanyAdvertisementScreen() {
                       }}
                     />
                     {formErrors.destinationUrl && (
-                      <Text style={{ fontSize: 12, color: colors.error }}>
+                      <Text style={styles.fieldErrorText}>
                         {formErrors.destinationUrl}
                       </Text>
                     )}
@@ -1523,10 +1981,13 @@ export default function CompanyAdvertisementScreen() {
                   <Text style={styles.modalTitleCenter}>
                     Chọn gói quảng cáo
                   </Text>
+                  <Text style={styles.modalSubtitle}>
+                    Chọn thời lượng phù hợp với ngân sách của bạn
+                  </Text>
                 </View>
 
                 <ScrollView
-                  style={{ flex: 1, marginTop: 12 }}
+                  style={{ flex: 1 }}
                   showsVerticalScrollIndicator={false}
                 >
                   {packages.map((item) => {
@@ -1556,20 +2017,20 @@ export default function CompanyAdvertisementScreen() {
                                   }
                             }
                             size={24}
-                            tintColor={isSelected ? "#0284C7" : "#D1D5DB"}
+                            tintColor={isSelected ? "#0284C7" : "#CBD5E1"}
                           />
                         </View>
                         <View style={styles.packageOptionContent}>
                           <Text
                             style={[
                               styles.packageOptionTitle,
-                              isSelected && { color: "#0284C7" },
+                              isSelected && { color: "#0369A1" },
                             ]}
                           >
                             {item.name}
                           </Text>
                           <Text style={styles.packageOptionSubtitle}>
-                            thời lượng {item.durationInDays} ngày
+                            Thời lượng {item.durationInDays} ngày
                           </Text>
                         </View>
                         <View style={styles.packageOptionPriceContainer}>
@@ -1581,7 +2042,7 @@ export default function CompanyAdvertisementScreen() {
                           <Text
                             style={[
                               styles.packageOptionPrice,
-                              isSelected && { color: "#0284C7" },
+                              isSelected && { color: "#0369A1" },
                             ]}
                           >
                             {item.price?.toLocaleString("vi-VN")} ₫
@@ -1610,7 +2071,7 @@ export default function CompanyAdvertisementScreen() {
                             }
                       }
                       size={20}
-                      tintColor={agreedTerms ? "#059669" : "#9CA3AF"}
+                      tintColor={agreedTerms ? "#059669" : "#94A3B8"}
                     />
                     <Text style={styles.termsText}>
                       Tôi đồng ý với các Điều khoản và Chính sách quảng cáo của
@@ -1642,6 +2103,7 @@ export default function CompanyAdvertisementScreen() {
           </View>
         </View>
       </Modal>
+
       {/* --- MODAL XEM THỐNG KÊ CHIẾN DỊCH --- */}
       <Modal
         visible={statsModal.visible}
@@ -1692,7 +2154,7 @@ export default function CompanyAdvertisementScreen() {
 
                 const runtimeEl = isWideStatsModal ? (
                   <View style={styles.statsRuntimeBarWide}>
-                    <View style={styles.statsRuntimeLabelRow}>
+                    <View style={styles.statsRuntimeLabelRowWide}>
                       <SymbolView
                         name={{
                           ios: "clock.fill",
@@ -1700,7 +2162,7 @@ export default function CompanyAdvertisementScreen() {
                           web: "schedule",
                         }}
                         size={15}
-                        tintColor={metrics.isCompleted ? "#4B5563" : "#0284C7"}
+                        tintColor={metrics.isCompleted ? "#475569" : "#0284C7"}
                       />
                       <Text style={styles.statsRuntimeLabel}>
                         Thời gian chạy:
@@ -1718,7 +2180,7 @@ export default function CompanyAdvertisementScreen() {
                             {
                               width: `${metrics.progressPercent}%`,
                               backgroundColor: metrics.isCompleted
-                                ? "#4B5563"
+                                ? "#475569"
                                 : "#0284C7",
                             },
                           ]}
@@ -1729,7 +2191,7 @@ export default function CompanyAdvertisementScreen() {
                     <Text
                       style={[
                         styles.statsRuntimeValue,
-                        metrics.isCompleted && { color: "#374151" },
+                        metrics.isCompleted && { color: "#334155" },
                       ]}
                     >
                       {metrics.actualRunText}
@@ -1750,7 +2212,7 @@ export default function CompanyAdvertisementScreen() {
                           }}
                           size={15}
                           tintColor={
-                            metrics.isCompleted ? "#4B5563" : "#0284C7"
+                            metrics.isCompleted ? "#475569" : "#0284C7"
                           }
                         />
                         <Text style={styles.statsRuntimeLabel}>
@@ -1760,7 +2222,7 @@ export default function CompanyAdvertisementScreen() {
                       <Text
                         style={[
                           styles.statsRuntimeValue,
-                          metrics.isCompleted && { color: "#374151" },
+                          metrics.isCompleted && { color: "#334155" },
                         ]}
                       >
                         {metrics.actualRunText}
@@ -1788,7 +2250,7 @@ export default function CompanyAdvertisementScreen() {
                             {
                               width: `${metrics.progressPercent}%`,
                               backgroundColor: metrics.isCompleted
-                                ? "#4B5563"
+                                ? "#475569"
                                 : "#0284C7",
                             },
                           ]}
@@ -1813,7 +2275,7 @@ export default function CompanyAdvertisementScreen() {
                       <View style={styles.funnelLabelRow}>
                         <Text style={styles.funnelLabel}>Lượt xem</Text>
                         <Text style={styles.funnelValue}>
-                          {metrics.impressions.toLocaleString("vi-VN")} (100%)
+                          {metrics.impressions.toLocaleString("vi-VN")}
                         </Text>
                       </View>
                       <View style={styles.funnelTrack}>
@@ -1922,7 +2384,7 @@ export default function CompanyAdvertisementScreen() {
                   <View style={styles.chartCard}>
                     <View style={styles.chartHeaderRow}>
                       <Text style={styles.chartTitle}>
-                        Thước đo hiệu quả CTR
+                        Thước đo tỷ lệ nhấp (CTR)
                       </Text>
                       <View
                         style={[
@@ -1992,8 +2454,7 @@ export default function CompanyAdvertisementScreen() {
                       </Text>
                     </View>
                     <Text style={styles.chartHint}>
-                      Mốc tham khảo tùy chỉnh (Thấp &lt; 1% • TB 1–2.5% • Tốt ≥
-                      2.5%).
+                      Mốc tham khảo (Thấp &lt; 1% • TB 1–2.5% • Tốt ≥ 2.5%).
                     </Text>
                   </View>
                 );
@@ -2151,8 +2612,15 @@ export default function CompanyAdvertisementScreen() {
                               </Text>
                             </View>
 
-                            <View style={styles.statsKpiCard}>
-                              <Text style={styles.statsKpiLabel}>CTR</Text>
+                            <View
+                              style={[
+                                styles.statsKpiCard,
+                                styles.statsKpiAccentEmerald,
+                              ]}
+                            >
+                              <Text style={styles.statsKpiLabel}>
+                                Tỷ lệ nhấp
+                              </Text>
                               <Text
                                 style={[
                                   styles.statsKpiValue,
@@ -2164,11 +2632,20 @@ export default function CompanyAdvertisementScreen() {
                                   ? `${metrics.ctr.toFixed(2)}%`
                                   : "—"}
                               </Text>
-                              <Text style={styles.statsKpiSub}>Tỷ lệ nhấp</Text>
+                              <Text style={styles.statsKpiSub}>
+                                Lượt click / lượt xem
+                              </Text>
                             </View>
 
-                            <View style={styles.statsKpiCard}>
-                              <Text style={styles.statsKpiLabel}>CPM</Text>
+                            <View
+                              style={[
+                                styles.statsKpiCard,
+                                styles.statsKpiAccentSky,
+                              ]}
+                            >
+                              <Text style={styles.statsKpiLabel}>
+                                Chi phí / 1.000 lượt xem
+                              </Text>
                               <Text
                                 style={[
                                   styles.statsKpiValue,
@@ -2182,12 +2659,19 @@ export default function CompanyAdvertisementScreen() {
                                   : "—"}
                               </Text>
                               <Text style={styles.statsKpiSub}>
-                                Mỗi 1.000 lượt xem
+                                Tính trên chi phí gói
                               </Text>
                             </View>
 
-                            <View style={styles.statsKpiCard}>
-                              <Text style={styles.statsKpiLabel}>CPC</Text>
+                            <View
+                              style={[
+                                styles.statsKpiCard,
+                                styles.statsKpiAccentViolet,
+                              ]}
+                            >
+                              <Text style={styles.statsKpiLabel}>
+                                Chi phí / lượt click
+                              </Text>
                               <Text
                                 style={[
                                   styles.statsKpiValue,
@@ -2201,7 +2685,7 @@ export default function CompanyAdvertisementScreen() {
                                   : "—"}
                               </Text>
                               <Text style={styles.statsKpiSub}>
-                                Mỗi lượt click
+                                Tính trên chi phí gói
                               </Text>
                             </View>
                           </View>
@@ -2209,15 +2693,11 @@ export default function CompanyAdvertisementScreen() {
                           {/* Hàng 2: Thời gian chạy 1 dòng ngang */}
                           {runtimeEl}
 
-                          {/* Hàng 3: Grid 2 cột biểu đồ */}
-                          <View style={styles.statsChartsGridWide}>
-                            <View style={styles.statsChartsLeftCol}>
-                              {funnelCardEl}
-                              {gaugeCardEl}
-                            </View>
-                            <View style={styles.statsChartsRightCol}>
-                              {comparisonCardEl}
-                            </View>
+                          {/* Hàng 3: Biểu đồ thước đo toàn chiều rộng */}
+                          <View style={{ gap: 12 }}>
+                            {gaugeCardEl}
+                            {/* {funnelCardEl} */}
+                            {/* {comparisonCardEl} */}
                           </View>
                         </>
                       ) : (
@@ -2261,9 +2741,11 @@ export default function CompanyAdvertisementScreen() {
                           <View style={styles.statsCalculatedList}>
                             <View style={styles.statsCalculatedRow}>
                               <View>
-                                <Text style={styles.statsCalcName}>CTR</Text>
+                                <Text style={styles.statsCalcName}>
+                                  Tỷ lệ nhấp
+                                </Text>
                                 <Text style={styles.statsCalcDesc}>
-                                  Tỷ lệ nhấp (Click / Lượt xem)
+                                  Lượt click / lượt xem
                                 </Text>
                               </View>
                               <Text
@@ -2282,9 +2764,11 @@ export default function CompanyAdvertisementScreen() {
 
                             <View style={styles.statsCalculatedRow}>
                               <View>
-                                <Text style={styles.statsCalcName}>CPM</Text>
+                                <Text style={styles.statsCalcName}>
+                                  Chi phí / 1.000 lượt xem
+                                </Text>
                                 <Text style={styles.statsCalcDesc}>
-                                  Chi phí mỗi 1.000 lượt xem
+                                  Tính trên chi phí gói
                                 </Text>
                               </View>
                               <Text
@@ -2303,9 +2787,11 @@ export default function CompanyAdvertisementScreen() {
 
                             <View style={styles.statsCalculatedRow}>
                               <View>
-                                <Text style={styles.statsCalcName}>CPC</Text>
+                                <Text style={styles.statsCalcName}>
+                                  Chi phí / lượt click
+                                </Text>
                                 <Text style={styles.statsCalcDesc}>
-                                  Chi phí mỗi lượt click
+                                  Tính trên chi phí gói
                                 </Text>
                               </View>
                               <Text
@@ -2349,6 +2835,7 @@ export default function CompanyAdvertisementScreen() {
           </View>
         </View>
       </Modal>
+
       {/* --- MODAL SỬA VÀ DUYỆT LẠI CHIẾN DỊCH --- */}
       <Modal
         visible={editModal.visible}
@@ -2358,7 +2845,12 @@ export default function CompanyAdvertisementScreen() {
       >
         <View style={styles.modalOverlay}>
           {editModal.visible && <ToastHost modal />}
-          <View style={styles.modalContent}>
+          <View
+            style={[
+              styles.modalContent,
+              { maxHeight: Math.round(windowHeight * 0.9) },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Sửa và duyệt lại</Text>
               <Text style={styles.modalSubtitle}>
@@ -2378,8 +2870,8 @@ export default function CompanyAdvertisementScreen() {
             )}
 
             <ScrollView
-              style={{ maxHeight: 420 }}
-              contentContainerStyle={{ gap: 16 }}
+              style={{ flexShrink: 1, maxHeight: 420 }}
+              contentContainerStyle={{ gap: 14, paddingBottom: 4 }}
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.formGroup}>
@@ -2389,7 +2881,7 @@ export default function CompanyAdvertisementScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder="Nhập tên chiến dịch..."
-                  placeholderTextColor={colors.textSecondary}
+                  placeholderTextColor="#94A3B8"
                   value={editForm.title}
                   onChangeText={(txt) =>
                     setEditForm({ ...editForm, title: txt })
@@ -2402,12 +2894,9 @@ export default function CompanyAdvertisementScreen() {
                   Nội dung chi tiết <Text style={styles.asterisk}>*</Text>
                 </Text>
                 <TextInput
-                  style={[
-                    styles.inputField,
-                    { height: 100, textAlignVertical: "top" },
-                  ]}
+                  style={[styles.inputField, styles.inputMultiline]}
                   placeholder="Mô tả nội dung bạn muốn truyền tải..."
-                  placeholderTextColor={colors.textSecondary}
+                  placeholderTextColor="#94A3B8"
                   multiline
                   value={editForm.content}
                   onChangeText={(txt) =>
@@ -2419,7 +2908,7 @@ export default function CompanyAdvertisementScreen() {
               {/* Hiển thị ảnh mới chọn hoặc ảnh hiện tại của chiến dịch */}
               {(editFile || existingEditImageUrl) && (
                 <View style={styles.previewContainer}>
-                  <View style={styles.previewGrid}>
+                  <View style={styles.previewRowWithCaption}>
                     {editFile ? (
                       <View style={styles.previewItem}>
                         <Image
@@ -2454,6 +2943,9 @@ export default function CompanyAdvertisementScreen() {
                         </View>
                       )
                     )}
+                    <Text style={styles.previewCaption}>
+                      {editFile ? "Ảnh banner mới chọn" : "Ảnh banner hiện tại"}
+                    </Text>
                   </View>
                 </View>
               )}
@@ -2478,15 +2970,7 @@ export default function CompanyAdvertisementScreen() {
                 </Pressable>
               ) : (
                 <Pressable
-                  style={[
-                    styles.attachMediaBar,
-                    {
-                      backgroundColor: "#F3F4F6",
-                      borderColor: "#F59E0B",
-                      borderStyle: "solid",
-                      borderWidth: 1.5,
-                    },
-                  ]}
+                  style={[styles.attachMediaBar, styles.attachMediaBarReplace]}
                   onPress={() => void attachEditImage()}
                   disabled={submittingEdit}
                 >
@@ -2497,9 +2981,9 @@ export default function CompanyAdvertisementScreen() {
                       web: "sync",
                     }}
                     size={20}
-                    tintColor="#4B5563"
+                    tintColor="#475569"
                   />
-                  <Text style={[styles.attachMediaText, { color: "#4B5563" }]}>
+                  <Text style={[styles.attachMediaText, { color: "#475569" }]}>
                     Đổi ảnh khác
                   </Text>
                 </Pressable>
@@ -2512,7 +2996,7 @@ export default function CompanyAdvertisementScreen() {
                 <TextInput
                   style={styles.inputField}
                   placeholder="https://yourwebsite.com"
-                  placeholderTextColor={colors.textSecondary}
+                  placeholderTextColor="#94A3B8"
                   value={editForm.destinationUrl}
                   onChangeText={(txt) =>
                     setEditForm({ ...editForm, destinationUrl: txt })
@@ -2550,6 +3034,7 @@ export default function CompanyAdvertisementScreen() {
       </Modal>
 
       {/* --- MODAL YÊU CẦU HOÀN TIỀN --- */}
+      {/* --- MODAL YÊU CẦU HOÀN TIỀN --- */}
       <Modal
         visible={refundModal.visible}
         transparent
@@ -2561,32 +3046,94 @@ export default function CompanyAdvertisementScreen() {
       >
         <View style={styles.modalOverlay}>
           {refundModal.visible && <ToastHost modal />}
-          <View style={styles.modalContent}>
+          <View
+            style={[
+              styles.modalContent,
+              { maxHeight: Math.round(windowHeight * 0.9) },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Yêu cầu hoàn tiền</Text>
               <Text style={styles.modalSubtitle} numberOfLines={1}>
                 Chiến dịch: {refundModal.campaign?.title}
               </Text>
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontWeight: "700",
-                  color: "#059669",
-                  marginTop: 6,
-                }}
-              >
-                Số tiền hoàn dự kiến:{" "}
+            </View>
+
+            <View style={styles.refundAmountBanner}>
+              <Text style={styles.refundAmountLabel}>Số tiền hoàn dự kiến</Text>
+              <Text style={styles.refundAmountValue}>
                 {(refundModal.campaign?.budgetCap ?? 0).toLocaleString("vi-VN")}{" "}
                 ₫
               </Text>
             </View>
 
             <ScrollView
-              style={{ maxHeight: 420 }}
-              contentContainerStyle={{ gap: 14 }}
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>Tiền sẽ được hoàn về nguồn thanh toán ban đầu sau khi hệ thống đối soát. Bạn không cần cung cấp tài khoản ngân hàng khác.</Text>
+              <View style={styles.refundInfoNote}>
+                <SymbolView
+                  name={{
+                    ios: "info.circle.fill",
+                    android: "info",
+                    web: "info",
+                  }}
+                  size={16}
+                  tintColor="#0369A1"
+                />
+                <Text style={styles.refundInfoNoteText}>
+                  Vui lòng nhập chính xác thông tin tài khoản nhận hoàn tiền để
+                  hệ thống đối soát và chuyển khoản thủ công.
+                </Text>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.inputLabel}>
+                  Tên ngân hàng <Text style={styles.asterisk}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="VD: Vietcombank, MB Bank, Techcombank..."
+                  placeholderTextColor="#94A3B8"
+                  value={refundForm.bankName}
+                  onChangeText={(txt) =>
+                    setRefundForm({ ...refundForm, bankName: txt })
+                  }
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.inputLabel}>
+                  Số tài khoản <Text style={styles.asterisk}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Nhập số tài khoản nhận tiền..."
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="number-pad"
+                  value={refundForm.accountNumber}
+                  onChangeText={(txt) =>
+                    setRefundForm({ ...refundForm, accountNumber: txt })
+                  }
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.inputLabel}>
+                  Tên chủ tài khoản <Text style={styles.asterisk}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="VD: NGUYEN VAN A"
+                  placeholderTextColor="#94A3B8"
+                  autoCapitalize="characters"
+                  value={refundForm.accountHolderName}
+                  onChangeText={(txt) =>
+                    setRefundForm({ ...refundForm, accountHolderName: txt })
+                  }
+                />
+              </View>
 
               <View style={styles.formGroup}>
                 <Text style={styles.inputLabel}>
@@ -2595,10 +3142,10 @@ export default function CompanyAdvertisementScreen() {
                 <TextInput
                   style={[
                     styles.inputField,
-                    { height: 84, textAlignVertical: "top" },
+                    { height: 88, textAlignVertical: "top" },
                   ]}
                   placeholder="VD: Chiến dịch bị từ chối kiểm duyệt, muốn hủy và nhận lại tiền..."
-                  placeholderTextColor={colors.textSecondary}
+                  placeholderTextColor="#94A3B8"
                   multiline
                   maxLength={500}
                   value={refundForm.reason}
@@ -2629,7 +3176,10 @@ export default function CompanyAdvertisementScreen() {
                   onPress={handleSubmitRefund}
                   disabled={
                     submittingRefund ||
-                    !refundForm.reason.trim()
+                    !refundForm.reason.trim() ||
+                    !refundForm.bankName.trim() ||
+                    !refundForm.accountNumber.trim() ||
+                    !refundForm.accountHolderName.trim()
                   }
                 />
               </View>
@@ -2658,29 +3208,40 @@ export default function CompanyAdvertisementScreen() {
           <View style={styles.resultPopupCard}>
             <View
               style={[
-                styles.resultIconCircle,
+                styles.resultIconOuter,
                 {
-                  backgroundColor: paymentPopup.success ? "#D1FAE5" : "#FEE2E2",
+                  backgroundColor: paymentPopup.success ? "#ECFDF5" : "#FEF2F2",
                 },
               ]}
             >
-              <SymbolView
-                name={
-                  paymentPopup.success
-                    ? {
-                        ios: "checkmark.circle.fill",
-                        android: "check_circle",
-                        web: "check_circle",
-                      }
-                    : {
-                        ios: "xmark.circle.fill",
-                        android: "cancel",
-                        web: "cancel",
-                      }
-                }
-                size={44}
-                tintColor={paymentPopup.success ? "#059669" : "#DC2626"}
-              />
+              <View
+                style={[
+                  styles.resultIconCircle,
+                  {
+                    backgroundColor: paymentPopup.success
+                      ? "#D1FAE5"
+                      : "#FEE2E2",
+                  },
+                ]}
+              >
+                <SymbolView
+                  name={
+                    paymentPopup.success
+                      ? {
+                          ios: "checkmark.circle.fill",
+                          android: "check_circle",
+                          web: "check_circle",
+                        }
+                      : {
+                          ios: "xmark.circle.fill",
+                          android: "cancel",
+                          web: "cancel",
+                        }
+                  }
+                  size={40}
+                  tintColor={paymentPopup.success ? "#059669" : "#DC2626"}
+                />
+              </View>
             </View>
 
             <Text style={styles.resultTitle}>{paymentPopup.title}</Text>
@@ -2702,140 +3263,599 @@ export default function CompanyAdvertisementScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#FFFFFF" },
+  safe: {
+    flex: 1,
+    backgroundColor: "#F8FAFC",
+  },
   contentWrapper: {
     flex: 1,
     alignSelf: "center",
     width: "100%",
-    maxWidth: 800,
+    maxWidth: 960,
   },
   actionAndFilterWrapper: {
     paddingHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
+    paddingTop: 20,
+    paddingBottom: 10,
+    gap: 14,
   },
-  filterContainer: { gap: 8, paddingRight: 16 },
+  pageHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+  },
+  pageHeaderStack: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 12,
+  },
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#0F172A",
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    fontSize: 13.5,
+    color: "#64748B",
+    lineHeight: 19,
+  },
+  createCampaignBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  createCampaignBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  summaryRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 2,
+  },
+  summaryLabel: {
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: "#64748B",
+  },
+  summaryValue: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  filterContainer: {
+    gap: 8,
+    paddingRight: 16,
+    paddingVertical: 2,
+  },
   filterChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 13,
+    paddingRight: 8,
+    paddingVertical: 7,
+    borderRadius: 999,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#E2E8F0",
   },
   activeFilterChip: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  filterText: { fontSize: 13, fontWeight: "500", color: "#4B5563" },
-  activeFilterText: { color: "#FFFFFF" },
-  listContent: { padding: 16, gap: 12 },
+  filterText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  activeFilterText: {
+    color: "#FFFFFF",
+  },
+  filterCountBadge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeFilterCountBadge: {
+    backgroundColor: "rgba(255, 255, 255, 0.22)",
+  },
+  filterCountText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#475569",
+  },
+  activeFilterCountText: {
+    color: "#FFFFFF",
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 28,
+    gap: 12,
+  },
   centerContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
   },
-  emptyContainer: {
-    marginTop: 60,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
+  syncingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: "#64748B",
+    fontWeight: "500",
   },
-  emptyText: { color: "#9CA3AF", fontSize: 15, fontWeight: "500" },
+  emptyContainer: {
+    marginTop: 40,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderStyle: "dashed",
+    paddingVertical: 48,
+    paddingHorizontal: 24,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1E293B",
+  },
+  emptyText: {
+    color: "#64748B",
+    fontSize: 13.5,
+    textAlign: "center",
+    maxWidth: 360,
+    lineHeight: 20,
+  },
   campaignCard: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#F3F4F6",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
     elevation: 2,
-    marginBottom: 8,
+  },
+  campaignCardDraft: {
+    borderColor: "#7DD3FC",
+    borderStyle: "dashed",
+    borderWidth: 1.5,
+    backgroundColor: "#F8FCFF",
+  },
+  cardMainRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 14,
+  },
+  cardThumbWrapper: {
+    width: 72,
+    height: 56,
+    borderRadius: 10,
+    overflow: "hidden",
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    flexShrink: 0,
+  },
+  cardThumbImage: {
+    width: "100%",
+    height: "100%",
+  },
+  cardThumbPlaceholder: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardBody: {
+    flex: 1,
+    gap: 8,
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
+    gap: 10,
   },
-  cardTitle: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16 },
-  statusText: { fontSize: 12, fontWeight: "600" },
-  infoContainer: {
+  cardTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: "700",
+    color: "#0F172A",
+    lineHeight: 21,
+  },
+  statusBadge: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
   },
-  dateContainer: { flexDirection: "row", alignItems: "center", gap: 6 },
-  date: { fontSize: 13, color: colors.textSecondary },
-  remainingText: {
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusText: {
     fontSize: 12,
-    color: "#D97706",
     fontWeight: "600",
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
   },
-  statsRow: {
+  metaRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    flexWrap: "wrap",
     alignItems: "center",
-    marginTop: 8,
+    gap: 8,
+  },
+  metaChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  metaText: {
+    fontSize: 12.5,
+    color: "#475569",
+    fontWeight: "500",
+  },
+  metaTextMuted: {
+    color: "#94A3B8",
+    fontStyle: "italic",
+    fontWeight: "400",
+  },
+  remainingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  remainingText: {
+    fontSize: 11.5,
+    color: "#B45309",
+    fontWeight: "600",
+  },
+  budgetPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#F0FDFA",
+    borderWidth: 1,
+    borderColor: "#99F6E4",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  budgetText: {
+    fontSize: 11.5,
+    color: "#0F766E",
+    fontWeight: "600",
+  },
+  cardNoticeBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  cardNoticeAmber: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDE68A",
+  },
+  cardNoticeRed: {
+    backgroundColor: "#FEF2F2",
+    borderColor: "#FECACA",
+  },
+  cardNoticeText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: "500",
+  },
+  cardFooter: {
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: "#F1F5F9",
+    gap: 10,
   },
-  statBox: { alignItems: "center", gap: 4, flex: 1 },
-  statDivider: { width: 1, height: 24, backgroundColor: "#E5E7EB" },
-  statValue: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
-  statLabel: { fontSize: 12, color: colors.textSecondary },
+  cardFooterWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+  },
+  cardFooterNoteArea: {
+    flex: 1,
+  },
+  footerSubtleLabel: {
+    fontSize: 12,
+    color: "#94A3B8",
+    fontWeight: "500",
+  },
+  draftHintText: {
+    fontSize: 12.5,
+    color: "#0369A1",
+    fontWeight: "500",
+  },
+  draftActionBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: "#E0F2FE",
+  },
+  draftActionBadgeText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0284C7",
+  },
+  inlineInfoNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  inlineInfoNoteText: {
+    flex: 1,
+    fontSize: 12,
+    color: "#64748B",
+    lineHeight: 17,
+  },
+  cardActionsGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+  },
+  cardActionsGroupMobile: {
+    width: "100%",
+  },
+  cardBtnFullWidth: {
+    width: "100%",
+  },
+  cardBtnFlexMobile: {
+    flex: 1,
+  },
+  primaryCompactBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+  },
+  primaryCompactBtnText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  statsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 9,
+    backgroundColor: "#F0F9FF",
+    borderWidth: 1,
+    borderColor: "#BAE6FD",
+  },
+  statsBtnText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#0369A1",
+  },
+  refundBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 9,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+  },
+  refundBtnDisabled: {
+    backgroundColor: "#F8FAFC",
+    borderColor: "#E2E8F0",
+  },
+  refundBtnText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#DC2626",
+  },
+  refundBtnTextDisabled: {
+    color: "#94A3B8",
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(17, 24, 39, 0.6)",
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
     justifyContent: "center",
     padding: 16,
   },
   modalContent: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 24,
-    gap: 16,
+    borderRadius: 18,
+    padding: 22,
+    gap: 14,
     width: "100%",
-    maxWidth: 500,
+    maxWidth: 520,
     alignSelf: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 10,
   },
-  modalHeader: { marginBottom: 8 },
-  modalTitle: { fontSize: 20, fontWeight: "700", color: colors.textPrimary },
-  modalSubtitle: { fontSize: 14, color: colors.textSecondary, marginTop: 4 },
+  stepperRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+  },
+  stepItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  stepCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepCircleActive: {
+    backgroundColor: colors.primary,
+  },
+  stepCircleText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#64748B",
+  },
+  stepCircleTextActive: {
+    color: "#FFFFFF",
+  },
+  stepLabel: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: "#64748B",
+  },
+  stepLabelActive: {
+    color: "#0F172A",
+    fontWeight: "700",
+  },
+  stepLine: {
+    width: 36,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: "#E2E8F0",
+  },
+  stepLineActive: {
+    backgroundColor: colors.primary,
+  },
+  modalHeader: {
+    marginBottom: 2,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  modalSubtitle: {
+    fontSize: 13.5,
+    color: "#64748B",
+    marginTop: 3,
+  },
   modalTitleCenter: {
     fontSize: 18,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: "#0F172A",
   },
-  formGroup: { gap: 6 },
-  inputLabel: { fontSize: 14, fontWeight: "500", color: "#374151" },
-  asterisk: { color: "#EF4444" },
+  formGroup: {
+    gap: 6,
+  },
+  inputLabel: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  asterisk: {
+    color: "#EF4444",
+  },
   inputField: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingHorizontal: 13,
     paddingVertical: 10,
     backgroundColor: "#FFFFFF",
     fontSize: 14,
-    color: colors.textPrimary,
+    color: "#0F172A",
+  },
+  inputMultiline: {
+    height: 100,
+    textAlignVertical: "top",
+  },
+  fieldErrorText: {
+    fontSize: 12,
+    color: colors.error,
   },
   previewContainer: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 16,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#E2E8F0",
+  },
+  previewRowWithCaption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  previewCaption: {
+    flex: 1,
+    fontSize: 13,
+    color: "#475569",
+    fontWeight: "500",
   },
   previewGrid: {
     flexDirection: "row",
@@ -2844,13 +3864,13 @@ const styles = StyleSheet.create({
   },
   previewItem: {
     position: "relative",
-    width: 90,
-    height: 90,
-    borderRadius: 12,
+    width: 96,
+    height: 76,
+    borderRadius: 10,
     overflow: "hidden",
-    backgroundColor: "#E5E7EB",
+    backgroundColor: "#E2E8F0",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: "#CBD5E1",
   },
   previewImage: {
     width: "100%",
@@ -2858,12 +3878,12 @@ const styles = StyleSheet.create({
   },
   removeBtn: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    top: 5,
+    right: 5,
+    backgroundColor: "rgba(15, 23, 42, 0.68)",
     borderRadius: 12,
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2871,137 +3891,192 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    paddingVertical: 14,
-    backgroundColor: "#F0FDF4",
-    borderRadius: 14,
+    gap: 8,
+    paddingVertical: 13,
+    backgroundColor: "#F0F9FF",
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: "#BBF7D0",
+    borderColor: "#BAE6FD",
     borderStyle: "dashed",
   },
+  attachMediaBarReplace: {
+    backgroundColor: "#F8FAFC",
+    borderColor: "#CBD5E1",
+    borderStyle: "solid",
+  },
   attachMediaText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "600",
     color: colors.primary,
   },
   modalActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    marginTop: 16,
+    gap: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#F1F5F9",
   },
   cancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: "#F3F4F6",
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
   },
-  cancelBtnText: { fontSize: 14, fontWeight: "600", color: "#4B5563" },
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#475569",
+  },
   packageOptionCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderWidth: 1.5,
-    borderColor: "#E5E7EB",
+    borderColor: "#E2E8F0",
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    padding: 15,
+    marginBottom: 10,
   },
   packageOptionCardSelected: {
     borderColor: "#0284C7",
     backgroundColor: "#F0F9FF",
   },
   radioWrapper: {
-    width: 32,
+    width: 30,
     alignItems: "flex-start",
     justifyContent: "center",
     marginRight: 8,
   },
-  packageOptionContent: { flex: 1, justifyContent: "center" },
-  packageOptionTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#111827",
-    marginBottom: 4,
+  packageOptionContent: {
+    flex: 1,
+    justifyContent: "center",
   },
-  packageOptionSubtitle: { fontSize: 12, color: "#6B7280" },
+  packageOptionTitle: {
+    fontSize: 15.5,
+    fontWeight: "700",
+    color: "#0F172A",
+    marginBottom: 3,
+  },
+  packageOptionSubtitle: {
+    fontSize: 12.5,
+    color: "#64748B",
+  },
   packageOptionPriceContainer: {
     alignItems: "flex-end",
     justifyContent: "center",
   },
-  packageOptionPrice: { fontSize: 15, fontWeight: "700", color: "#111827" },
+  packageOptionPrice: {
+    fontSize: 15.5,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
   recommendBadgeBlue: {
     backgroundColor: "#0284C7",
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 999,
     marginBottom: 4,
   },
-  recommendText: { color: "#FFF", fontSize: 10, fontWeight: "700" },
+  recommendText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "700",
+  },
   termsRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
+    marginTop: 8,
     marginBottom: 8,
     paddingHorizontal: 4,
     gap: 10,
   },
-  termsText: { flex: 1, fontSize: 13, color: "#4B5563", lineHeight: 20 },
+  termsText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#475569",
+    lineHeight: 19,
+  },
+  refundAmountBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  refundAmountLabel: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: "#065F46",
+  },
+  refundAmountValue: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  refundInfoNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#F0F9FF",
+    borderWidth: 1,
+    borderColor: "#BAE6FD",
+    borderRadius: 10,
+    padding: 12,
+  },
+  refundInfoNoteText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#0C4A6E",
+    lineHeight: 19,
+  },
   resultPopupCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
-    padding: 24,
+    padding: 26,
     alignItems: "center",
     gap: 12,
     width: "100%",
     maxWidth: 400,
     alignSelf: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
     elevation: 10,
   },
-  resultIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  resultIconOuter: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
-  resultTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    textAlign: "center",
-  },
-  resultMessage: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  rejectedActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 12,
-  },
-  refundBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: "#FEF2F2",
-    borderWidth: 1,
-    borderColor: "#FECACA",
+  resultIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: "center",
     justifyContent: "center",
   },
-  refundBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#DC2626",
+  resultTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#0F172A",
+    textAlign: "center",
+  },
+  resultMessage: {
+    fontSize: 13.5,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 20,
   },
   rejectionAlertBox: {
     backgroundColor: "#FEF2F2",
@@ -3021,36 +4096,18 @@ const styles = StyleSheet.create({
     color: "#DC2626",
     lineHeight: 18,
   },
-  statsBtn: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: "#F0F9FF",
-    borderWidth: 1,
-    borderColor: "#BAE6FD",
-  },
-  statsBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#0284C7",
-  },
   statsModalCard: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 20,
-    gap: 16,
+    gap: 14,
     width: "100%",
-    maxWidth: 460,
+    maxWidth: 480,
     alignSelf: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
     elevation: 10,
   },
   statsModalHeader: {
@@ -3058,12 +4115,15 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
   },
   statsCloseIconBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3071,9 +4131,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#ECFDF5",
     borderWidth: 1,
-    borderColor: "#BBF7D0",
+    borderColor: "#A7F3D0",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -3081,7 +4141,7 @@ const styles = StyleSheet.create({
   statsCostLabel: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#166534",
+    color: "#065F46",
   },
   statsCostValue: {
     fontSize: 15,
@@ -3094,9 +4154,9 @@ const styles = StyleSheet.create({
   },
   statsMetricTile: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8FAFC",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#E2E8F0",
     borderRadius: 12,
     padding: 14,
     alignItems: "center",
@@ -3105,20 +4165,20 @@ const styles = StyleSheet.create({
   statsMetricLabel: {
     fontSize: 12,
     fontWeight: "500",
-    color: colors.textSecondary,
+    color: "#64748B",
   },
   statsMetricValue: {
     fontSize: 20,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: "#0F172A",
   },
   statsCalculatedList: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#E2E8F0",
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   statsCalculatedRow: {
     flexDirection: "row",
@@ -3128,20 +4188,20 @@ const styles = StyleSheet.create({
   },
   statsCalcDivider: {
     height: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: "#F1F5F9",
   },
   statsCalcName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: "#0F172A",
   },
   statsCalcDesc: {
     fontSize: 12,
-    color: colors.textSecondary,
+    color: "#64748B",
     marginTop: 2,
   },
   statsCalcValue: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: "700",
   },
   statsRuntimeCard: {
@@ -3164,13 +4224,18 @@ const styles = StyleSheet.create({
     gap: 6,
     flex: 1,
   },
+  statsRuntimeLabelRowWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   statsRuntimeLabel: {
     fontSize: 13,
     fontWeight: "600",
     color: "#334155",
   },
   statsRuntimeValue: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: "700",
     color: "#0284C7",
   },
@@ -3182,7 +4247,7 @@ const styles = StyleSheet.create({
   },
   statsRuntimeMeta: {
     fontSize: 12,
-    color: colors.textSecondary,
+    color: "#64748B",
   },
   statsProgressTrack: {
     height: 6,
@@ -3199,7 +4264,7 @@ const styles = StyleSheet.create({
   },
   statsMetricSub: {
     fontSize: 11,
-    color: colors.textSecondary,
+    color: "#64748B",
     marginTop: 2,
   },
   chartCard: {
@@ -3207,7 +4272,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 12,
-    padding: 12,
+    padding: 14,
     gap: 10,
   },
   chartHeaderRow: {
@@ -3217,7 +4282,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chartTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
     color: "#1E293B",
   },
@@ -3227,9 +4292,9 @@ const styles = StyleSheet.create({
     color: "#059669",
   },
   chartHint: {
-    fontSize: 11,
+    fontSize: 11.5,
     color: "#64748B",
-    lineHeight: 15,
+    lineHeight: 16,
   },
   chartEmptyNote: {
     fontSize: 12,
@@ -3296,17 +4361,17 @@ const styles = StyleSheet.create({
     color: "#475569",
   },
   ctrLevelBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
   ctrLevelBadgeText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   gaugeOuter: {
     position: "relative",
-    height: 18,
+    height: 20,
     justifyContent: "center",
     marginHorizontal: 6,
   },
@@ -3324,11 +4389,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderWidth: 3,
     marginLeft: -8,
-    top: 1,
-    shadowColor: "#000",
+    top: 2,
+    shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
+    shadowOpacity: 0.22,
+    shadowRadius: 3,
     elevation: 3,
   },
   gaugeScaleRow: {
@@ -3339,6 +4404,7 @@ const styles = StyleSheet.create({
   gaugeScaleText: {
     fontSize: 10.5,
     color: "#64748B",
+    fontWeight: "500",
   },
   compareGrid: {
     flexDirection: "row",
@@ -3352,6 +4418,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 8,
     alignItems: "center",
+    justifyContent: "space-between",
   },
   compareMetricTitle: {
     fontSize: 12,
@@ -3392,8 +4459,8 @@ const styles = StyleSheet.create({
   },
   statsModalCardWide: {
     maxWidth: 940,
-    padding: 20,
-    gap: 12,
+    padding: 22,
+    gap: 14,
   },
   statsHeaderRight: {
     flexDirection: "row",
@@ -3404,17 +4471,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#ECFDF5",
     borderWidth: 1,
-    borderColor: "#BBF7D0",
-    borderRadius: 20,
+    borderColor: "#A7F3D0",
+    borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   statsCostPillLabel: {
     fontSize: 12.5,
     fontWeight: "500",
-    color: "#166534",
+    color: "#065F46",
   },
   statsCostPillValue: {
     fontSize: 13.5,
@@ -3431,19 +4498,31 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 12,
-    gap: 2,
+    gap: 3,
+  },
+  statsKpiAccentEmerald: {
+    borderTopWidth: 3,
+    borderTopColor: "#10B981",
+  },
+  statsKpiAccentSky: {
+    borderTopWidth: 3,
+    borderTopColor: "#0EA5E9",
+  },
+  statsKpiAccentViolet: {
+    borderTopWidth: 3,
+    borderTopColor: "#8B5CF6",
   },
   statsKpiLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "600",
-    color: colors.textSecondary,
+    color: "#64748B",
   },
   statsKpiValue: {
     fontSize: 18,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: "#0F172A",
   },
   statsKpiSub: {
     fontSize: 11,
@@ -3458,11 +4537,11 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
     borderRadius: 10,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   statsRuntimeMetaInline: {
     fontSize: 12,
-    color: colors.textSecondary,
+    color: "#64748B",
   },
   statsRuntimeTrackInline: {
     flex: 1,
@@ -3490,7 +4569,9 @@ const styles = StyleSheet.create({
   statsFooterRowWide: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    marginTop: 2,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#F1F5F9",
   },
   statsFooterBtnWide: {
     minWidth: 120,
