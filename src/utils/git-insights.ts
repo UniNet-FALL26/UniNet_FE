@@ -4,6 +4,9 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function insightQuery(filter: GitInsightsFilter) {
   if (!['day', 'week', 'month'].includes(filter.granularity)) throw new Error('Khoảng nhóm không hợp lệ.');
   if (!Number.isFinite(Date.parse(filter.startDate)) || (filter.endDate && !Number.isFinite(Date.parse(filter.endDate)))) throw new Error('Ngày không hợp lệ.');
+  const rangeEnd = filter.endDate ? Date.parse(filter.endDate) : Date.now();
+  if (!filter.fullHistory && rangeEnd - Date.parse(filter.startDate) > 366 * 86400000)
+    throw new Error('Bộ lọc Git Insights chỉ hỗ trợ tối đa 366 ngày mỗi lần. Hãy rút ngắn khoảng ngày hoặc chọn “Toàn bộ lịch sử đã đồng bộ”.');
   if (filter.repositoryIds.length > 100 || filter.repositoryIds.some(id => !uuid.test(id)) || (filter.memberId && !uuid.test(filter.memberId))) throw new Error('ID bộ lọc không hợp lệ.');
   const query = new URLSearchParams({ startDate: filter.startDate, granularity: filter.granularity });
   if (filter.fullHistory) query.set('fullHistory', 'true');
@@ -12,6 +15,11 @@ export function insightQuery(filter: GitInsightsFilter) {
   if (filter.memberId) query.set('memberId', filter.memberId);
   for (const metric of filter.metrics ?? []) query.append('metrics', metric);
   return query.toString();
+}
+export function insightErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'INSIGHTS_DATE_RANGE_LIMIT')
+    return 'Bộ lọc Git Insights chỉ hỗ trợ tối đa 366 ngày mỗi lần. Hãy rút ngắn khoảng ngày hoặc chọn “Toàn bộ lịch sử đã đồng bộ”.';
+  return error instanceof Error ? error.message : 'Không thể tải Git Insights.';
 }
 export function utcInput(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Nhập ngày UTC theo YYYY-MM-DD.');
