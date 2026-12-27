@@ -12,6 +12,7 @@ const icons = {
   bio: { ios: 'text.alignleft', android: 'notes', web: 'notes' }, contact: { ios: 'person.crop.rectangle', android: 'contact_page', web: 'contact_page' },
   work: { ios: 'briefcase.fill', android: 'work', web: 'work' }, education: { ios: 'graduationcap.fill', android: 'school', web: 'school' }, links: { ios: 'link', android: 'link', web: 'link' },
 } as const;
+const specializationPalette = { color: '#087F78', background: '#E6F6F3' };
 function Field({ label, value, icon, color, background }: { label: string; value?: string | null; icon: Icon; color: string; background: string }) {
   return <View style={s.field}><View style={[s.fieldIcon, { backgroundColor: background }]}><SymbolView name={icon} size={16} tintColor={color} /></View><View style={s.fieldCopy}><Text style={s.fieldLabel}>{label}</Text><Text selectable style={[s.value, !value && s.empty]}>{value || 'Chưa cập nhật'}</Text></View></View>;
 }
@@ -61,8 +62,8 @@ export function AssessorProfileCards({ profile, accountEmail, onEdit, sections, 
       </View>;
     })}
     {!onEdit && specializationNames.length > 0 && <View testID="assessor-card-specializations" style={[s.card, columns && s.half]}>
-      <View style={s.header}><View style={[s.headingIcon, { backgroundColor: work.background }]}><SymbolView name={icons.education} size={21} tintColor={work.color} /></View><Text role="heading" aria-level={2} style={s.title}>Chuyên ngành thẩm định</Text></View>
-      <View style={s.tags}>{specializationNames.map(name => <View key={name} style={s.tag}><Text style={s.tagLabel}>{name}</Text></View>)}</View>
+      <View style={s.header}><View style={[s.headingIcon, { backgroundColor: specializationPalette.background }]}><SymbolView name={icons.education} size={21} tintColor={specializationPalette.color} /></View><Text role="heading" aria-level={2} style={s.title}>Chuyên ngành thẩm định</Text></View>
+      <View style={s.tags}>{specializationNames.map(name => <View key={name} style={[s.tag, { backgroundColor: specializationPalette.background }]}><Text style={[s.tagLabel, { color: specializationPalette.color }]}>{name}</Text></View>)}</View>
     </View>}
   </View>;
 }

@@ -51,16 +51,16 @@ function VersionDetail({ id, version, versionId, role }: { id: string; version: 
           </View>
         </View>
       </HubPanel>
+      {!!card.verification && <HubPanel title="Thẩm định" icon="check">
+        <Text style={s.body}>{verificationStatusLabel(card.verification.status)}</Text>
+        <PortfolioProjectVerificationBadge project={card} /><PortfolioProjectScore project={card} /><PortfolioProjectVerifiedDate project={card} />
+        {card.verification.status === 'Failed' && card.verification.totalScore != null && <Text style={s.body}>Tổng điểm: {card.verification.totalScore}/100</Text>}
+        <PortfolioProjectAssessor project={card} onOpen={userId => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } })} />
+      </HubPanel>}
       <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'flex-start', gap: 16 }}>
         <View style={{ flex: wide ? 2 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 12 }}>
           <HubPanel title="Giới thiệu" icon="info"><Text selectable style={s.body}>{project.description || project.externalDetails?.description || 'Chưa có thông tin'}</Text></HubPanel>
           <ProjectDossier project={project} onLinkError={setLinkError} column="main" />
-          <HubPanel title="Thẩm định" icon="check">
-            <Text style={s.body}>{verificationStatusLabel(card.verification?.status)}</Text>
-            <PortfolioProjectVerificationBadge project={card} /><PortfolioProjectScore project={card} /><PortfolioProjectVerifiedDate project={card} />
-            {card.verification?.status === 'Failed' && card.verification.totalScore != null && <Text style={s.body}>Tổng điểm: {card.verification.totalScore}/100</Text>}
-            <PortfolioProjectAssessor project={card} onOpen={userId => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } })} />
-          </HubPanel>
         </View>
         <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', minWidth: 0, gap: 12 }}>
           {!!project.specialization?.name && <HubPanel title="Chuyên ngành" icon="tag"><Text style={s.body}>{project.specialization.name}</Text></HubPanel>}

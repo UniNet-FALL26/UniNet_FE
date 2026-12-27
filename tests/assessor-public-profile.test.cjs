@@ -103,6 +103,21 @@ test('read-only assessor cards tolerate missing assessor details and specializat
   assert.ok(!text.includes('LinkedIn'));
 });
 
+test('public work and assessment specialization cards have distinct accent colors', () => {
+  const tree = renderCards(profile);
+  const [cards, specializations] = tree.props.children;
+  const work = cards.find(card => card.props.testID === 'assessor-card-work');
+  const workIcon = work.props.children[0].props.children[0];
+  const specializationIcon = specializations.props.children[0].props.children[0];
+  const tag = specializations.props.children[1].props.children[0];
+  const workBackground = workIcon.props.style.at(-1).backgroundColor;
+  const specializationBackground = specializationIcon.props.style.at(-1).backgroundColor;
+  assert.notEqual(workBackground, specializationBackground);
+  assert.notEqual(workIcon.props.children.props.tintColor, specializationIcon.props.children.props.tintColor);
+  assert.equal(tag.props.style.at(-1).backgroundColor, specializationBackground);
+  assert.equal(tag.props.children.props.style.at(-1).color, specializationIcon.props.children.props.tintColor);
+});
+
 test('assessor introduction exposes and displays years of experience including zero', () => {
   const constants = load('src/constants/assessor-profile-sections.ts', () => ({}));
   assert.ok(constants.assessorCardSection('bio', true).fields.some(([key]) => key === 'yearsOfExperience'));
