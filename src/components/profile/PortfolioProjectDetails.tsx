@@ -45,11 +45,11 @@ export function PortfolioProjectVerificationBadge({ project, reserveSpace = fals
   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
 }
 
-export function PortfolioProjectScore({ project, historical = false }: { project: PortfolioProject; historical?: boolean }) {
+export function PortfolioProjectScore({ project, historical = false, highlight = false }: { project: PortfolioProject; historical?: boolean; highlight?: boolean }) {
   if (!isVerifiedProject(project, historical)) return null;
   const score = project.verification?.totalScore;
   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
-  return <Text style={styles.assessor}>Điểm thẩm định: {score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
+  return <Text style={highlight ? styles.scoreBadge : styles.assessor}>{highlight ? "Điểm: " : "Điểm thẩm định: "}{score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
 }
 
 export function PortfolioProjectAssessor({ project, onOpen, historical = false }: { project: PortfolioProject; onOpen?: (userId: string) => void; historical?: boolean }) {
@@ -97,6 +97,7 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.projectCompletedBackground, borderRadius: 5,
     alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, minHeight: 23 },
+  scoreBadge: { color: '#92400E', fontWeight: '700', fontSize: 12, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D' },
   mark: { width: 15, height: 15 },
   verified: { color: '#166534', fontSize: 14, lineHeight: 19, fontWeight: '700' },
   verifiedPlaceholder: { height: 23 },

@@ -111,3 +111,14 @@ test('a full project position keeps its specific message instead of the generic 
   const { api } = apiHarness(async () => new Response(JSON.stringify({ code: 'CONCURRENT_MODIFICATION' }), { status: 409 }));
   await assert.rejects(api.apiRequest('/project-hubs/p/requests', { method: 'POST' }), error => error.message === 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.');
 });
+
+test('project deletion preserves the history-specific message and inline-only error feedback', async () => {
+  const message = 'Dự án có lịch sử xác minh, kiểm duyệt hoặc đóng góp nên không thể xóa vĩnh viễn.';
+  for (const body of [{ code: 'PROJECT_HAS_HISTORY', message }, { code: 'PROJECT_HAS_HISTORY' }, { message }]) {
+    const { api, notices } = apiHarness(async () => new Response(JSON.stringify(body), { status: 409 }));
+    await assert.rejects(api.apiRequest('/project-hub/p', { method: 'DELETE', feedback: { error: false } }), error => error.message === message);
+    assert.equal(notices.length, 0);
+  }
+  const { api } = apiHarness(async () => new Response(JSON.stringify({ code: 'CONCURRENT_MODIFICATION' }), { status: 409 }));
+  await assert.rejects(api.apiRequest('/project-hub/p', { method: 'DELETE', feedback: { error: false } }), error => error.message === 'Dữ liệu vừa được cập nhật. Vui lòng tải lại và thử lại.');
+});

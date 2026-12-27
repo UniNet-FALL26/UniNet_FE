@@ -38,6 +38,12 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
   return { card, navigations };
 }
 
+function findComponent(node, name) {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) return node.map(child => findComponent(child, name)).find(Boolean);
+  return node.type?.name === name ? node : findComponent(node.props?.children, name);
+}
+
 test('student role and completion date are last in the footer with or without verification', () => {
   for (const verification of [undefined, { status: 'Verified', totalScore: 80 }]) {
     const completedAt = '2026-12-14T12:00:00Z';
@@ -61,8 +67,8 @@ test('profile cards display the achieved badge only for verified linked projects
   ]) {
     const verification = status === undefined ? undefined : { status };
     const { card } = renderCard({ projectId, verification });
-    const badge = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectVerificationBadge');
-    const rendered = badge.type(badge.props);
+    const badge = findComponent(card.props.footer, 'PortfolioProjectVerificationBadge');
+    const rendered = badge?.type(badge.props);
     const [logo, label] = rendered?.props.children ?? [];
     assert.equal(label?.props.children, expected);
     assert.equal(logo?.type === 'Image', expected === 'Đạt thẩm định');
@@ -154,16 +160,18 @@ test('gallery reserves verification space across multi-column rows containing a 
 
 test('portfolio cards display only the score supplied for that project, including zero', () => {
   for (const [verification, expected] of [
-    [{ status: 'Verified', totalScore: 80 }, 'Điểm thẩm định: 80/100'],
-    [{ status: 'Verified', totalScore: 0 }, 'Điểm thẩm định: 0/100'],
+    [{ status: 'Verified', totalScore: 80 }, 'Điểm: 80/100'],
+    [{ status: 'Verified', totalScore: 0 }, 'Điểm: 0/100'],
     [{ status: 'Failed', totalScore: 0 }, undefined],
     [{ status: 'Failed', totalScore: null }, undefined],
     [{ status: 'Verified' }, undefined],
     [undefined, undefined],
   ]) {
     const { card } = renderCard({ verification });
-    const score = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectScore');
-    assert.equal(score.type(score.props)?.props.children.flat().join(''), expected);
+    const score = findComponent(card.props.footer, 'PortfolioProjectScore');
+    const rendered = score?.type(score.props);
+    assert.equal(rendered?.props.children.flat().join(''), expected);
+    if (rendered) assert.equal(rendered.props.style.backgroundColor, '#FEF3C7');
   }
 });
 
@@ -181,8 +189,10 @@ test('verified date is separate from completion date and uses Vietnam time, with
     [undefined, undefined],
   ]) {
     const { card } = renderCard({ verification, completedAt: '2026-12-15T03:00:00Z' });
-    const date = card.props.footer.props.children.find(child => child?.type?.name === 'PortfolioProjectVerifiedDate');
-    assert.equal(date.type(date.props)?.props.children.flat().join(''), expected);
+    assert.equal(findComponent(card.props.footer, 'PortfolioProjectVerifiedDate'), undefined);
+    const { PortfolioProjectVerifiedDate } = loadComponent('PortfolioProjectDetails', () => ({ colors: {} }));
+    const date = PortfolioProjectVerifiedDate({ project: { projectId: 'p', version: 1, verification: verification && { projectVersion: 1, ...verification } } });
+    assert.equal(date?.props.children.flat().join(''), expected);
   }
 });
 

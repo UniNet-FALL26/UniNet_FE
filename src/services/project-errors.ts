@@ -42,6 +42,7 @@ const messages: Record<string, string> = {
   MODERATION_ALREADY_EXISTS: 'Dự án đã có lần kiểm duyệt đầu tiên.',
   INVALID_RECRUITMENT_STATUS: 'Trạng thái tuyển thành viên không hợp lệ.',
   INVALID_PROJECT_STATUS: 'Trạng thái dự án không hợp lệ.',
+  PROJECT_HAS_HISTORY: 'Dự án có lịch sử xác minh, kiểm duyệt hoặc đóng góp nên không thể xóa vĩnh viễn.',
   CANNOT_DELETE_PROJECT: 'Chỉ có thể xóa dự án đã hết hạn và chưa có thành viên.',
   INITIAL_MODERATION_REQUIRED: 'Dự án chưa có lần kiểm duyệt đầu tiên.',
   MODERATION_AWAITING_REVIEW: 'Dự án đang chờ người kiểm duyệt xem xét.',
@@ -78,6 +79,8 @@ const messages: Record<string, string> = {
 /** Only localize project errors; user content and AI moderation reasons are untouched. */
 export function localizeProjectError(path: string, method: string, status: number, code: string | undefined, message: string): string {
   const route = path.split('?')[0].replace(/^\/api(?=\/)/, '');
+  if (method === 'DELETE' && /^\/(?:project-hubs?|projects)\/[^/]+$/.test(route) &&
+      (code === 'PROJECT_HAS_HISTORY' || message.trim() === messages.PROJECT_HAS_HISTORY)) return messages.PROJECT_HAS_HISTORY;
   if (code && Object.hasOwn(verificationMessages, code)) return verificationMessages[code];
   if (route.startsWith('/profile/portfolio/') && code && ['PROJECT_VERSION_NOT_FOUND', 'PROJECT_NOT_ELIGIBLE', 'INVALID_PROJECT_REFERENCE', 'PROJECT_NOT_COMPLETED'].includes(code)) return messages[code];
   if (/^\/(?:verificator\/)?assignments\/[^/]+\/meeting(?:\/|$)/.test(route)) {

@@ -206,7 +206,7 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3 && versionStatus !== 'Pending';
   const tabs = overviewTabs.filter(item => (!['settings', 'contribution', 'insights'].includes(item.id) || project.isOwner || project.isMember) && (!(project.status === 3 || versionStatus === 'Pending') || !['contribution', 'insights'].includes(item.id)));
-  if (verificationKey) tabs.splice(4, 0, { id: 'versions', label: 'Lịch sử phiên bản', icon: 'layers' });
+  if (verificationKey) tabs.push({ id: 'versions', label: 'Lịch sử phiên bản', icon: 'layers' });
   const canEdit = project.status !== 3 && versionStatus !== 'Pending';
   const readOnlyProject = canEdit ? project : { ...project, isOwner: false, isMember: false };
   if (versionStatus || currentSummary || verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
