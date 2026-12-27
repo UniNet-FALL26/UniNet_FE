@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { gitInsightsService } from '@/services/git-insights.service';
 import type { GitInsights, GitInsightsFilter } from '@/types/git-insights';
+import { insightErrorMessage } from '@/utils/git-insights';
 import { useAuthStore } from '@/store/auth.store';
 
 export function useGitInsights(projectId: string, filter: GitInsightsFilter, generation: number) {
@@ -16,7 +17,7 @@ export function useGitInsights(projectId: string, filter: GitInsightsFilter, gen
         ? { generation, owner, projectId, requestKey, data, loading: false }
         : { generation, owner, projectId, requestKey, error: 'Phản hồi không thuộc dự án hiện tại.', loading: false });
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ generation, owner, projectId, requestKey, error: error instanceof Error ? error.message : 'Không thể tải Git Insights.', loading: false });
+      if (!controller.signal.aborted) setResult({ generation, owner, projectId, requestKey, error: insightErrorMessage(error), loading: false });
     });
     return () => controller.abort();
   }, [owner, projectId, requestKey, generation]);

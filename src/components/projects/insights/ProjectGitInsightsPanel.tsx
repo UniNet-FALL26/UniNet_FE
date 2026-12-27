@@ -1,5 +1,5 @@
 import { createElement, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { HubProject } from '@/types/project-hub';
 import type { GitInsightsFilter, InsightGranularity, InsightRecentCommit } from '@/types/git-insights';
@@ -140,8 +140,9 @@ export function ProjectGitInsightsPanel({ project, onOpenSettings }: { project: 
                 <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>{commit.repositoryFullName}</Text>
                 <Text style={s.note}>{new Date(commit.committedAt).toLocaleString('vi-VN', { timeZone: 'UTC' })} UTC</Text>
               </View>
+              <Text style={s.note}>Tác giả: {commit.authorName || (commit.authorLogin ? `@${commit.authorLogin}` : 'Chưa xác định')}{commit.authorName && commit.authorLogin ? ` · @${commit.authorLogin}` : ''}</Text>
               <Text selectable style={s.commitMessage}>{commit.message ?? 'Nội dung commit không có trong dữ liệu đã đồng bộ.'}</Text>
-              <Text selectable style={s.note}>SHA: {commit.sha}</Text>
+              <View style={s.recentCommitFooter}><Text selectable style={s.note}>SHA: {commit.sha.slice(0, 12)}</Text><HubAction compact title="Mở commit" icon="link" variant="quiet" onPress={() => void Linking.openURL(commit.htmlUrl)} /></View>
             </View>)}
         {recentHasMore && <HubAction title="Tải thêm commit" compact busy={recentLoading} disabled={recentLoading} onPress={() => void loadMoreCommits()} />}
       </View>
@@ -209,5 +210,5 @@ const s = StyleSheet.create({
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, chartRow: { flexDirection: 'row', gap: 16, alignItems: 'stretch' }, stacked: { flexDirection: 'column' },
   desktopFilters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 }, inlineDate: { width: 144, gap: 5 }, repositoryPicker: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderWidth: 1, borderColor: c.line, borderRadius: 8, paddingHorizontal: 10, gap: 7, backgroundColor: '#FFFFFF' }, secondaryRow: { alignItems: 'flex-start' },
   coverageToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 13, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#F0F5FC' }, coverageLabel: { color: '#526581', fontSize: 12, lineHeight: 18, flex: 1 },
-  recentCommit: { borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12, gap: 7 }, recentCommitHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, commitMessage: { color: c.ink, fontSize: 13, lineHeight: 20 },
+  recentCommit: { borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12, gap: 7 }, recentCommitHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, recentCommitFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, commitMessage: { color: c.ink, fontSize: 13, lineHeight: 20 },
 });

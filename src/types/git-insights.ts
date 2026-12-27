@@ -2,7 +2,7 @@ export type InsightMetricName = 'commits' | 'contributors' | 'heatmap' | 'pulse'
 export type InsightGranularity = 'day' | 'week' | 'month';
 export type InsightBucket = { start: string; count: number };
 export type InsightContributor = { key: string; memberId: string | null; attribution: string; count: number };
-export type InsightRecentCommit = { associationId: string; repositoryFullName: string; sha: string; message: string; committedAt: string };
+export type InsightRecentCommit = { associationId: string; repositoryFullName: string; sha: string; message: string | null; committedAt: string; authorLogin: string | null; authorName: string | null; htmlUrl: string };
 export type InsightMetric = { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; total: number | null; buckets: InsightBucket[]; contributors: InsightContributor[]; categories: Record<string, number> };
 export type GitInsights = {
   projectId: string; asOf: string; startDate: string; endDate: string; granularity: InsightGranularity;
