@@ -18,7 +18,7 @@ export function ProjectGitRepositoryPanel({ project }: { project: HubProject }) 
 }
 function RepositoryPanel({ project }: { project: HubProject }) {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const [linking, setLinking] = useState(false), [menu, setMenu] = useState<GitRepository | null>(null), [details, setDetails] = useState<GitRepository | null>(null);
+  const [linking, setLinking] = useState(false), [details, setDetails] = useState<GitRepository | null>(null);
   const [unlinking, setUnlinking] = useState<GitRepository | null>(null), [busy, setBusy] = useState(false); const lock = useRef(false);
   const read = async (signal: AbortSignal) => {
     try {
@@ -33,7 +33,7 @@ function RepositoryPanel({ project }: { project: HubProject }) {
       if (rows.some(row => row.projectId !== project.id)) throw new Error('Project response mismatch');
       setData({ rows, credentials: rights.value, canManage: rights.canManage, sync }); setError(''); return true;
     } catch (cause) {
-      if (!signal.aborted) { setError(gitError(cause)); if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) { setData(null); setDetails(null); setMenu(null); } }
+      if (!signal.aborted) { setError(gitError(cause)); if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) { setData(null); setDetails(null); } }
       throw cause;
     }
   };
@@ -64,17 +64,15 @@ function RepositoryPanel({ project }: { project: HubProject }) {
           <Text style={s.copy}>{data?.sync === null && !repo.syncPaused ? 'Chưa thể kiểm tra đồng bộ' : status.sync}</Text>
           {data?.sync?.find(x => x.projectGitRepositoryId === repo.id)?.lastSuccessfulSyncAt && <Text style={s.hint}>Đồng bộ thành công: {new Date(data.sync.find(x => x.projectGitRepositoryId === repo.id)!.lastSuccessfulSyncAt!).toLocaleString('vi-VN')}</Text>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Tùy chọn ${repo.repository.fullName}`} onPress={() => setMenu(repo)} style={s.menuButton}><HubIcon name="more" size={22} color={c.textSecondary} /></Pressable>
+        <View style={s.repositoryActions}>
+          <HubAction compact title="Chi tiết" onPress={() => setDetails(repo)} />
+          {canManage && !repo.unlinkedAt && <HubAction compact title="Ngắt liên kết" variant="danger" disabled={busy} onPress={() => setUnlinking(repo)} />}
+        </View>
       </View>;
     })}
     {canManage && <View style={s.actions}><HubAction compact title={rows.some(x => !x.unlinkedAt) ? 'Thêm repository' : 'Liên kết GitHub Repository'} icon="plus" variant="primary" onPress={() => setLinking(true)} /></View>}
     {!canManage && !loading && !unavailable && <Text style={s.hint}>Chỉ chủ dự án hoặc quản lý Git được ủy quyền có thể chỉnh sửa liên kết.</Text>}
     {linking && canManage && <GitRepositoryLinkDialog projectId={project.id} projectName={project.title} linkedRepositoryIds={rows.filter(x => !x.unlinkedAt).map(x => x.repository.providerRepositoryId)} credentials={data?.credentials ?? []} onClose={() => setLinking(false)} onLinked={() => { setLinking(false); setNotice('Đã liên kết repository với dự án.'); }} />}
-    {menu && <HubModal title="Tùy chọn repository" icon="code" onClose={() => setMenu(null)}>
-      <Text style={s.name}>{menu.repository.fullName}</Text>
-      <View style={{ gap: 12, marginTop: 16 }}><HubAction title="Chi tiết trạng thái" onPress={() => { setDetails(data?.rows.find(x => x.id === menu.id) ?? menu); setMenu(null); }} />
-      {canManage && !menu.unlinkedAt && <HubAction title="Ngắt liên kết" variant="danger" onPress={() => { setUnlinking(menu); setMenu(null); }} />}</View>
-    </HubModal>}
     {details && <HubModal title="Chi tiết trạng thái" icon="info" onClose={() => setDetails(null)}>
       <Text style={s.name}>{details.repository.fullName}</Text>
       <Text style={s.copy}>{githubLinkStatus(details, data?.sync?.find(x => x.projectGitRepositoryId === details.id), unavailable).authorization}</Text>
@@ -86,4 +84,4 @@ function RepositoryPanel({ project }: { project: HubProject }) {
     </HubModal>}
   </View>;
 }
-const s = StyleSheet.create({ section: { padding: 20, gap: 16, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: '#fff' }, heading: { flexDirection: 'row', alignItems: 'center', gap: 12 }, title: { color: c.ink, fontSize: 17, fontWeight: '600' }, copy: { color: c.textSecondary, fontSize: 13, lineHeight: 20 }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, empty: { alignItems: 'center', padding: 16, gap: 10 }, repository: { flexDirection: 'row', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.line, alignItems: 'flex-start' }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, badge: { color: c.primary, fontSize: 12, backgroundColor: c.canvas, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5 }, menuButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 }, alert: { gap: 10 }, error: { color: c.error, fontSize: 13, lineHeight: 20 }, success: { color: c.primary, fontSize: 13, lineHeight: 20 } });
+const s = StyleSheet.create({ section: { padding: 20, gap: 16, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: '#fff' }, heading: { flexDirection: 'row', alignItems: 'center', gap: 12 }, title: { color: c.ink, fontSize: 17, fontWeight: '600' }, copy: { color: c.textSecondary, fontSize: 13, lineHeight: 20 }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, empty: { alignItems: 'center', padding: 16, gap: 10 }, repository: { flexDirection: 'row', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.line, alignItems: 'flex-start' }, repositoryActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, maxWidth: '42%' }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, badge: { color: c.primary, fontSize: 12, backgroundColor: c.canvas, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5 }, alert: { gap: 10 }, error: { color: c.error, fontSize: 13, lineHeight: 20 }, success: { color: c.primary, fontSize: 13, lineHeight: 20 } });
