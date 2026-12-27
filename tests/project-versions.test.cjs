@@ -82,3 +82,46 @@ test('history without projectVersionId still allows selecting each version and r
   assert.equal(versionSelection({ version: 1, projectVersionId: null }).id, null);
   assert.equal(versionSelection({ version: 1, projectVersionId: 'snapshot-1' }).id, 'snapshot-1');
 });
+
+test('version detail shows only its own verification above the introduction on desktop and mobile', () => {
+  const code = ts.transpileModule(fs.readFileSync('src/app/group/[id]/versions/[version].tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  function render(verification, width) {
+    const detail = { projectId: 'p', projectVersionId: 'v1', version: 1, currentVersion: 2,
+      project: { id: 'p', title: 'Project' }, verification };
+    const exports = {};
+    const jsx = (type, props) => ({ type, props });
+    let stateIndex = 0;
+    vm.runInNewContext(code, { exports, require: name => {
+      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+      if (name === 'react') return { useState: initial => [stateIndex++ === 0 ? detail : initial, () => {}], useCallback: callback => callback };
+      if (name === 'expo-router') return { useLocalSearchParams: () => ({ id: 'p', version: '1' }), useFocusEffect: () => {} };
+      if (name === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }) };
+      if (name === '@/store/auth.store') return { useAuthStore: () => ({ account: { id: 'viewer' }, isAuthenticated: true }) };
+      if (name === '@/utils/project-versions') return exportsObject;
+      if (name === '@/components/projects/hub/ProjectHubUI') return { HubPanel: 'HubPanel', hubColors: {}, ui: {} };
+      if (name === '@/components/profile/PortfolioProjectDetails') return { formatVerificationDate: () => null };
+      return {};
+    } });
+    const route = exports.default();
+    const titles = [];
+    function visit(node) {
+      if (!node) return;
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (node.type === 'HubPanel') titles.push(node.props.title);
+      visit(node.props?.children);
+    }
+    visit(route.type(route.props));
+    return titles;
+  }
+  for (const width of [390, 1200]) {
+    const titles = render({ status: 'Verified', projectVersion: 1, totalScore: 85 }, width);
+    assert.deepEqual(titles.slice(0, 3), ['Project', 'Thẩm định', 'Giới thiệu']);
+    for (const verification of [null, { status: 'Verified', projectVersion: 2 }]) {
+      const unverified = render(verification, width);
+      assert.ok(!unverified.includes('Thẩm định'));
+      assert.deepEqual(unverified.slice(0, 2), ['Project', 'Giới thiệu']);
+    }
+  }
+});
