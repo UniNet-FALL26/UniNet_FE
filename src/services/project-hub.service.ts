@@ -45,7 +45,7 @@ export const projectHubService = {
   },
   update: (projectId: string, value: Partial<HubProjectInput>) => apiRequest<HubProject>(`${root()}/${id(projectId)}`, json('PATCH', value)),
   addResource: (projectId: string, kind: 'documents' | 'media', file: HubFile) => apiRequest<HubProject>(`${root()}/${id(projectId)}/resources/${kind}`, json('POST', file)),
-  remove: (projectId: string) => apiRequest<void>(`${root()}/${id(projectId)}`, json('DELETE')),
+  remove: (projectId: string) => apiRequest<void>(`${root()}/${id(projectId)}`, { ...json('DELETE'), feedback: { error: false } }),
   complete: (projectId: string) => apiRequest<HubProject>(`${root()}/${id(projectId)}/complete`, json('POST')),
   saveRecruitment: (projectId: string, value: Pick<HubRecruitment, 'description' | 'positions' | 'deadline' | 'status'>) => apiRequest<HubProject>(`${root()}/${id(projectId)}/recruitment`, json('PUT', value)),
   requests: (projectId: string, signal?: AbortSignal) => read<{ items: HubRequest[] }>(`/${id(projectId)}/requests`, signal),

@@ -433,22 +433,16 @@ export function VerificationDossierScreen() {
         </DossierCard>
       )}
 
-      <View style={ds.actionBottom}>
-        <Button
-          title="Làm mới hồ sơ"
-          variant="outline"
-          disabled={loading || busy}
-          onPress={reload}
-        />
-        {isOwner && detail && canCancelVerification(detail) && (
+      {isOwner && detail && canCancelVerification(detail) && (
+        <View style={ds.actionBottom}>
           <Button
             title="Hủy hồ sơ"
             variant="outline"
             disabled={!canAct}
             onPress={() => setConfirming(true)}
           />
-        )}
-      </View>
+        </View>
+      )}
 
       <Modal
         visible={isOwner && confirming}

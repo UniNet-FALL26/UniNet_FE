@@ -107,3 +107,10 @@ test('version endpoints always use singular hub, preserve signal and never retry
   assert.deepEqual(calls.slice(-3).map(c => c.path), ['/project-hub/a%2Fb/versions?page=2&pageSize=20', '/project-hub/a%2Fb/versions/3/changes', '/project-hub/a%2Fb/versions/3']);
   assert.equal(calls.at(-1).options.signal, controller.signal);
 });
+
+test('deleting a project handles failures inline without emitting an API error toast', async () => {
+  const { api, calls } = service();
+  await api.remove('project-1');
+  assert.equal(calls[0].options.method, 'DELETE');
+  assert.equal(calls[0].options.feedback.error, false);
+});

@@ -1,6 +1,5 @@
 import { currentVerification, currentVersionStatus } from '@/utils/project-versions';
 import { ProjectVersionBadge } from './ProjectVersionBadge';
-import { formatVerificationDate } from '@/components/profile/PortfolioProjectDetails';
 import { Image } from 'react-native';
 import { router } from 'expo-router';
 import { useScheduleClock } from '@/hooks/useScheduleClock';
@@ -18,27 +17,26 @@ export function ProjectListCard({ project, width, reminders }: { project: HubPro
   const date = Number.isNaN(timestamp.getTime()) ? 'Chưa cập nhật' : timestamp.toLocaleDateString('vi-VN');
   const summary = currentVerification(project);
   const explicitStatus = currentVersionStatus(project);
-  const status = explicitStatus === 'Verified' && summary ? 'verified' : explicitStatus === 'Failed' && summary ? 'failed' : explicitStatus === 'Pending' ? 'pending' : 'unknown';
-  const labels = { none: '', verified: 'Đạt thẩm định', failed: 'Không đạt thẩm định', pending: 'Chờ thẩm định', cancelled: 'Đã hủy thẩm định', unknown: 'Không xác định' };
-  const achieved = status === 'verified' ? formatVerificationDate(summary?.verifiedAt) : null;
-  const score = (status === 'verified' || status === 'failed') && typeof summary?.totalScore === 'number' && Number.isFinite(summary.totalScore) ? summary.totalScore : null;
+  const verified = explicitStatus === 'Verified' && !!summary;
+  const score = verified && typeof summary?.totalScore === 'number' && Number.isFinite(summary.totalScore) ? summary.totalScore : null;
   const assessor = summary?.assessor;
   const assessorId = assessor?.userId;
   const open =() => { router.push({ pathname: '/group/[id]', params: { id: project.id } }); };
   return <ProjectCard title={project.title} description={project.description} coverUrl={project.logoUrl} technologies={project.technologies} width={width} onOpen={open}
-    independentFooter={!!reminders?.length || !!summary || project.status === 3} footer={<>
+    independentFooter={!!reminders?.length || verified || project.status === 3} footer={<>
       {project.status === 3 && <Text style={{ color: '#B91C1C', fontWeight: '600', fontSize: 12 }}>Đã ẩn</Text>}
-      <ProjectVersionBadge version={project.version} />
-      {!!explicitStatus && <View style={{ gap: 5, padding: 9, borderRadius: 8, backgroundColor: status === 'verified' ? '#ECFDF3' : '#F1F5F9' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          {status === 'verified' && <Image source={require('@/assets/images/uninet-mark.png')} style={{ width: 16, height: 16 }} resizeMode="contain" />}
-          <Text style={{ color: status === 'verified' ? '#166534' : status === 'failed' ? '#B91C1C' : c.ink, fontWeight: '700', fontSize: 12 }}>{explicitStatus === 'NotVerified' ? 'Chưa thẩm định' : labels[status]}</Text>
+      <ProjectVersionBadge version={project.version} showIcon={false} />
+      {verified && <View style={styles.verification}>
+        <View style={styles.verificationRow}>
+          <View style={styles.verifiedBadge}>
+            <Image source={require('@/assets/images/uninet-mark.png')} style={{ width: 16, height: 16 }} resizeMode="contain" />
+            <Text style={styles.verifiedText}>Đạt thẩm định</Text>
+          </View>
+          {score !== null && <Text style={styles.score}>Điểm: {score.toLocaleString('vi-VN')}/100</Text>}
         </View>
-        {score !== null && <Text style={styles.metaText}>Điểm thẩm định: {score.toLocaleString('vi-VN')}/100</Text>}
-        {!!achieved && <Text style={styles.metaText}>Ngày đạt: {achieved}</Text>}
         {!!assessorId && <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: assessorId, source: 'portfolio-assessor' } })}><Text style={[styles.metaText, { color: c.primary, textDecorationLine: 'underline' }]}>Thẩm định viên: {assessor?.fullName || assessor?.nickname || 'Thẩm định viên'}</Text></Pressable>}
       </View>}
-      <View style={styles.footer}><View style={styles.meta}><HubIcon name="people" size={15} color={c.ink} /><Text style={styles.metaText}>{members} thành viên</Text></View><View style={styles.meta}><HubIcon name="calendar" size={15} color={c.ink} /><Text numberOfLines={1} style={styles.metaText}>{updated ? 'Cập nhật' : 'Tạo'}: {date}</Text></View></View>{reminders?.filter(item => item.projectVersion === project.version).map(item => item.meetingReminder && <MeetingReminder key={item.id} id={item.id} reminder={item.meetingReminder} />)}</>}
+      <View style={styles.footer}><View style={styles.meta}><HubIcon name="people" size={15} color={c.ink} /><Text style={styles.metaText}>{members} thành viên</Text></View><View style={styles.meta}><HubIcon name="calendar" size={15} color={c.ink} /><Text numberOfLines={1} style={styles.metaText}>{updated ? 'Cập nhật' : 'Tạo'}: {date}</Text></View></View>{reminders?.filter(item => item.status === 0 && item.projectVersion === project.version).map(item => item.meetingReminder && <MeetingReminder key={item.id} id={item.id} reminder={item.meetingReminder} />)}</>}
   />;
 }
 
@@ -66,6 +64,11 @@ function MeetingReminder({ id, reminder }: { id: string; reminder: VerificationM
 }
 
 const styles = StyleSheet.create({
+  verification: { gap: 5 },
+  verificationRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  verifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, backgroundColor: '#ECFDF3' },
+  verifiedText: { color: '#166534', fontWeight: '700', fontSize: 12 },
+  score: { color: '#92400E', fontWeight: '700', fontSize: 12, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D' },
   reminder: { flexDirection: 'row', gap: 6, alignItems: 'center', padding: 7, borderRadius: 6, backgroundColor: c.blueWash },
   reminderText: { color: c.primary, fontSize: 11, flexShrink: 1 },
   footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

@@ -8,7 +8,7 @@ import { ProjectCard } from '@/components/projects/hub/ProjectCard';
 import { FullProjectImage } from '@/components/projects/hub/FullProjectImage';
 import { HubIcon, hubColors as c } from '@/components/projects/hub/ProjectHubUI';
 import { EditPhoto, useProfileEditing } from './ProfileEditContext';
-import { formatVerificationDate, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge, PortfolioProjectVerifiedDate } from './PortfolioProjectDetails';
+import { formatVerificationDate, isVerifiedProject, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
 import { isSampleLink, profileMedia } from './profile-media';
 import { PortfolioLink } from './templates/developer-modern/PortfolioPrimitives';
 
@@ -35,11 +35,12 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
     cover={source ? <FullProjectImage source={source} label={`Ảnh dự án ${project.title}`} /> : undefined}
     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
     independentFooter footerStyle={styles.footer} footer={<>
-      <ProjectVersionBadge version={project.version} legacy={!!project.projectId} />
+      <ProjectVersionBadge version={project.version} legacy={!!project.projectId} showIcon={false} />
       {editing && !!project.version && !!project.currentVersion && project.currentVersion > project.version && <Text style={styles.text}>Phiên bản hiện tại: {project.currentVersion}.0</Text>}
-      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} historical={historical} />
-      <PortfolioProjectScore project={project} historical={historical} />
-      <PortfolioProjectVerifiedDate project={project} historical={historical} />
+      {(isVerifiedProject(project, historical) || reserveVerificationSpace) && <View style={styles.verificationRow}>
+        <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} historical={historical} />
+        <PortfolioProjectScore project={project} historical={historical} highlight />
+      </View>}
       <PortfolioProjectAssessor project={project} historical={historical} onOpen={thumbnail || editing ? undefined : userId => {
       navigateAfterDismiss(() => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } }));
       }} />
@@ -51,4 +52,4 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
       </View>}
     </>} />;
 }
-const styles = StyleSheet.create({ footer: { flexGrow: 1 }, bottomMeta: { marginTop: 'auto' }, meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, item: { flexDirection: 'row', alignItems: 'center', gap: 6 }, text: { color: c.ink, fontSize: 11, lineHeight: 18 } });
+const styles = StyleSheet.create({ footer: { flexGrow: 1 }, verificationRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }, bottomMeta: { marginTop: 'auto' }, meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, item: { flexDirection: 'row', alignItems: 'center', gap: 6 }, text: { color: c.ink, fontSize: 11, lineHeight: 18 } });
