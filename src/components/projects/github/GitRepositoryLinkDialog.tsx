@@ -23,6 +23,8 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
   const error = problem?.scope === scope ? problem.message : '';
   const needsInstallation = !error && !!data?.credential && data.installations?.page === 1 &&
     !data.installations.hasMore && data.installations.items.length === 0;
+  const hasPersonalInstallation = !!choice && !!data?.installations?.items.some(item =>
+    item.ownerType === 'User' && item.ownerLogin.toLocaleLowerCase() === choice.account.login.toLocaleLowerCase());
   const read = async (signal: AbortSignal): Promise<boolean> => {
     if (!choice) return false;
     try {
@@ -46,7 +48,7 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
   const retry = () => { baseline.current = data ? signature(data) : ''; refresh.wait(); void refresh.check(); };
   function waitForGitHub() { setSelected(null); baseline.current = data ? signature(data) : ''; refresh.wait(); }
   async function install() {
-    if (!needsInstallation || lock.current) return;
+    if (!choice || lock.current) return;
     lock.current = true; setSaving(true); setFallback(null); setActionError(''); waitForGitHub();
     try { await Linking.openURL(githubAppInstallationUrl); }
     catch (cause) { refresh.stopWaiting(); setActionError(gitError(cause)); }
@@ -114,6 +116,11 @@ export function GitRepositoryLinkDialog({ projectId, projectName, onClose, onLin
       {data?.installation && <View style={s.help}><Text style={s.copy}>Không thấy repository? Chọn Only select repositories trên GitHub, thêm repository cần thiết và Save. Quay lại đây, danh sách sẽ tự kiểm tra.</Text><HubAction compact title="Cấp quyền thêm repository" variant="quiet" disabled={saving} onPress={() => {
         waitForGitHub(); void Linking.openURL(githubInstallationConfiguration(data.installation!).url).catch(cause => setActionError(gitError(cause)));
       }} /></View>}
+      {data?.credential && !hasPersonalInstallation && <View style={s.access}>
+        <Text style={s.heading}>Cài GitHub App cho @{choice?.account.login}</Text>
+        <Text style={s.copy}>Cài App vào tài khoản GitHub đang chọn để UniNet có thể tìm repository thuộc tài khoản đó. GitHub sẽ mở trang xác nhận; hãy chọn Only select repositories nếu chỉ muốn cấp quyền cho một số repository, sau đó quay lại UniNet để tải lại danh sách.</Text>
+        <HubAction title={`Cài App cho @${choice?.account.login}`} variant="secondary" busy={saving} disabled={busy} onPress={() => void install()} />
+      </View>}
       {repository && <View style={s.access}><Text style={s.heading}>Sẽ liên kết vào {projectName}</Text><Text style={s.copy}>@{choice?.account.login} · {data?.installation?.ownerLogin}{'\n'}{repository.fullName}{'\n'}Quyền sẽ được kiểm tra lại khi bạn xác nhận.</Text></View>}
     </View>
   </HubModal>;

@@ -4,7 +4,6 @@ import type { HubMember, HubProject } from '@/types/project-hub';
 import type { GitIdentity } from '@/types/project-github';
 import { projectRoleLabel } from '@/utils/contribution-presentation';
 import { usePublishedContribution } from '@/hooks/usePublishedContribution';
-import { publishedPercent } from '@/utils/published-contribution';
 import { useAuthStore } from '@/store/auth.store';
 import { allGitPages, projectGitService as git } from '@/services/project-github.service';
 import { gitError, gitIdentitiesFor, gitIdentityForConnection } from '@/utils/project-github';
@@ -67,7 +66,7 @@ function MemberRows({ project, members, management }: Props) {
             <HubAction compact title={memberIdentities.length ? 'Liên kết tài khoản GitHub khác' : 'Liên kết GitHub của tôi'} variant="quiet" onPress={() => setLinking(true)} />
           </View>}
         </View>
-        <View style={s.right}><Text accessibilityLabel={`Contribution của ${member.fullName}`} style={s.score}>{published.loading ? 'Đang tải…' : publishedPercent(published.error ? null : published.value, project.id, member.userId)}</Text><Text style={s.scoreCaption}>Tổng đóng góp</Text>{management(member)}</View>
+        <View style={s.right}>{management(member)}</View>
       </View>;
     })}
     {linking && canLinkSelf && <HubModal title="GitHub Identity của tôi" icon="link" onClose={() => { if (!busy) setLinking(false); }}>
@@ -89,4 +88,4 @@ function MemberRows({ project, members, management }: Props) {
     }} /></>}><Text style={s.hint}>Ngắt liên kết @{unlinking.externalUsername} khỏi danh tính của bạn trong dự án này? Tài khoản GitHub và lịch sử đóng góp vẫn được giữ lại.</Text>{!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}</HubModal>}
   </>;
 }
-const s = StyleSheet.create({ tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14 }, row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: c.line }, member: { flex: 1, minWidth: 0, gap: 4 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, identity: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, selfActions: { alignItems: 'stretch', marginTop: 4, gap: 6 }, identityActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }, right: { alignItems: 'flex-end', gap: 5, maxWidth: '32%' }, score: { color: c.ink, fontWeight: '600', fontSize: 14, textAlign: 'right' }, scoreCaption: { color: c.textSecondary, fontSize: 11 }, error: { color: c.error, fontSize: 13, lineHeight: 20 } });
+const s = StyleSheet.create({ tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14 }, row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: c.line }, member: { flex: 1, minWidth: 0, gap: 4 }, name: { color: c.ink, fontSize: 14, fontWeight: '600' }, hint: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, identity: { color: c.textSecondary, fontSize: 12, lineHeight: 19 }, selfActions: { alignItems: 'stretch', marginTop: 4, gap: 6 }, identityActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' }, right: { alignItems: 'flex-end', gap: 5, maxWidth: '32%' }, error: { color: c.error, fontSize: 13, lineHeight: 20 } });
