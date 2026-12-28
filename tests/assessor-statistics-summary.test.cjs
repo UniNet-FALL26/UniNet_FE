@@ -35,10 +35,10 @@ function render(sample) {
 
 test('summary compares actual counts with explicit week and month labels, not percentages or generic periods', () => {
   const html = render(data);
-  for (const label of ['Tuần này', 'Tuần trước', 'Tháng này', 'Tháng trước', 'Được giao: tuần này 0, tuần trước 1', 'Hoàn thành: tuần này 0, tuần trước 2', 'Được giao: tháng này 3, tháng trước 3', 'Hoàn thành: tháng này 3, tháng trước 2', 'Trong số ca đang phụ trách', 'cùng thời điểm tương ứng']) {
+  for (const label of ['Tuần này', 'Tuần trước', 'Tháng này', 'Tháng trước', 'Được giao: tuần này 0, tuần trước 1', 'Hoàn thành: tuần này 0, tuần trước 2', 'Được giao: tháng này 3, tháng trước 3', 'Hoàn thành: tháng này 3, tháng trước 2', 'Trong số ca đang phụ trách', 'Số ca thẩm định được thống kê theo lịch hẹn trong toàn bộ tuần hoặc tháng.']) {
     assert.ok(html.includes(label), label);
   }
-  for (const hidden of ['Kỳ này', 'Kỳ trước', '-100%', '+50%', '12:59', 'UTC+7']) assert.ok(!html.includes(hidden), hidden);
+  for (const hidden of ['Kỳ này', 'Kỳ trước', '-100%', '+50%', '12:59', 'UTC+7', 'cùng thời điểm tương ứng']) assert.ok(!html.includes(hidden), hidden);
 });
 
 test('summary shows zero and nonzero counts as returned, including null growth when prior count is zero', () => {

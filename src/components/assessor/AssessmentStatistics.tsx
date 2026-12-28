@@ -62,7 +62,7 @@ export function AssessmentStatisticsSummary({ data }: { data: AssessorStatistics
       <PeriodCard period="Tuần" received={data.weekly} completed={data.completedWeekly} />
       <PeriodCard period="Tháng" received={data.monthly} completed={data.completedMonthly} />
     </View>
-    <Text style={s.note}>Số ca tuần trước và tháng trước được tính đến cùng thời điểm tương ứng.</Text>
+    <Text style={s.note}>Số ca thẩm định được thống kê theo lịch hẹn trong toàn bộ tuần hoặc tháng.</Text>
   </>;
 }
 

@@ -78,13 +78,14 @@ export function VerificationScores({ reports }: { reports: ReadableReport[] }) {
   ) : <VerificationScore />}</View>;
 }
 
-export function VerificationReportContent({ report, assessor, draftRubric, savedAt, hideScore = false, embedded = false }: {
+export function VerificationReportContent({ report, assessor, draftRubric, savedAt, hideScore = false, embedded = false, presentation = 'default' }: {
   report: ReadableReport;
   assessor?: AssignmentUser | null;
   draftRubric?: AssignmentDetail['assessmentRubric'];
   savedAt?: string | null;
   hideScore?: boolean;
   embedded?: boolean;
+  presentation?: 'default' | 'student-result';
 }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const narrow = useWindowDimensions().width < 700;
@@ -99,7 +100,9 @@ export function VerificationReportContent({ report, assessor, draftRubric, saved
     {savedAt && <Text style={styles.small}>Lưu lúc {assessorDate(savedAt)}</Text>}
     {report.submittedAt && <Text style={styles.small}>Nộp lúc {assessorDate(report.submittedAt)}</Text>}
 
-    {rubric && <Text style={styles.small}>{rubric.code} · Phiên bản {rubric.version} · Ngưỡng đạt {rubric.passingScore}/100</Text>}
+    {rubric && (presentation === 'student-result'
+      ? typeof rubric.passingScore === 'number' && Number.isFinite(rubric.passingScore) && rubric.passingScore >= 0 && rubric.passingScore <= 100 && <Text style={styles.small}>Để đạt thẩm định thì điểm số đạt được phải lớn hơn hoặc bằng {rubric.passingScore} cho các tiêu chí và đạt hết các điều kiện bắt buộc</Text>
+      : <Text style={styles.small}>{rubric.code} · Phiên bản {rubric.version} · Ngưỡng đạt {rubric.passingScore}/100</Text>)}
 
     {!!criteria.length && assessment && <DetailSection embedded={embedded} title="Đánh giá theo tiêu chí"><View style={styles.rows}>{criteria.map(c => {
       const row = assessment.scores?.find(row => row?.code === c.code)!;

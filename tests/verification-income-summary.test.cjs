@@ -44,10 +44,27 @@ test('old API missing pending fields differs from an explicit zero', () => {
 
 const versions = load('src/utils/project-versions.ts');
 const details = load('src/components/profile/PortfolioProjectDetails.tsx', { '@/utils/project-versions': versions });
-const { ProjectVerificationSummary, ProjectVerificationTab, VerificationResultPanel, projectReportAccessKey } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
+const { ProjectVerificationSummary, ProjectVerificationTab, VerificationResultPanel, projectReportAccessKey, projectVersionAccessKey } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
   '@/components/profile/PortfolioProjectDetails': details,
   '@/utils/project-versions': versions,
   './ProjectHubUI': { HubPanel: 'HubPanel', hubColors: {} },
+});
+test('version access is independent of dossier access, and public access requires Completed', () => {
+  const key = 'viewer:p';
+  const project = { id: 'p', isOwner: false, isMember: false, visibility: 1, status: 2 };
+  for (const role of [0, 1]) {
+    assert.equal(projectVersionAccessKey(project, 'p', key, key, role), key);
+    assert.equal(projectReportAccessKey(project, 'p', key, key, role !== 0), null);
+    for (const patch of [{ visibility: 0 }, { status: 0 }, { status: 1 }, { status: 3 }])
+      assert.equal(projectVersionAccessKey({ ...project, ...patch }, 'p', key, key, role), null);
+    assert.equal(projectVersionAccessKey(project, 'p', key, 'old:p', role), null);
+    assert.equal(projectVersionAccessKey(project, 'another', key, key, role), null);
+    assert.equal(projectVersionAccessKey(project, 'p', null, null, role), null);
+  }
+  const privateProject = { ...project, visibility: 0, status: 3, isMember: true };
+  assert.equal(projectVersionAccessKey(privateProject, 'p', key, key, 0), key);
+  assert.equal(projectVersionAccessKey(privateProject, 'p', key, key, 1), null);
+  assert.equal(projectVersionAccessKey(project, 'p', key, key, 2), null);
 });
 test('Hub summary uses assessment status independently of project status or score threshold', () => {
   for (const [status, verification, label, score] of [

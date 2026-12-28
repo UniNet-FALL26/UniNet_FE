@@ -8,7 +8,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 function load(file, imports = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
-    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : name === '@/components/projects/hub/ProjectVersionBadge' ? { ProjectVersionBadge: () => null } : name === './verification-dossier' ? load('src/utils/verification-dossier.ts') : require(name) });
+    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : name === '@/components/projects/hub/ProjectVersionBadge' ? { ProjectVersionBadge: () => null } : name === './verification-dossier' ? load('src/utils/verification-dossier.ts') : name === '@/utils/project-versions' ? load('src/utils/project-versions.ts') : require(name) });
   return exports;
 }
 const helper = load('src/utils/verification-dossier.ts');
@@ -125,6 +125,9 @@ function renderResult(snapshot, { assignmentId, draft } = {}) {
     'expo-router': { useLocalSearchParams: () => ({ id: 'v', assignmentId }), useFocusEffect() {} },
     '@/components/ui/Button': { Button: ({ title }) => React.createElement('button', null, title) },
     '@/hooks/useVerificationDossier': { useVerificationDossier: () => ({ loading: false, refresh() {}, ...snapshot }) },
+    '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'viewer' } }) },
+    '@/hooks/useVerificationReportNames': { useVerificationReportNames: () => ({}) },
+    '@/utils/verification-report-names': load('src/utils/verification-report-names.ts'),
     '@/utils/project-verification': load('src/utils/project-verification.ts'),
     '@/utils/verification-dossier': helper,
     './VerificationDossierUI': { DossierLayout: box, DossierCard: ({ title, children }) => React.createElement('section', null, title, children), ds: {}, verificationDate: value => value || 'Chưa có' },
@@ -149,13 +152,30 @@ test('student report screen shows a saved draft with or without an explicit assi
   const draft = { assignmentId: 'a', savedAt: '2026-12-18', draft: { findings: 'Kết quả đang soạn', recommendations: 'Khuyến nghị nháp', assessment: { rubricVersion: '2', scores: [{ code: 'c', score: 0, reason: 'Nhận xét nháp' }], conditions: [{ code: 'condition', passed: null }] } } };
   for (const assignmentId of [undefined, 'a']) {
     const html = renderResult(snapshot, { assignmentId, draft });
-    for (const text of ['Bản nháp báo cáo thẩm định', 'chưa phải kết quả thẩm định chính thức', 'Kiểm thử', '0/100', 'Nhận xét nháp', 'Chưa đánh giá', 'Khuyến nghị nháp', 'Kết quả đang soạn', '2026-12-18']) assert.ok(html.includes(text), text);
+    for (const text of ['Báo cáo thẩm định · Bản nháp', 'chưa phải kết quả thẩm định chính thức', 'Kiểm thử', '0/100', 'Nhận xét nháp', 'Chưa đánh giá', 'Khuyến nghị nháp', 'Kết quả đang soạn', '2026-12-18']) assert.ok(html.includes(text), text);
     assert.ok(!html.includes('Chưa có nội dung báo cáo'));
     assert.ok(!html.includes('✓ Đạt thẩm định'));
   }
   const final = renderResult({ detail: { ...snapshot.detail, verification: { status: 1 } }, result: null }, { assignmentId: 'a', draft });
   assert.ok(!final.includes('Kết quả đang soạn'));
   assert.ok(!renderResult(snapshot, { assignmentId: 'wrong', draft }).includes('Kết quả đang soạn'));
+});
+test('student result renders actual assessor names, historical passing scores and server outcome, without rubric identity', () => {
+  const assignments = [{ id: 'first', assignedToFullName: ' Nguyễn Văn A ' }, { id: 'second', assignedToFullName: 'Trần Văn B' }];
+  const report = (id, assignmentId, passingScore) => ({ id, assignmentId, assessment: {
+    outcome: 2, totalScore: 90, rubric: { code: 'UAS-SOFTWARE-PROJECT', version: '2.0', passingScore, criteria: [], conditions: [{ code: 'g', description: 'Điều kiện mẫu' }] }, scores: [], conditions: [{ code: 'g', passed: false }],
+  } });
+  const snapshot = { detail: detail({ assignments, verification: { status: 2 } }), result: { status: 2, reports: [report('one', 'first', 65), report('two', 'second', 70), report('three', 'missing', null)] } };
+  const html = renderResult(snapshot);
+  for (const label of ['Báo cáo của Nguyễn Văn A', 'Báo cáo của Trần Văn B', 'Báo cáo thẩm định', 'Không đạt thẩm định', 'lớn hơn hoặc bằng 65 cho các tiêu chí và đạt hết các điều kiện bắt buộc', 'lớn hơn hoặc bằng 70']) assert.ok(html.includes(label), label);
+  assert.ok(!html.includes('UAS-SOFTWARE-PROJECT'));
+  assert.ok(!html.includes('Báo cáo chuyên viên'));
+  assert.ok(!html.includes('lớn hơn hoặc bằng  cho'));
+  const box = ({ children }) => React.createElement('div', null, children);
+  const { VerificationReportContent } = loadReportContent(box);
+  const assessorHtml = renderToStaticMarkup(React.createElement(VerificationReportContent, { report: report('one', 'first', 65) }));
+  assert.ok(assessorHtml.includes('UAS-SOFTWARE-PROJECT'));
+  assert.ok(assessorHtml.includes('Ngưỡng đạt 65/100'));
 });
 test('assessor project information keeps the team list without duplicating the leader section', () => {
   const box = ({ children }) => React.createElement('div', null, children);
@@ -257,7 +277,8 @@ test('S07 resumes existing dossier, hides locked cancellation and exposes final 
   for (const label of ['Lịch sử thanh toán', 'Thử tải lại giao dịch', 'Xem trạng thái thanh toán', 'Chọn lịch xác minh', 'Hủy hồ sơ']) assert.ok(!memberHtml.includes(label), label);
   assert.ok(memberHtml.includes('Xem báo cáo thẩm định'));
   const activeMemberHtml = render(detail({ verification: { status: 0, bookingStatus: 2, bookingConfirmedAt: '2026-01-01', scheduledStartAt: '2026-01-01T08:00:00Z', scheduledEndAt: '2026-01-01T09:00:00Z' }, payments: [{ status: 1 }], assignments: [{ id: 'a', status: 0, hasReportDraft: true }] }), { profileId: 'member-profile' });
-  assert.ok(activeMemberHtml.includes('Tham gia buổi thẩm định') && activeMemberHtml.includes('Xem bản nháp'));
+  assert.ok(activeMemberHtml.includes('Tham gia buổi thẩm định') && activeMemberHtml.includes('Xem báo cáo thẩm định'));
+  assert.ok(!activeMemberHtml.includes('Xem bản nháp'));
 });
 
 test('owner permissions use the profile ID and never infer ownership from membership', () => {
@@ -309,6 +330,11 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
   const box = ({ children }) => React.createElement('div', null, children);
   const noop = new Proxy(() => null, { get: () => noop });
   const hub = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
+    './ProjectVersionHistoryPanel': { ProjectVersionHistoryPanel: box },
+    './ProjectVersionBadge': { ProjectVersionBadge: box },
+    '@/hooks/useVerificationReportNames': { useVerificationReportNames: () => ({}) },
+    '@/utils/verification-report-names': load('src/utils/verification-report-names.ts'),
+    '@/store/toast.store': { toast: {} },
     '@/utils/project-report': { canReportProject: () => false },
     './ProjectReportButton': { ProjectReportButton: box },
     react: React,

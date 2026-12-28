@@ -14,7 +14,6 @@ import {
   canCancelVerification,
   dossierSteps,
   isVerificationOwner,
-  readableDraftAssignments,
   paymentAmountLines, paymentDiagnosticFor, paymentNeedsReview, isDuplicatePayment, isServicePayment, refundReasonLabel,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -310,10 +309,6 @@ export function VerificationDossierScreen() {
                   }
                 />
               )}
-            {readableDraftAssignments(detail).map(item => (
-              <Button key={item.id} title="Xem bản nháp" variant="outline" disabled={!canAct}
-                onPress={() => router.push({ pathname: '/group/verification-result/[id]', params: { id, assignmentId: item.id } })} />
-            ))}
             <Button
               title={final ? "Xem kết quả thẩm định" : "Xem báo cáo thẩm định"}
               variant="outline"
@@ -393,12 +388,9 @@ export function VerificationDossierScreen() {
                         </Text>
                       </View>
                     </View>
-                    <Text style={ds.small}>
-                      Tạo lúc: {date(transaction.createdAt)}
-                      {"\n"}Thanh toán lúc: {date(transaction.paidAt)}
-                    </Text>
+                    {transaction.paidAt && Number.isFinite(Date.parse(transaction.paidAt)) && <Text style={ds.small}>Thanh toán lúc: {date(transaction.paidAt)}</Text>}
 
-                    {paymentAmountLines(transaction, transaction.amountVnd).map(line => <Text key={line} style={ds.body}>{line}</Text>)}
+                    {paymentAmountLines(transaction, transaction.amountVnd, true).map(line => <Text key={line} style={ds.body}>{line}</Text>)}
                     {!!paymentDiagnosticFor(transaction) && <Text style={ds.notice}>{paymentDiagnosticFor(transaction)}</Text>}
                     {paymentNeedsReview(transaction) && (
                       <Text style={ds.notice}>

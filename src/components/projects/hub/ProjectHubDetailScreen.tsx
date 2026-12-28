@@ -9,9 +9,12 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View
 import { formatVerificationDate, verificationStatus } from '@/components/profile/PortfolioProjectDetails';
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { projectService } from '@/services/project.service';
+import { ApiError } from '@/services/api';
 import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
-import type { VerificationFinalResult } from '@/types/project-verification';
+import type { VerificationDetail, VerificationFinalResult } from '@/types/project-verification';
+import { useVerificationReportNames } from '@/hooks/useVerificationReportNames';
+import { reportTitle } from '@/utils/verification-report-names';
 import { VerificationReportContent, VerificationScores } from '@/components/assessor/AssignmentDetailContent';
 import { ds, verificationDate } from '@/components/projects/VerificationDossierUI';
 import { formatProjectUpdatedAt } from '@/utils/project-updated-at';
@@ -56,14 +59,14 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const projectId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { account } = useAuthStore();
   const [project, setProject] = useState<HubProject | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'verification' || params.tab === 'members' || params.tab === 'documents' || params.tab === 'media' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights' || params.tab === 'versions')) ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
+  const [attempt, setAttempt] = useState(0), [tab, setTab] = useState<Tab>(() => params.tab === 'verification' || params.tab === 'members' || params.tab === 'documents' || params.tab === 'media' || params.tab === 'versions' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'), [modal, setModal] = useState<ModalKind>(null);
   const [member, setMember] = useState<HubMember | null>(null), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), [mutationError, setMutationError] = useState('');
   const [imageFile, setImageFile] = useState<ProjectImageAsset | null>(null), [pickingImage, setPickingImage] = useState(false), [imageError, setImageError] = useState('');
   const imageRequest = useRef(0), pickerLocked = useRef(false), resourceLocked = useRef(false);
   const [addingResource, setAddingResource] = useState<'documents' | 'media' | null>(null);
   const [resourceError, setResourceError] = useState<{ kind: 'documents' | 'media'; message: string } | null>(null);
-  const [verification, setVerification] = useState<{ key: string; result: VerificationFinalResult } | null>(null);
+  const [verification, setVerification] = useState<{ key: string; result: VerificationFinalResult; assignments: VerificationDetail['assignments'] } | null>(null);
   const [cancelledVerification, setCancelledVerification] = useState<{ key: string; id: string } | null>(null);
   const [pendingVerification, setPendingVerification] = useState<{ key: string; id: string } | null>(null);
   const [specialization, setSpecialization] = useState<ProjectSpecialization | null | undefined>(undefined);
@@ -73,8 +76,9 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const [loadedViewerKey, setLoadedViewerKey] = useState<string | null>(null);
   const contextRef = useRef(viewerKey); contextRef.current = viewerKey;
   const lastLoadedVersion = useRef<{ key: string | null; version?: number }>({ key: null });
-  useEffect(() => { setTab(params.tab === 'verification' || params.tab === 'members' || params.tab === 'documents' || params.tab === 'media' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights' || params.tab === 'versions')) ? params.tab : 'overview'); }, [params.tab, viewerKey, partner]);
+  useEffect(() => { setTab(params.tab === 'verification' || params.tab === 'members' || params.tab === 'documents' || params.tab === 'media' || params.tab === 'versions' || (!partner && (params.tab === 'settings' || params.tab === 'contribution' || params.tab === 'insights')) ? params.tab : 'overview'); }, [params.tab, viewerKey, partner]);
   const accessKey = projectReportAccessKey(project, projectId, viewerKey, loadedViewerKey, partner || account?.role !== 0);
+  const canReadVersions = projectVersionAccessKey(project, projectId, viewerKey, loadedViewerKey, account?.role);
   const verificationKey = accessKey ? `${accessKey}:${project?.version ?? 'legacy'}:${project?.verification?.id ?? ''}` : null;
   const [externalDetails, setExternalDetails] = useState<ProjectDetail['externalDetails']>(null);
   const rawVerificationResult = verificationKey && verification?.key === verificationKey ? verification.result : null;
@@ -135,8 +139,13 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
     const resultRequest = summaryStatus === 'verified' || summaryStatus === 'failed'
       ? projectVerificationService.result(summary!.id, controller.signal, false)
       : Promise.resolve(null);
-    void resultRequest.then(result => {
-      if (result && [1, 2].includes(result.status) && !controller.signal.aborted) setVerification({ key: verificationKey, result });
+    void resultRequest.then(async result => {
+      if (!result || ![1, 2].includes(result.status) || controller.signal.aborted) return;
+      const detail = await projectVerificationService.detail(summary!.id, controller.signal, false).catch(cause => {
+        if (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0)) throw cause;
+        return null;
+      });
+      if (!controller.signal.aborted) setVerification({ key: verificationKey, result, assignments: detail?.verification.id === summary!.id ? detail.assignments : [] });
     }).catch(() => {
       // A missing or inaccessible result should not interrupt project details.
     });
@@ -206,10 +215,10 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
   const activeMembers = displayMembers.filter(item => item.status === 0);
   const canOpenCommunity = project.isOwner && project.status !== 2 && project.status !== 3 && versionStatus !== 'Pending';
   const tabs = overviewTabs.filter(item => (!['settings', 'contribution', 'insights'].includes(item.id) || project.isOwner || project.isMember) && (!(project.status === 3 || versionStatus === 'Pending') || !['contribution', 'insights'].includes(item.id)));
-  if (verificationKey) tabs.push({ id: 'versions', label: 'Lịch sử phiên bản', icon: 'layers' });
   const canEdit = project.status !== 3 && versionStatus !== 'Pending';
   const readOnlyProject = canEdit ? project : { ...project, isOwner: false, isMember: false };
   if (versionStatus || currentSummary || verificationResult) tabs.splice(4, 0, { id: 'verification', label: 'Thẩm định', icon: 'check' });
+  if (canReadVersions) tabs.push({ id: 'versions', label: 'Lịch sử phiên bản', icon: 'layers' });
   const activeTab = tabs.some(item => item.id === tab) ? tab : 'overview';
   const deadlineOpen = !recruitmentDeadline || (recruitmentClock?.deadline === recruitmentDeadline &&
     Date.parse(recruitmentDeadline) > recruitmentClock.now);
@@ -243,8 +252,8 @@ export function ProjectHubDetailScreen({ partner = false }: { partner?: boolean 
       {activeTab === 'settings' && (project.isOwner || project.isMember) && <ProjectSettingsPanel project={project} readOnly={!canEdit} onManage={show} />}
       {activeTab === 'insights' && canEdit && (project.isOwner || project.isMember) && <ProjectGitInsightsPanel key={project.id} project={project} onOpenSettings={() => { setTab('settings'); router.setParams({ tab: 'settings' }); }} />}
       {activeTab === 'contribution' && canEdit && (project.isOwner || project.isMember) && <ProjectContributionPanel project={project} onComplete={() => { if (project.status !== 3) show('complete'); }} onOpenSettings={() => { setTab('settings'); router.setParams({ tab: 'settings' }); }} />}
-      {activeTab === 'verification' && <ProjectVerificationTab project={project} canViewReport={!!verificationKey} result={verificationResult} />}
-      {activeTab === 'versions' && verificationKey && <ProjectVersionHistoryPanel key={verificationKey + ':' + project.version} projectId={project.id} />}
+      {activeTab === 'verification' && <ProjectVerificationTab project={project} canViewReport={!!verificationKey} result={verificationResult} assignments={verificationKey && verification?.key === verificationKey ? verification.assignments : []} accessKey={verificationKey} />}
+      {activeTab === 'versions' && canReadVersions && <ProjectVersionHistoryPanel key={canReadVersions + ':' + project.version + ':' + !!verificationKey} projectId={project.id} canViewVerificationDossier={!!verificationKey} />}
       {activeTab === 'overview' && <><ProjectOverview project={readOnlyProject} editingDisabled={addingResource !== null} onEdit={() => show('overview')} onReview={() => show('review')} />
         {partner && externalDetails && <HubPanel compact title="Thông tin thực hiện" icon="info">
           {!!externalDetails.startDate && <Text style={styles.description}>Bắt đầu: {externalDetails.startDate}</Text>}
@@ -290,10 +299,15 @@ export function projectReportAccessKey(project: HubProject | null, projectId: st
     (project?.isOwner === true || project?.isMember === true) ? viewerKey : null;
 }
 
-export function ProjectVerificationTab({ project, canViewReport, result }: { project: HubProject; canViewReport: boolean; result: VerificationFinalResult | null }) {
+export function projectVersionAccessKey(project: HubProject | null, projectId: string | undefined, viewerKey: string | null, loadedViewerKey: string | null, role?: number): string | null {
+  if (!project || project.id !== projectId || !viewerKey || loadedViewerKey !== viewerKey || (role !== 0 && role !== 1)) return null;
+  return (role === 0 && (project.isOwner || project.isMember)) || (project.visibility === 1 && project.status === 2) ? viewerKey : null;
+}
+
+export function ProjectVerificationTab({ project, canViewReport, result, assignments = [], accessKey = null }: { project: HubProject; canViewReport: boolean; result: VerificationFinalResult | null; assignments?: VerificationDetail['assignments']; accessKey?: string | null }) {
   return <>
     <ProjectVerificationSummary project={project} />
-    {canViewReport && (project.isOwner || project.isMember) && result && <VerificationResultPanel result={result} />}
+    {canViewReport && (project.isOwner || project.isMember) && result && <VerificationResultPanel key={accessKey ?? 'report'} result={result} assignments={assignments} accessKey={accessKey} />}
   </>;
 }
 
@@ -376,7 +390,8 @@ function OverviewSection({ section, icon, children, last, reserveAction }: { sec
   return <View style={[styles.overviewSection, !last && { borderBottomWidth: 1, borderColor: c.line }]}><View style={[styles.sectionHeading, reserveAction && { paddingRight: 30 }]}><HubIcon name={icon} size={20} /><Text accessibilityRole="header" aria-level={2} style={[ui.heading, { fontSize: 15, flexShrink: 1 }]}>{overviewGuides[section].title}</Text><ProjectOverviewHelp section={section} /></View><View style={{ paddingLeft: 28 }}>{children}</View></View>;
 }
 function InfoRow({ label, icon, children }: { label: string; icon: HubIconName; children: ReactNode }) { return <View style={styles.infoRow}><HubIcon name={icon} size={17} color={c.textSecondary} /><Text style={styles.infoLabel}>{label}</Text><View style={{ flex: 1, alignItems: 'flex-end' }}>{children}</View></View>; }
-export function VerificationResultPanel({ result }: { result: VerificationFinalResult }) {
+export function VerificationResultPanel({ result, assignments = [], accessKey = null }: { result: VerificationFinalResult; assignments?: VerificationDetail['assignments']; accessKey?: string | null }) {
+  const names = useVerificationReportNames(result.reports, assignments, accessKey);
   const label = result.status === 1
     ? 'Đạt thẩm định'
     : 'Không đạt thẩm định';
@@ -391,9 +406,9 @@ export function VerificationResultPanel({ result }: { result: VerificationFinalR
       </View>
       <VerificationScores reports={result.reports} />
     </HubPanel>
-    {result.reports.map((report, index) => (
-      <HubPanel key={report.id} title={`Báo cáo chuyên viên ${index + 1}`} icon="document">
-        <VerificationReportContent report={report} hideScore embedded />
+    {result.reports.map(report => (
+      <HubPanel key={report.id} title={reportTitle(report, assignments, names)} icon="document">
+        <VerificationReportContent report={report} hideScore embedded presentation="student-result" />
       </HubPanel>
     ))}
   </View>;

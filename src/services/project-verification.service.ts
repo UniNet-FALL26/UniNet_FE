@@ -53,8 +53,8 @@ export const projectVerificationService = {
     }
     return [...reminders.values()];
   },
-  async detail(verificationId: string, signal?: AbortSignal) {
-    const result = await apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}`, { signal });
+  async detail(verificationId: string, signal?: AbortSignal, feedback?: false) {
+    const result = await apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}`, { signal, feedback });
     if (!result?.verification || !Array.isArray(result.assignments) || !Array.isArray(result.payments)) throw new Error('Phản hồi chi tiết hồ sơ không hợp lệ.');
     return result;
   },
