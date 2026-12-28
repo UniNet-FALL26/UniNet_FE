@@ -10,8 +10,8 @@ import { ProjectDossier } from '@/components/assessor/AssignmentDetailContent';
 import { HubAction, HubPanel, ProjectCover, hubColors as c, ui } from '@/components/projects/hub/ProjectHubUI';
 import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
 import { formatVerificationDate, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge, PortfolioProjectVerifiedDate } from '@/components/profile/PortfolioProjectDetails';
-import { matchesSnapshot, portfolioFromSnapshot, verificationStatusLabel, versionLabel } from '@/utils/project-versions';
-import type { ProjectVersionDetail } from '@/types/project-hub';
+import { portfolioFromSnapshot, verificationStatusLabel, versionLabel } from '@/utils/project-versions';
+import type { ProjectVersionView } from '@/types/project-hub';
 
 export default function VersionRoute() {
   const { id, version, versionId } = useLocalSearchParams<{ id: string; version: string; versionId?: string }>();
@@ -23,12 +23,11 @@ export default function VersionRoute() {
 }
 function VersionDetail({ id, version, versionId, role }: { id: string; version: number; versionId?: string; role?: number }) {
   const wide = useWindowDimensions().width >= 1000;
-  const [data, setData] = useState<ProjectVersionDetail | null>(null), [error, setError] = useState(''), [retry, setRetry] = useState(0), [linkError, setLinkError] = useState('');
+  const [data, setData] = useState<ProjectVersionView | null>(null), [error, setError] = useState(''), [retry, setRetry] = useState(0), [linkError, setLinkError] = useState('');
   useFocusEffect(useCallback(() => {
     const controller = new AbortController(); setError(''); setData(null);
-    projectHubService.versionDetail(id, version, controller.signal).then(value => {
+    projectHubService.versionView(id, version, versionId, controller.signal).then(value => {
       if (controller.signal.aborted) return;
-      if (!matchesSnapshot(value, id, version, versionId)) throw Error('Invalid snapshot');
       setData(value);
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof ApiError && cause.status === 403 ? 'Bạn không có quyền xem phiên bản này.' : cause instanceof ApiError && cause.status === 404 ? 'Không thể xem phiên bản này do dữ liệu lịch sử không còn đầy đủ hoặc tính năng chưa khả dụng.' : 'Không thể tải phiên bản dự án. Vui lòng thử lại.');
@@ -46,7 +45,7 @@ function VersionDetail({ id, version, versionId, role }: { id: string; version: 
       <HubPanel title={project.title} icon="layers">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <ProjectCover url={project.logoUrl ?? project.imageUrl ?? null} title={project.title} height={110} hideTitle style={{ width: 150, borderRadius: 10 }} />
-          <View style={{ flex: 1, gap: 8 }}><ProjectVersionBadge version={version} /><Text style={ui.muted}>{data.currentVersion === version ? 'Phiên bản hiện tại' : 'Bạn đang xem nội dung tại phiên bản ' + version + '.0. Kết quả thẩm định chỉ áp dụng cho phiên bản này.'}</Text>
+          <View style={{ flex: 1, gap: 8 }}><ProjectVersionBadge version={version} /><Text style={ui.muted}>{data.projectVersionId === null ? 'Phiên bản hiện tại — chưa có bản chụp, đang hiển thị thông tin dự án hiện tại.' : data.currentVersion === version ? 'Phiên bản hiện tại' : 'Bạn đang xem nội dung tại phiên bản ' + version + '.0. Kết quả thẩm định chỉ áp dụng cho phiên bản này.'}</Text>
             {!!formatVerificationDate(data.createdAt) && <Text style={ui.muted}>Ngày lưu phiên bản: {formatVerificationDate(data.createdAt)}</Text>}
           </View>
         </View>

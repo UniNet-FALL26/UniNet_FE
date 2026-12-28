@@ -1,5 +1,6 @@
 import type { VerificationDetail } from '@/types/project-verification';
 import { scheduleTimestamp } from './verification-date';
+import { hasPaymentReview } from './verification-dossier';
 import type { MeetingResponse } from '@/types/verification-meeting';
 
 export function meetingState(detail: VerificationDetail, meeting: MeetingResponse | null = null, now = Date.now()) {
@@ -14,7 +15,7 @@ export function meetingState(detail: VerificationDetail, meeting: MeetingRespons
   else if (v.status === 3) message = 'Hồ sơ đã hủy. Phiên không còn hoạt động.';
   else if (v.status !== 0) message = 'Trạng thái hồ sơ chưa hỗ trợ tham gia. Vui lòng làm mới hoặc liên hệ hỗ trợ.';
   else if (detail.meetingEndAt || meeting?.meetingEndAt) message = 'Buổi thẩm định đã kết thúc. Đang chờ chuyên gia nộp báo cáo.';
-  else if (detail.payments.some(p => p.requiresManualReview)) message = 'Giao dịch cần đối soát. Vui lòng xem hồ sơ và liên hệ hỗ trợ.';
+  else if (hasPaymentReview(detail)) message = 'Giao dịch cần đối soát. Vui lòng xem hồ sơ và liên hệ hỗ trợ.';
   else if (v.bookingStatus !== 2 || !v.bookingConfirmedAt) message = 'Lịch chưa được xác nhận. Vui lòng kiểm tra hồ sơ và thanh toán.';
   else if (active.length > 1) message = 'Có nhiều phân công đang hoạt động. Vui lòng liên hệ hỗ trợ để kiểm tra.';
   else if (!assignment) message = detail.assignments.some(a => a.status === 3 && a.cancelledReason) ? 'Đang chờ phân công lại thẩm định viên. Bạn không cần thanh toán lần nữa.' : 'Đang chờ phân công chuyên gia thẩm định.';

@@ -17,9 +17,9 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
     const project = { id: 'links-fixture', title: 'Links fixture', description: 'Project links editor', logoUrl: null,
       technologies: [], status: 1, visibility: 0, isOwner: true, isMember: false,
       creator: { id: data.profile.id, fullName: data.profile.fullName, avatarUrl: null }, members: [],
-      details: { description: 'Preserve overview', features: ['Feature'], results: { problem: 'Problem' }, documents: [], media: [], links: [], startDate: null, actualEndDate: null, startDateIsCreationDate: false, completedAt: null },
+      details: { description: 'Preserve overview', features: ['Feature'], results: { problem: 'Problem' }, documents: [], media: [], links: [], startDate: '2026-11-17', actualEndDate: null, startDateIsCreationDate: true, completedAt: null },
       recruitment: null, myReview: null, chatRoomId: null, createdAt: '2026-11-17T00:00:00Z', updatedAt: '2026-11-17T00:00:00Z' };
-    const original = structuredClone(project.details);
+    const { startDate, actualEndDate, completedAt, startDateIsCreationDate, ...original } = structuredClone(project.details);
     let failSave = false;
     const requests = [
       { id: 'app-a', requestType: 0, fullName: 'Applicant A', userId: 'applicant-a', role: 'Frontend', status: 0, avatarUrl: null },
@@ -32,11 +32,11 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
       if (path.endsWith('/auth/login')) return ok({ account, accessToken: 'fixture-access', refreshToken: 'fixture-refresh', requiresProfileCompletion: false });
       if (path.endsWith('/auth/me')) return ok(account);
-      if (path.endsWith('/project-hubs/requests/mine')) return ok({ items: [] });
+      if (path.endsWith('/project-hub/requests/mine')) return ok({ items: [] });
       if (path.endsWith('/profile/portfolio/me')) return ok(data);
       if (path.endsWith('/friendships') || path.endsWith('/friendships/people')) return ok({ items: [{ accountId: 'new-account', profileId: 'new-invitee', fullName: 'New invited person', nickname: 'new', avatarUrl: null, role: 0, relationship: 'friends', friendshipId: 'friend-fixture', friendshipVersion: 1 }], page: 1, pageSize: 20, total: 1 });
-      if (path.endsWith('/project-hubs/people')) return ok({ items: [{ id: 'new-invitee', fullName: 'New invited person', avatarUrl: null }] });
-      if (path.endsWith('/project-hubs/' + project.id + '/requests')) {
+      if (path.endsWith('/project-hub/people')) return ok({ items: [{ id: 'new-invitee', fullName: 'New invited person', avatarUrl: null }] });
+      if (path.endsWith('/project-hub/' + project.id + '/requests')) {
         if (route.request().method() === 'POST') {
           const body = route.request().postDataJSON();
           assert.equal(body.requestType, 1);
@@ -47,7 +47,7 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
         }
         return ok({ items: requests });
       }
-      const decision = requests.find(item => path.endsWith('/project-hubs/requests/' + item.id + '/decision'));
+      const decision = requests.find(item => path.endsWith('/project-hub/requests/' + item.id + '/decision'));
       if (decision) {
         const action = route.request().postDataJSON().decision;
         decision.status = action === 'accept' ? 1 : action === 'reject' ? 2 : 3;
@@ -59,20 +59,14 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
         return ok({ verifications: [], page: 1, pageSize: 1, totalPages: 0, totalItems: 0 });
       }
       if (path.endsWith('/packages')) return ok({ packages: [], totalPages: 1 });
-      if (path.endsWith('/project-hubs/' + project.id)) {
+      if (path.endsWith('/project-hub/' + project.id)) {
         if (route.request().method() === 'PATCH') {
           const payload = route.request().postDataJSON();
-          if (payload.timeline) {
-            const timeline = payload.timeline;
-            assert.deepEqual(Object.keys(payload), ['timeline']);
-            project.details = { ...project.details, startDate: timeline.startDate, actualEndDate: timeline.actualEndDate };
-            return ok(project);
-          }
           writes.push(payload);
           assert.deepEqual(Object.keys(payload), ['details']);
           assert.deepEqual({ ...payload.details, links: [] }, original);
           if (failSave) { failSave = false; return route.fulfill({ status: 500, json: { message: 'Links save fixture failure' } }); }
-          project.details = payload.details;
+          project.details = { ...project.details, ...payload.details };
           project.updatedAt = '2026-11-17T10:30:00Z';
         }
         return ok(project);
@@ -152,28 +146,10 @@ const origin = process.env.PROJECT_LINKS_TEST_ORIGIN || 'http://localhost:8084';
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('tab', { name: /Cài đặt/ }).click();
-    const dateLabels = ['Cập nhật ngày bắt đầu', 'Cập nhật ngày kết thúc'];
-    const chosenDate = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 7) + '-01';
-    const shownDate = chosenDate.split('-').reverse().join('/');
-    async function editDate(label, clear = false) {
-      await page.getByRole('button', { name: label, exact: true }).click();
-      const modal = page.getByRole('dialog', { name: label, exact: true });
-      await modal.getByRole('button', { name: clear ? 'Xóa ngày' : `Chọn ngày ${shownDate}`, exact: true }).click();
-      await modal.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-      await modal.waitFor({ state: 'hidden' });
-    }
-    for (const key of ['startDate', 'actualEndDate']) assert.equal(project.details[key], null);
-    for (const label of dateLabels) await editDate(label);
-    await page.getByText('Đã lưu thời gian dự án.', { exact: true }).waitFor();
-    assert.equal(project.status, 1);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('tab', { name: /Cài đặt/ }).click();
-    for (const label of dateLabels) await page.getByRole('button', { name: label, exact: true }).getByText(shownDate, { exact: true }).waitFor();
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.screenshot({ path: 'C:/Users/minec/UniNet/project-timeline-settings-mobile.png', animations: 'disabled' });
-    for (const label of dateLabels) await editDate(label, true);
-    await page.getByText('Đã lưu thời gian dự án.', { exact: true }).waitFor();
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    const timeline = page.getByRole('region', { name: 'Thời gian dự án', exact: true });
+    await timeline.getByText('17/11/2026', { exact: true }).waitFor();
+    await timeline.getByText('Chưa hoàn thành', { exact: true }).waitFor();
+    assert.equal(await timeline.getByRole('button').count(), 0);
     await page.getByRole('tab', { name: /Tổng quan/ }).click();
     for (const label of ['Loại dự án', 'Nguồn dự án', 'Dự án cá nhân', 'Dự án cộng đồng']) assert.equal(await page.getByText(label, { exact: true }).count(), 0);
     const edit = page.getByRole('button', { name: 'Chỉnh sửa liên kết dự án', exact: true });

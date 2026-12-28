@@ -11,8 +11,10 @@ import { useAuthStore } from '@/store/auth.store';
 import { ApiError } from '@/services/api';
 import { loadVerificationCheckout } from '@/services/verification-checkout';
 import { verificationPaymentService as payments } from '@/services/verification-payment.service';
-import { canCreateCheckout, canRenewExpiredCheckout, checkoutLink, paymentPresentation } from '@/utils/verification-payment';
-import { canChooseMeeting, holdSeconds } from '@/utils/verification-booking';
+import { canCreateCheckout, canRenewExpiredCheckout, canEditCheckoutSchedule, checkoutLink, paymentPresentation, paymentQrPayload } from '@/utils/verification-payment';
+import { holdSeconds } from '@/utils/verification-booking';
+import { hasPaymentReview, hasServicePayment, isServicePayment, isVerificationOwner, isPartialPayment, paymentAmountLines, paymentDiagnosticFor, paymentDiagnosticLabel, paymentRefundStatus, refundReasonLabel, refundStatusLabel } from '@/utils/verification-dossier';
+import { PaymentQrCode } from './PaymentQrCode';
 import { rememberPayment } from '@/utils/payment-return';
 import { Loading } from '@/components/ui/Loading';
 
@@ -38,6 +40,9 @@ const money = (value: number) => `${value.toLocaleString('vi-VN')} ₫`;
 
 function errorText(cause: unknown) {
   const code = cause instanceof ApiError ? cause.code : '';
+  if (code === 'RECONCILIATION_DISABLED') return 'Chưa thể kiểm tra giao dịch cũ. Vui lòng chờ hệ thống cập nhật rồi thử lại.';
+  const diagnostic = paymentDiagnosticLabel(code);
+  if (diagnostic) return diagnostic;
   if (cause instanceof ApiError && cause.status === 403) return 'Bạn không có quyền xem hoặc thanh toán hồ sơ này.';
   if (code === 'RESERVATION_REQUIRED') return 'Lịch giữ đã hết hạn hoặc chưa được xác nhận. Vui lòng kiểm tra lại hồ sơ và chọn lịch.';
   if (code === 'VERIFICATION_ALREADY_PAID') return 'Hồ sơ đã có thanh toán thành công. Đang tải lại trạng thái.';
@@ -98,12 +103,10 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
         if (controller.signal.aborted) return;
         failures = 0;
         setSnapshot(result); setError(null); setNow(Date.now());
-        const paid = result.transaction?.status === 1 || result.detail.payments.some(p => p.status === 1);
-        const review = result.transaction?.requiresReview || result.transaction?.reconciliationRequired ||
-          result.detail.payments.some(p => p.requiresManualReview);
-        if (paid || review) setNotice(null);
-        pending = !review && (paid
-          ? result.detail.verification.bookingStatus === 1
+        const paid = hasServicePayment(result.detail, result.transaction);
+        if (paid) setNotice(null);
+        pending = result.detail.payments.some(p => p.refunds?.some(r => r.status === 0)) || (paid
+          ? result.detail.verification.status === 0 && result.detail.verification.bookingStatus !== 2
           : result.transaction?.status === 0 || result.detail.payments.some(p => p.status === 0) || result.detail.verification.bookingStatus === 1);
       } catch (cause) {
         if (controller.signal.aborted) return;
@@ -149,20 +152,22 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
   }
 
   async function openPayment() {
-    if (lock.current || !snapshot || error || loading) return;
+    if (lock.current || !snapshot || error || loading || !isVerificationOwner(snapshot.detail, account?.profile?.id)) return;
     lock.current = true; setBusy(true); setNotice(null);
     const current = generation.current;
     const isCurrent = () => active.current && current === generation.current;
     try {
       let latest = await loadVerificationCheckout(id);
       if (!isCurrent()) return;
+      if (!isVerificationOwner(latest.detail, account?.profile?.id)) return;
       if (canCreateCheckout(latest.detail, latest.transaction, Date.now())) {
-        const transaction = await payments.create(id);
+        const transaction = await payments.create(id, false);
         latest = { ...latest, transaction };
       }
       if (!isCurrent()) return;
       setSnapshot(latest);
-      await launchCheckout(latest, isCurrent);
+      if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
+      else if (!paymentQrPayload(latest.transaction, latest.detail, Date.now())) setNotice('Chưa có đường dẫn hoặc mã QR hợp lệ. Vui lòng kiểm tra lại giao dịch.');
     } catch (cause) {
       if (isCurrent()) setNotice(errorText(cause));
     } finally {
@@ -172,13 +177,14 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
   }
 
   async function renewCheckout() {
-    if (lock.current || loading || error || !snapshot || !canRenewExpiredCheckout(snapshot.detail, snapshot.transaction, Date.now())) return;
+    if (lock.current || loading || error || !snapshot || !isVerificationOwner(snapshot.detail, account?.profile?.id) || !canRenewExpiredCheckout(snapshot.detail, snapshot.transaction, Date.now())) return;
     lock.current = true; setBusy(true); setNotice(null);
     const current = generation.current;
     const isCurrent = () => active.current && current === generation.current;
     try {
       let latest = await loadVerificationCheckout(id);
       if (!isCurrent()) return;
+      if (!isVerificationOwner(latest.detail, account?.profile?.id)) return;
       setSnapshot(latest);
       if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now())) {
         const renewed = await payments.renew(id);
@@ -186,13 +192,13 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
         latest = await loadVerificationCheckout(id);
         if (!isCurrent()) return;
         // The renewal response can include a checkout URL omitted by subsequent reads.
-        if (latest.transaction?.id === renewed.id && !latest.transaction.checkoutUrl && renewed.checkoutUrl) {
-          latest = { ...latest, transaction: { ...latest.transaction, checkoutUrl: renewed.checkoutUrl } };
+        if (latest.transaction?.id === renewed.id && latest.transaction.status === 0 && renewed.status === 0 && latest.transaction.expiredAt === renewed.expiredAt) {
+          latest = { ...latest, transaction: { ...latest.transaction, checkoutUrl: renewed.checkoutUrl ?? latest.transaction.checkoutUrl, qrCode: latest.transaction.qrCode ?? renewed.qrCode } };
         }
       }
       setSnapshot(latest); setNow(Date.now());
       if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
-      else if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
+      else if (!paymentQrPayload(latest.transaction, latest.detail, Date.now()) && canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now()))
         setNotice('Giao dịch cũ đang được kiểm tra. Vui lòng chờ cập nhật rồi thử lại.');
     } catch (cause) { if (isCurrent()) setNotice(errorText(cause)); }
     finally {
@@ -201,26 +207,38 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
     }
   }
 
+  async function reconcilePayment() {
+    if (lock.current || loading || !snapshot?.transaction || !isVerificationOwner(snapshot.detail, account?.profile?.id)) return;
+    lock.current = true; setBusy(true); setNotice(null);
+    const current = generation.current;
+    try {
+      await payments.reconcile(id, snapshot.transaction.id);
+    } catch (cause) { if (active.current && current === generation.current) setNotice(errorText(cause)); }
+    finally { lock.current = false; if (active.current) { setBusy(false); await refreshRef.current(); } }
+  }
+
   const detail = snapshot?.detail;
   const transaction = snapshot?.transaction ?? null;
   const remaining = detail ? holdSeconds(detail, now) : 0;
   const presentation = detail ? paymentPresentation(detail, transaction, now) : null;
   const link = detail ? checkoutLink(transaction, detail, now) : null;
+  const qr = detail ? paymentQrPayload(transaction, detail, now) : null;
+  const owner = isVerificationOwner(detail, account?.profile?.id);
   const canCreate = !!snapshot && canCreateCheckout(snapshot.detail, transaction, now);
   const canRenew = !!detail && canRenewExpiredCheckout(detail, transaction, now);
   const bookingProjectId = projectId || detail?.verification.projectId || detail?.project?.id;
   const backToBooking = () => { if (bookingProjectId) router.dismissTo({ pathname: '/group/verification/[id]', params: { id: bookingProjectId } } as never); };
+  const editBooking = () => { if (bookingProjectId && detail) router.push({ pathname: '/group/verification/[id]', params: { id: bookingProjectId, editSchedule: detail.verification.id } } as never); };
 
   if (restoring) return <Loading />;
   if (!isAuthenticated) return <SafeAreaView style={s.safe}><View style={s.content}><Text style={s.heading}>Đăng nhập để kiểm tra thanh toán</Text><Button style={buttonStyle} textStyle={s.buttonText} title="Đăng nhập" onPress={() => router.push({ pathname: '/(auth)/login', params: { paymentReturn: id } } as never)} /></View></SafeAreaView>;
 
-  const paid = !!detail && (transaction?.status === 1 || detail.payments.some(payment => payment.status === 1));
+  const paid = !!detail && hasServicePayment(detail, transaction);
   const amount = paid
-    ? (transaction?.status === 1 ? transaction.amountVnd : detail?.payments.find(payment => payment.status === 1)?.amount)
-    : transaction?.amountVnd ?? snapshot?.packageData?.price;
-  const requiresReview = transaction?.requiresReview || transaction?.reconciliationRequired ||
-    detail?.payments.some(payment => payment.requiresManualReview);
-  const showPayOS = !!snapshot && !paid && !requiresReview;
+    ? (isServicePayment(transaction) ? transaction?.amountVnd : detail?.payments.find(isServicePayment)?.amount)
+    : canCreate && snapshot?.packageData ? snapshot.packageData.price : transaction?.amountVnd ?? snapshot?.packageData?.price;
+  const requiresReview = !!detail && hasPaymentReview(detail, transaction);
+  const showPayOS = !!snapshot && owner && !paid && !requiresReview && detail?.verification.status === 0;
   const paymentAction = link || canCreate || canRenew;
 
   return <SafeAreaView style={s.safe}>
@@ -257,7 +275,8 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
               <View style={s.emblem}><CheckoutIcon name="qrcode" size={18} color={theme.primary} /></View>
               <Text style={s.heading}>Thanh toán qua PayOS</Text>
             </View>
-            <Text style={s.body}>{paymentAction ? "Hoàn tất thanh toán trên trang PayOS." : "Hãy kiểm tra lại trạng thái giao dịch."}</Text>
+            <Text style={s.body}>{paymentAction ? "Hoàn tất thanh toán trên trang PayOS." : qr ? 'Dùng mã QR của giao dịch hiện tại.' : "Hãy kiểm tra lại trạng thái giao dịch."}</Text>
+            {!link && qr && !loading && !error && <><PaymentQrCode value={qr} />{isPartialPayment(transaction) && <Text style={s.notice}>Kiểm tra và nhập đúng số tiền còn thiếu trong ứng dụng ngân hàng; không chuyển lại toàn bộ phí. Nếu không chỉnh được số tiền, không tiếp tục quét mã này.</Text>}</>}
 
             {transaction?.status === 0 && transaction.expiredAt && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -266,7 +285,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
               </View>
             )}
 
-            {paymentAction && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew ? 'Mở lại PayOS' : 'Thanh toán qua PayOS'} onPress={canRenew ? renewCheckout : openPayment} loading={busy} disabled={loading || !!error || amount == null} />}
+            {paymentAction && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew ? 'Thanh toán lại' : 'Thanh toán qua PayOS'} onPress={canRenew ? renewCheckout : openPayment} loading={busy} disabled={loading || !!error || amount == null} />}
           </View>}
 
         </View>
@@ -274,9 +293,13 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
           <View style={s.card}>
             <View style={s.cardHeaderRow}>
               <View style={s.emblem}><CheckoutIcon name="tag" size={18} color={theme.primary} /></View>
-              <Text style={s.label}>{paid ? 'Số tiền đã thanh toán' : 'Số tiền thanh toán'}</Text>
+              <Text style={s.label}>Phí thẩm định</Text>
             </View>
             <Text style={s.amount}>{amount != null ? money(amount) : 'Chưa có số tiền'}</Text>
+            {transaction && <View style={s.divider}>{canCreate && amount !== transaction.amountVnd && <Text style={s.small}>Phí giao dịch cũ: {money(transaction.amountVnd)}</Text>}{paymentAmountLines(transaction, transaction.amountVnd).map(line => <Text key={line} style={s.body}>{line}</Text>)}{!!paymentDiagnosticFor(transaction) && <Text style={s.notice}>{paymentDiagnosticFor(transaction)}</Text>}</View>}
+            {detail?.payments.filter(p => p.transactionId !== transaction?.id && paymentDiagnosticFor(p)).map((p, index) => <View key={p.transactionId ?? index} style={s.divider}><Text style={s.notice}>{paymentDiagnosticFor(p)}</Text>{paymentAmountLines(p, p.amount).map(line => <Text key={line} style={s.body}>{line}</Text>)}</View>)}
+            {detail?.payments.flatMap(p => (p.refunds ?? []).map(r => <Text key={r.id} style={s.small}>{refundReasonLabel(r.reason)}: {money(r.amount)} — {refundStatusLabel(r.status)}</Text>))}
+            {transaction?.status === 1 && (transaction.excessAmount ?? (transaction.paidAmount != null ? transaction.paidAmount - transaction.amountVnd : 0)) > 0 && <Text style={s.notice}>Tiền dư: {paymentRefundStatus(detail?.payments.find(p => p.transactionId === transaction.id), 'VERIFICATION_OVERPAYMENT')}</Text>}
             <View style={s.badgePill}>
               <Text style={s.badgePillText}>{snapshot.packageData?.name || 'Gói thẩm định chuyên viên'}</Text>
             </View>
@@ -297,7 +320,8 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
               <Text style={s.countdown}>{Math.floor(remaining / 60).toString().padStart(2, '0')}:{(remaining % 60).toString().padStart(2, '0')}</Text>
             </View>}
 
-            {(onEditSchedule || canRenew) && !paid && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew ? 'Chọn lại lịch' : 'Đổi lịch hẹn'} variant="outline" disabled={busy || loading || !!error || !(detail && canChooseMeeting(detail))} onPress={onEditSchedule || backToBooking} />}
+            {owner && detail && canEditCheckoutSchedule(detail, transaction, now) && <Button style={buttonStyle} textStyle={s.buttonText} title={canRenew || remaining <= 0 ? 'Chọn lại lịch' : 'Đổi lịch hẹn'} variant="outline" disabled={busy || loading || !!error} onPress={onEditSchedule || editBooking} />}
+            {owner && transaction && (transaction.status === 0 || requiresReview) && <Button style={buttonStyle} textStyle={s.buttonText} title="Đối soát giao dịch" variant="outline" disabled={busy || loading} onPress={reconcilePayment} />}
             <View style={s.secondaryActions}>
               {detail && <Button style={{ ...buttonStyle, flex: 1 }} textStyle={s.buttonText} title="Xem hồ sơ" accessibilityLabel="Xem hồ sơ thẩm định" leadingIcon={<CheckoutIcon name="document" size={14} color={paid ? '#FFFFFF' : theme.primary} />} variant={paid ? 'primary' : 'outline'} disabled={busy} onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: detail.verification.id } } as never)} />}
               <Button style={{ ...buttonStyle, flex: 1 }} textStyle={s.buttonText} title="Kiểm tra" accessibilityLabel="Kiểm tra trạng thái" leadingIcon={<CheckoutIcon name="refresh" size={14} />} variant="outline" onPress={refresh} disabled={busy || loading} />

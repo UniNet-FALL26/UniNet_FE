@@ -39,8 +39,7 @@ export type HubPage = { items: HubProject[]; total: number; page: number; pageSi
 export type HubProjectInput = {
   title: string; description: string; logoUrl?: string | null; technologies?: string[];
   status?: number; visibility?: 0 | 1; submitterRole?: string; specializationId?: string;
-  details?: HubDetails;
-  timeline?: { startDate: string | null; actualEndDate: string | null };
+  details?: Omit<HubDetails, 'startDate' | 'actualEndDate' | 'completedAt' | 'startDateIsCreationDate'>;
 };
 export type HubRequest = {
   id: string; projectId: string; projectTitle: string; userId: string; fullName: string;
@@ -72,3 +71,4 @@ export type ProjectVersionDetail = {
   project: import('@/services/assessor.service').AssessorProject;
   verification: PortfolioProjectVerification | null; createdAt: string;
 };
+export type ProjectVersionView = Omit<ProjectVersionDetail, 'projectVersionId' | 'createdAt'> & { projectVersionId: string | null; createdAt: string | null };

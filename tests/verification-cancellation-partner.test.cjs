@@ -11,9 +11,9 @@ function load(path, imports = {}) {
   return exports;
 }
 const dossier = load('src/utils/verification-dossier.ts');
-const booking = load('src/utils/verification-booking.ts');
+const booking = load('src/utils/verification-booking.ts', { './verification-dossier': dossier });
 const payment = load('src/utils/verification-payment.ts', { './verification-dossier': dossier, '@/utils/verification-booking': booking });
-const meeting = load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts') });
+const meeting = load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts'), './verification-dossier': dossier });
 const detail = () => ({ verification: { status: 0, bookingStatus: 2, bookingConfirmedAt: '2026-12-20', scheduledStartAt: '2026-12-21T09:00:00Z', scheduledEndAt: '2026-12-21T10:00:00Z' }, assignments: [{ id: 'old', status: 3, cancelledReason: 'Busy', assignedAt: '2026-12-20' }], payments: [{ status: 1 }], meetingEndAt: null });
 test('assessor cancellation waits for replacement without checkout or old meeting', () => {
   const d = detail(), now = Date.parse('2026-12-21T09:00:00Z');

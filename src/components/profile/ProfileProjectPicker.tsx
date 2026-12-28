@@ -5,8 +5,8 @@ import { portfolioService } from '@/services/portfolio.service';
 import { projectHubService } from '@/services/project-hub.service';
 import { ApiError } from '@/services/api';
 import type { PortfolioProject } from '@/types/portfolio';
-import type { ProjectVersionDetail, ProjectVersionHistory, ProjectVersionItem } from '@/types/project-hub';
-import { matchesSnapshot, matchesHistorySnapshot, portfolioFromSnapshot, versionLabel, versionSelection, versionStatusLabels } from '@/utils/project-versions';
+import type { ProjectVersionView, ProjectVersionHistory, ProjectVersionItem } from '@/types/project-hub';
+import { portfolioFromSnapshot, versionLabel, versionSelection, versionStatusLabels } from '@/utils/project-versions';
 import { formatVerificationDate, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge, PortfolioProjectVerifiedDate } from './PortfolioProjectDetails';
 import { HubAction, HubIcon, HubModal, ProjectCover } from '@/components/projects/hub/ProjectHubUI';
 
@@ -35,7 +35,7 @@ function VersionPicker({ project, saved, profileId, onBack, onSelect, onClose }:
   const [selection, setSelection] = useState<{ version: number; id: string | null } | null>(() => saved?.version && versionLabel(saved.version) ? { version: saved.version, id: saved.projectVersionId ?? null } : null);
   const [contribution, setContribution] = useState(saved?.personalContribution ?? '');
   const [featured, setFeatured] = useState(saved?.featured ?? false);
-  const [detail, setDetail] = useState<ProjectVersionDetail | null>(null);
+  const [detail, setDetail] = useState<ProjectVersionView | null>(null);
   const [historyError, setHistoryError] = useState(''), [detailError, setDetailError] = useState('');
   const wide = useWindowDimensions().width >= 700;
   useEffect(() => {
@@ -60,22 +60,18 @@ function VersionPicker({ project, saved, profileId, onBack, onSelect, onClose }:
   const selectedNumber = selection?.version;
   const selectedId = selection?.id;
   const historyReady = history !== null;
+  const row = history?.items.find(item => item.version === selectedNumber);
   useEffect(() => {
     const controller = new AbortController();
     setDetail(null); setDetailError('');
     // History may materialize the current snapshot; wait for it before fetching details.
-    if (historyReady && selectedNumber) projectHubService.versionDetail(projectId, selectedNumber, controller.signal).then(value => {
+    if (historyReady && selectedNumber) projectHubService.versionView(projectId, selectedNumber, selectedId, controller.signal, row).then(value => {
       if (controller.signal.aborted) return;
-      if (!matchesSnapshot(value, projectId, selectedNumber, selectedId)) {
-        setDetailError('API chi tiết không trả đúng dự án, phiên bản hoặc mã snapshot. Không thể lưu phiên bản này.');
-        return;
-      }
       setDetail(value);
     }).catch(cause => { if (!controller.signal.aborted) setDetailError(failure(cause)); });
     return () => controller.abort();
-  }, [projectId, selectedNumber, selectedId, detailRetry, historyReady]);
-  const row = history?.items.find(item => item.version === selectedNumber);
-  const preview = detail && selection && matchesHistorySnapshot(detail, projectId, selection, row) ? { ...portfolioFromSnapshot(detail, profileId, saved), personalContribution: contribution, featured } : null;
+  }, [projectId, selectedNumber, selectedId, detailRetry, historyReady, row]);
+  const preview = detail && selection && detail.projectId === projectId && detail.version === selection.version && (!selection.id || selection.id === detail.projectVersionId) && (!row?.projectVersionId || row.projectVersionId === detail.projectVersionId) ? { ...portfolioFromSnapshot(detail, profileId, saved), personalContribution: contribution, featured } : null;
   const select = (row: ProjectVersionItem) => { const next = versionSelection(row); if (next) setSelection(next); };
 
   return <HubModal title={saved ? 'Đổi phiên bản dự án' : 'Chọn phiên bản dự án'} subtitle={project.title} icon="layers" maxWidth={900} compact onClose={onClose}
@@ -88,7 +84,7 @@ function VersionPicker({ project, saved, profileId, onBack, onSelect, onClose }:
           <Text style={s.hint}>Phiên bản hiện tại: {versionLabel(history.currentVersion)}</Text>
           {!history.items.length && <Text style={s.hint}>Chưa có phiên bản nào có thể chọn.</Text>}
           {history.items.map(row => {
-            const selectable = !!versionSelection(row);
+            const selectable = !!versionSelection(row) && (row.projectVersionId !== null || row.isCurrent);
             const checked = row.version === selectedNumber && (!selectedId || !row.projectVersionId || selectedId === row.projectVersionId);
             const statusColor = row.verificationStatus === 'Verified' ? '#166534' : row.verificationStatus === 'Failed' ? '#B91C1C' : row.verificationStatus === 'Pending' ? '#9A6700' : colors.textSecondary;
             return <Pressable key={row.version} accessibilityRole="radio" accessibilityState={{ checked, disabled: !selectable }} disabled={!selectable} onPress={() => select(row)} style={[s.card, { padding: 12, gap: 5 }, checked && s.selected, !selectable && { opacity: .6 }]}>
@@ -96,7 +92,7 @@ function VersionPicker({ project, saved, profileId, onBack, onSelect, onClose }:
               <Text style={{ color: statusColor, fontWeight: '600' }}>{versionStatusLabels[row.verificationStatus] ?? 'Không có thông tin'}</Text>
               {row.verificationStatus === 'Verified' && row.totalScore != null && <Text style={s.hint}>{row.totalScore}/100</Text>}
               {row.verificationStatus === 'Verified' && !!formatVerificationDate(row.verifiedAt ?? row.finalizedAt) && <Text style={s.hint}>Ngày đạt: {formatVerificationDate(row.verifiedAt ?? row.finalizedAt)}</Text>}
-              {!selectable && <Text style={s.hint}>Số phiên bản không hợp lệ</Text>}
+              {!selectable && <Text style={s.hint}>Phiên bản không có bản chụp khả dụng</Text>}
             </Pressable>;
           })}
           {history.totalVersions > history.pageSize && <View style={s.footer}><HubAction compact title="Trang trước" disabled={page <= 1} onPress={() => setPage(n => n - 1)} /><Text style={s.hint}>{page}/{Math.ceil(history.totalVersions / history.pageSize)}</Text><HubAction compact title="Trang sau" disabled={page >= Math.ceil(history.totalVersions / history.pageSize)} onPress={() => setPage(n => n + 1)} /></View>}
@@ -109,6 +105,7 @@ function VersionPicker({ project, saved, profileId, onBack, onSelect, onClose }:
         {!!detail && !preview && <Text style={s.error}>Dữ liệu phiên bản không khớp với lịch sử. Vui lòng chọn phiên bản khác.</Text>}
         {!selection && <Text style={s.hint}>Chọn một phiên bản có dữ liệu để xem trước.</Text>}
         {preview && <View style={[s.card, { padding: 12, gap: 8 }]}>
+          {detail?.projectVersionId === null && <Text style={s.hint}>Phiên bản hiện tại chưa có bản chụp. Hệ thống sẽ lưu phiên bản khi áp dụng vào CV.</Text>}
           <ProjectCover url={preview.coverUrl ?? null} title={preview.title} height={150} hideTitle />
           <Text style={s.title}>{preview.title}</Text>
           <Text style={s.hint}>Phiên bản {preview.version}.0{preview.currentVersion !== preview.version ? ' · Hiện tại: ' + preview.currentVersion + '.0' : ''}</Text>

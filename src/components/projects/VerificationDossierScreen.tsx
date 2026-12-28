@@ -15,6 +15,7 @@ import {
   dossierSteps,
   isVerificationOwner,
   readableDraftAssignments,
+  paymentAmountLines, paymentDiagnosticFor, paymentNeedsReview, isDuplicatePayment, isServicePayment, refundReasonLabel,
 } from "@/utils/verification-dossier";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { publicProfileService, type PublicRoleProfile } from '@/services/public-profile.service';
@@ -46,6 +47,7 @@ export function VerificationDossierScreen() {
   const { detail, loading, error, refresh } = useVerificationDossier(id ?? "");
   const isOwner = !!account?.id && !!id && detail?.verification.id?.toLowerCase() === id.toLowerCase() &&
     isVerificationOwner(detail, account.profile?.id);
+  const paymentHistoryKey = JSON.stringify(detail?.payments.map(p => [p.transactionId, p.status, p.paidAmount, p.remainingAmount, p.excessAmount, p.failureReason]) ?? []);
   const [history, setHistory] = useState<VerificationTransactions | null>(null);
   const [page, setPage] = useState(1);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export function VerificationDossierScreen() {
           if (!controller.signal.aborted) setHistoryLoading(false);
         });
       return () => controller.abort();
-    }, [id, account?.id, isOwner, page, historyRevision]),
+    }, [id, account?.id, isOwner, page, historyRevision, paymentHistoryKey]),
   );
 
   function reload() {
@@ -350,7 +352,7 @@ export function VerificationDossierScreen() {
           {detail.payments.flatMap(p => p.refunds ?? []).map(refund => <View key={refund.id} style={ds.transactionItem}>
             <Text style={ds.body}>{refundStatusLabel(refund.status)}</Text>
             <Text style={ds.txAmount}>{refund.amount.toLocaleString("vi-VN")} ₫</Text>
-            <Text style={ds.small}>Lý do: {refund.reason === 'ASSESSOR_CANCELLED_NO_REPLACEMENT' ? 'Không có thẩm định viên thay thế' : refund.reason}</Text>
+            <Text style={ds.small}>Lý do: {refundReasonLabel(refund.reason)}</Text>
             {!!refund.completedAt && <Text style={ds.small}>Hoàn tất: {date(refund.completedAt)}</Text>}
           </View>)}
           <Text style={ds.small}>Tiền được hoàn về nguồn thanh toán ban đầu sau đối soát.</Text>
@@ -377,7 +379,7 @@ export function VerificationDossierScreen() {
                 <Text style={ds.body}>Chưa có giao dịch trên trang này.</Text>
               )}
               {history.transactions.map((transaction) => {
-                const isPaid = transaction.status === 1;
+                const isPaid = isServicePayment(transaction);
                 const isFailed = transaction.status === 2;
                 return (
                   <View key={transaction.id} style={ds.transactionItem}>
@@ -387,7 +389,7 @@ export function VerificationDossierScreen() {
                       </Text>
                       <View style={[ds.statusPill, isPaid ? ds.pillSuccess : isFailed ? ds.pillDanger : ds.pillActive]}>
                         <Text style={[ds.statusPillText, isPaid ? ds.textSuccess : isFailed ? ds.textDanger : ds.textActive]}>
-                          {["Đang chờ", "Thành công", "Thất bại"][transaction.status] ?? "Chưa xác định"}
+                          {isDuplicatePayment(transaction) ? 'Thanh toán trùng' : ["Đang chờ", "Thành công", "Thất bại"][transaction.status] ?? "Chưa xác định"}
                         </Text>
                       </View>
                     </View>
@@ -396,8 +398,9 @@ export function VerificationDossierScreen() {
                       {"\n"}Thanh toán lúc: {date(transaction.paidAt)}
                     </Text>
 
-                    {(transaction.requiresReview ||
-                      transaction.reconciliationRequired) && (
+                    {paymentAmountLines(transaction, transaction.amountVnd).map(line => <Text key={line} style={ds.body}>{line}</Text>)}
+                    {!!paymentDiagnosticFor(transaction) && <Text style={ds.notice}>{paymentDiagnosticFor(transaction)}</Text>}
+                    {paymentNeedsReview(transaction) && (
                       <Text style={ds.notice}>
                         Giao dịch cần đối soát. Vui lòng liên hệ hỗ trợ trước khi
                         thanh toán tiếp.

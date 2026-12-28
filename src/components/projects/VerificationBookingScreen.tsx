@@ -20,6 +20,7 @@ import { VerificationCheckoutScreen } from './VerificationCheckoutScreen';
 import { WorkMonthCalendar } from '@/components/assessor/WorkMonthCalendar';
 import { calendarDays, vietnamCalendarDay, vietnamDayStart } from '@/utils/assessor-calendar';
 import { VerificationRegistrationPanel } from './VerificationRegistrationPanel';
+import { paymentDiagnosticLabel } from '@/utils/verification-dossier';
 
 const theme = {
   ink: '#111A36',
@@ -36,6 +37,8 @@ const theme = {
 
 const errorMessage = (cause: unknown) => {
   const code = cause instanceof ApiError ? cause.code : '';
+  const diagnostic = paymentDiagnosticLabel(code);
+  if (diagnostic) return diagnostic;
   if (code === 'PAYMENT_PENDING') return 'Giao dịch đang chờ xử lý. Chưa thể đổi hoặc giữ lại lịch.';
   if (code === 'BOOKING_ALREADY_PAID') return 'Hồ sơ đã thanh toán, không thể đổi lịch.';
   if (code === 'MEETING_CONFLICT' || code === 'VERIFICATION_CONFLICT') return 'Hồ sơ vừa thay đổi. Vui lòng kiểm tra trạng thái mới trước khi tiếp tục.';
@@ -43,7 +46,7 @@ const errorMessage = (cause: unknown) => {
 };
 
 export function VerificationBookingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, editSchedule } = useLocalSearchParams<{ id: string; editSchedule?: string }>();
   const { account } = useAuthStore();
   const wide = useWindowDimensions().width >= 900;
   const [title, setTitle] = useState('');
@@ -63,7 +66,7 @@ export function VerificationBookingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [editingSlotFor, setEditingSlotFor] = useState<string | null>(null);
+  const [editingSlotFor, setEditingSlotFor] = useState<string | null>(editSchedule ?? null);
   const lock = useRef(false);
   const generation = useRef(0);
   const uncertain = useRef(false);

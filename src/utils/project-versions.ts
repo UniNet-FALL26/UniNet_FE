@@ -1,4 +1,4 @@
-import type { HubProject, ProjectVersionItem, ProjectVersionDetail } from '@/types/project-hub';
+import type { HubProject, ProjectVersionItem, ProjectVersionDetail, ProjectVersionView } from '@/types/project-hub';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
 
 export function versionLabel(version?: number | null): string | null {
@@ -43,7 +43,7 @@ export function matchesHistorySnapshot(detail: ProjectVersionDetail, projectId: 
     (!row || (row.version === selection.version && (!row.projectVersionId || row.projectVersionId === detail.projectVersionId)));
 }
 
-export function portfolioFromSnapshot(detail: import('@/types/project-hub').ProjectVersionDetail, profileId?: string, previous?: PortfolioProject): PortfolioProject {
+export function portfolioFromSnapshot(detail: ProjectVersionView, profileId?: string, previous?: PortfolioProject): PortfolioProject {
   const project = detail.project;
   const member = project.members?.find(m => m.userId === profileId && m.status === 0);
   const owner = !!profileId && (project.ownerUserId === profileId || project.leaderId === profileId);
