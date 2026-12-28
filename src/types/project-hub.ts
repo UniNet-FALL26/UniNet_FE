@@ -64,6 +64,7 @@ export type ProjectVersionComparison = {
   projectId: string; version: number; previousVersion: number | null;
   project: import('@/services/assessor.service').AssessorProject;
   capturedAt: string | null; changes: ProjectVersionChange[]; comparisonAvailable?: boolean;
+  previousUpdatedAt?: string | null; currentUpdatedAt?: string | null; previousCapturedAt?: string | null;
 };
 
 export type ProjectVersionDetail = {

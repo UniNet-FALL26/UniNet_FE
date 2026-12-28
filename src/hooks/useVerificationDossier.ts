@@ -21,7 +21,7 @@ export function useVerificationDossier(id: string, withResult = false) {
   const key = `${account?.id ?? ''}:${id}`;
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
-    if (owner.current !== key) { setDetail(null); setResult(null); owner.current = key; }
+    if (owner.current !== key) { setDetail(null); setResult(null); setError(null); setResultError(null); owner.current = key; }
     let timer: ReturnType<typeof setTimeout> | undefined;
     let inFlight = false;
     let failures = 0;
@@ -37,6 +37,7 @@ export function useVerificationDossier(id: string, withResult = false) {
         const next = await service.detail(id, controller.signal);
         if (controller.signal.aborted) return;
         setDetail(next); setError(null);
+        if (withResult) setResult(previous => next.finalResult ?? (previous?.status === next.verification.status ? previous : null));
         pending = next.verification.status === 0 || next.payments.some(p => p.refunds?.some(r => r.status === 0));
         if (withResult) {
           try {
@@ -53,7 +54,7 @@ export function useVerificationDossier(id: string, withResult = false) {
       } catch (cause) {
         if (controller.signal.aborted) return;
         failures++;
-        denied = cause instanceof ApiError && [401, 403].includes(cause.status ?? 0);
+        denied = cause instanceof ApiError && ([401, 403].includes(cause.status ?? 0) || (cause.status === 404 && cause.code !== 'VERIFICATION_RESULT_NOT_AVAILABLE'));
         if (denied) { setDetail(null); setResult(null); }
         const message = cause instanceof ApiError && cause.status === 403 ? 'Bạn không có quyền xem hồ sơ xác minh này.'
           : cause instanceof Error ? cause.message : 'Không thể tải hồ sơ. Vui lòng thử lại.';
@@ -84,5 +85,6 @@ export function useVerificationDossier(id: string, withResult = false) {
       }
     };
   }, [key, id, revision, withResult, notificationRevision]));
-  return { detail, result, error, resultError, loading, refresh };
+  const current = owner.current === key;
+  return { detail: current ? detail : null, result: current ? result : null, error: current ? error : null, resultError: current ? resultError : null, loading: !current || loading, refresh };
 }

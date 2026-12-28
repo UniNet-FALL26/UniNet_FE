@@ -45,7 +45,7 @@ export type VerificationDetail = {
   packageId?: string;
   meetingStartAt?: string | null;
   verification: Verification; meetingEndAt: string | null;
-  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; cancelledReason?: string | null; updatedAt?: string | null; hasReportDraft?: boolean; report?: VerificationReport | null }[];
+  assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; assignedToFullName?: string | null; cancelledReason?: string | null; updatedAt?: string | null; hasReportDraft?: boolean; report?: VerificationReport | null }[];
   payments: VerificationPayment[];
 };
 export type VerificationReport = {

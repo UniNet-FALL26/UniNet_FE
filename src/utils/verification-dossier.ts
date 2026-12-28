@@ -34,8 +34,8 @@ export const paymentDiagnosticLabel = (code?: string | null) => ({
 export const paymentDiagnosticFor = (payment?: PaymentState | null) => isPendingFullyFunded(payment) && paymentCode(payment) === 'PARTIAL_PAYMENT_PENDING' ? 'Đã nhận đủ phí, chờ xác nhận thanh toán' : paymentDiagnosticLabel(paymentCode(payment));
 export const refundReasonLabel = (reason: string) => ({ VERIFICATION_OVERPAYMENT: 'Hoàn tiền chuyển dư', VERIFICATION_CLOSED_PAYMENT: 'Hoàn tiền thực nhận của link đã đóng', VERIFICATION_DUPLICATE_PAYMENT: 'Hoàn khoản thanh toán trùng', ASSESSOR_CANCELLED_NO_REPLACEMENT: 'Không có thẩm định viên thay thế' } as Record<string, string>)[reason] ?? reason;
 export const formatPaymentMoney = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
-export function paymentAmountLines(payment: PaymentAmounts, fee?: number | null) {
-  if (payment.paidAmount == null || !Number.isFinite(payment.paidAmount) || payment.paidAmount < 0) return ['Chưa xác nhận số tiền thực nhận'];
+export function paymentAmountLines(payment: PaymentAmounts, fee?: number | null, hideUnknown = false) {
+  if (payment.paidAmount == null || !Number.isFinite(payment.paidAmount) || payment.paidAmount < 0) return hideUnknown ? [] : ['Chưa xác nhận số tiền thực nhận'];
   const remaining = payment.remainingAmount ?? (fee == null ? null : Math.max(0, fee - payment.paidAmount));
   const excess = payment.excessAmount ?? (fee == null ? null : Math.max(0, payment.paidAmount - fee));
   return [`Đã nhận ${formatPaymentMoney(payment.paidAmount)}${remaining != null && remaining > 0 ? ` — còn thiếu ${formatPaymentMoney(remaining)}` : ''}`, ...(excess != null && excess > 0 ? [`Tiền chuyển dư: ${formatPaymentMoney(excess)}`] : [])];

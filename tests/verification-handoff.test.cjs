@@ -12,6 +12,31 @@ function load(path, imports = {}) {
   return exports;
 }
 const dossier = load('src/utils/verification-dossier.ts');
+test('payment history hides unknown amounts only, leaving confirmed zero, partial and excess intact', () => {
+  for (const paidAmount of [null, undefined, NaN, -1]) {
+    assert.equal(dossier.paymentAmountLines({ paidAmount }, 100000, true).length, 0);
+    assert.equal(dossier.paymentAmountLines({ paidAmount }, 100000)[0], 'Chưa xác nhận số tiền thực nhận');
+  }
+  assert.match(dossier.paymentAmountLines({ paidAmount: 0 }, 100000, true)[0], /Đã nhận 0 đ/);
+  assert.match(dossier.paymentAmountLines({ paidAmount: 40000 }, 100000, true)[0], /còn thiếu 60.000 đ/);
+  assert.match(dossier.paymentAmountLines({ paidAmount: 120000 }, 100000, true)[1], /20.000 đ/);
+});
+test('comparison timestamps use Vietnam time and distinctly label capture fallback', () => {
+  const date = load('src/utils/project-version-dates.ts', { './verification-date': { VERIFICATION_TIME_ZONE: 'Asia/Ho_Chi_Minh' } });
+  assert.equal(date.versionTimestampLabel('2026-12-20T08:30:00Z', '2026-12-20T09:00:00Z'), 'Cập nhật: 15:30 20/12/2026');
+  assert.equal(date.versionTimestampLabel('2026-12-27T10:45:00Z'), 'Cập nhật: 17:45 27/12/2026');
+  assert.equal(date.versionTimestampLabel(null, '2026-12-27T18:00:00Z'), 'Ngày lưu phiên bản: 01:00 28/12/2026');
+  assert.equal(date.versionTimestampLabel('2026-12-20', 'invalid'), 'Chưa có thông tin thời gian');
+});
+test('report titles match specific assignments even after replacement and support name fallback', () => {
+  const { reportTitle, reportIdentity } = load('src/utils/verification-report-names.ts');
+  const assignments = [{ id: 'old', assignedToFullName: ' Nguyễn Văn A ', assignedToUserId: 'a' }, { id: 'new', assignedToFullName: 'Trần Văn B', assignedToUserId: 'b' }, { id: 'no-name', assignedToUserId: 'c' }];
+  assert.equal(reportTitle({ assignmentId: 'old' }, assignments, {}), 'Báo cáo của Nguyễn Văn A');
+  assert.equal(reportTitle({ assignmentId: 'new' }, assignments, {}), 'Báo cáo của Trần Văn B');
+  assert.equal(reportIdentity({ assignmentId: 'no-name', submittedByUserId: 's' }, assignments).profileId, 's');
+  assert.equal(reportTitle({ assignmentId: 'no-name' }, assignments, { c: 'Phạm An' }), 'Báo cáo của Phạm An');
+  assert.equal(reportTitle({ assignmentId: 'unknown', submittedByUserId: 'id' }, assignments, {}), 'Báo cáo thẩm định');
+});
 const booking = load('src/utils/verification-booking.ts', { './verification-dossier': dossier });
 const payment = load('src/utils/verification-payment.ts', { './verification-dossier': dossier, '@/utils/verification-booking': booking });
 const now = Date.parse('2026-12-28T01:00:00Z'), until = '2026-12-28T01:30:00Z';
