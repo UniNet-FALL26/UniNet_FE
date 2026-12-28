@@ -34,6 +34,8 @@ export type Verification = {
 };
 export type VerificationPage = { page: number; pageSize: number; totalPages: number; totalItems: number; verifications: Verification[] };
 export type VerificationRefund = { id: string; amount: number; status: number; reason: string; completedAt: string | null };
+export type PaymentAmounts = { paidAmount?: number | null; remainingAmount?: number | null; excessAmount?: number | null };
+export type VerificationPayment = PaymentAmounts & { transactionId?: string; amount?: number; status: number; requiresManualReview: boolean; failureReason?: string | null; refunds?: VerificationRefund[] };
 export type VerificationDetail = {
   project?: AssessorProject;
   projectSnapshotCapturedAt?: string | null;
@@ -44,7 +46,7 @@ export type VerificationDetail = {
   meetingStartAt?: string | null;
   verification: Verification; meetingEndAt: string | null;
   assignments: { id: string; status: number; assignedAt?: string; assignedToUserId?: string; cancelledReason?: string | null; updatedAt?: string | null; hasReportDraft?: boolean; report?: VerificationReport | null }[];
-  payments: { transactionId?: string; amount?: number; status: number; requiresManualReview: boolean; refunds?: VerificationRefund[] }[];
+  payments: VerificationPayment[];
 };
 export type VerificationReport = {
   id: string; assignmentId: string; findings: string | null;
@@ -54,7 +56,8 @@ export type VerificationReport = {
 export type VerificationFinalResult = {
   status: VerificationStatus; finalizedAt: string | null; finalizedByUserId: string | null; reports: VerificationReport[];
 };
-export type VerificationTransaction = {
+export type VerificationTransaction = PaymentAmounts & {
+  diagnosticCode?: string | null;
   qrCode?: string | null;
   id: string; verificationId: string; packageId: string; amountVnd: number; currency: string;
   status: number; checkoutUrl: string | null; paidAt: string | null; expiredAt: string | null;

@@ -8,11 +8,12 @@ function load(path, dependencies = {}) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(`src/${path}.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, Intl, Date, URL, require: key => { if (key in dependencies) return dependencies[key]; throw Error(key); } });
   return exports;
 }
-const booking = load('utils/verification-booking');
-const rules = load('utils/verification-payment', { '@/utils/verification-booking': booking, './verification-dossier': load('utils/verification-dossier') });
+const dossier = load('utils/verification-dossier');
+const booking = load('utils/verification-booking', { './verification-dossier': dossier });
+const rules = load('utils/verification-payment', { '@/utils/verification-booking': booking, './verification-dossier': dossier });
 const now = Date.parse('2026-10-21T01:00:00Z');
 const until = '2026-10-21T01:30:00Z';
-const detail = () => ({ verification: { id: 'v', status: 0, bookingStatus: 1, scheduledStartAt: '2026-10-22T02:00:00Z', reservedUntil: until }, assignments: [], payments: [], meetingEndAt: null });
+const detail = () => ({ project: { ownerUserId: 'owner' }, verification: { id: 'v', status: 0, bookingStatus: 1, scheduledStartAt: '2026-10-22T02:00:00Z', reservedUntil: until }, assignments: [], payments: [], meetingEndAt: null });
 const transaction = (overrides = {}) => ({ id: 'tx', verificationId: 'v', packageId: 'p', status: 0, amountVnd: 120000, currency: 'VND', checkoutUrl: 'https://pay.payos.vn/web/code', expiredAt: until, requiresReview: false, reconciliationRequired: false, ...overrides });
 test('checkout can only be created for a live hold without pending, successful or review payments', () => {
   assert.equal(rules.canCreateCheckout(detail(), null, now), true);
@@ -66,6 +67,7 @@ test('resume finds an older pending payment even when it is absent from first hi
   const calls = [];
   const d = detail(); d.payments = [{ transactionId: 'older-pending', status: 0 }];
   const service = load('services/verification-checkout', {
+    '@/utils/verification-dossier': dossier,
     '@/services/project-verification.service': { projectVerificationService: { detail: async () => d } },
     '@/services/verification-payment.service': { verificationPaymentService: {
       history: async () => ({ transactions: [transaction({ id: 'latest-failed', status: 2 })], totalPages: 5 }),
@@ -102,7 +104,7 @@ function renderCheckout(snapshot) {
     '@/components/projects/PaymentQrCode': { PaymentQrCode: props => React.createElement('div', { 'data-qr': props.value }, 'QR thanh toán') },
     './hub/ProjectHubUI': { HubIcon: () => null },
     '@/constants/colors': { colors: {} },
-    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'account' } }) },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'account', profile: { id: 'owner' } } }) },
     '@/services/api': { ApiError: class extends Error {} },
     '@/services/verification-checkout': { loadVerificationCheckout() {} },
     '@/services/verification-payment.service': { verificationPaymentService: {} },
@@ -110,7 +112,7 @@ function renderCheckout(snapshot) {
     '@/utils/verification-payment': rules,
     '@/utils/verification-booking': booking,
   };
-  vm.runInNewContext(source, { exports, Intl, Date, require: key => key in imports ? imports[key] : require(key) });
+  vm.runInNewContext(source, { exports, Intl, Date, require: key => key === '@/utils/verification-dossier' ? dossier : key === './PaymentQrCode' ? (imports['@/components/projects/PaymentQrCode'] ?? {}) : key in imports ? imports[key] : require(key) });
   return renderToStaticMarkup(React.createElement(exports.VerificationCheckoutScreen));
 }
 test('checkout screen renders ready, pending, successful and expired states without trusting redirect PAID', () => {
@@ -129,7 +131,7 @@ test('checkout screen renders ready, pending, successful and expired states with
   assert.doesNotMatch(html, /Mã giao dịch:/);
   d.verification.bookingStatus = 3;
   html = renderCheckout({ detail: d, transaction: transaction({ status: 2 }), packageData: null });
-  assert.match(html, /Đường dẫn thanh toán đã hết hạn/); assert.match(html, /Mở lại PayOS/); assert.ok(!html.includes('Tạo checkout để thử lại'));
+  assert.match(html, /Đường dẫn thanh toán đã hết hạn/); assert.match(html, /Thanh toán lại/); assert.ok(!html.includes('Tạo checkout để thử lại'));
 });
 
 test('expired QR can be renewed but paid, review, final and assigned cases cannot', () => {
@@ -168,13 +170,13 @@ test('checkout polling only reads, pauses in background, stops after three failu
     'react-native-safe-area-context': {},
     'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
     'expo-web-browser': {}, '@/components/ui/Button': {}, '@/components/projects/PaymentQrCode': {}, '@/constants/colors': { colors: {} }, './hub/ProjectHubUI': {},
-    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a' } }) }, '@/services/api': { ApiError: class extends Error {} },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a', profile: { id: 'owner' } } }) }, '@/services/api': { ApiError: class extends Error {} },
     '@/services/verification-checkout': { loadVerificationCheckout: async (_, s) => { reads++; signal = s; if (failed) throw Error('Offline'); return { detail: detail(), transaction: transaction({ status: paid ? 1 : 0 }), packageData: null }; } },
     '@/services/verification-payment.service': { verificationPaymentService: { create: () => { posts++; } } },
     '@/utils/payment-return': { rememberPayment: async () => {} }, '@/components/ui/Loading': {}, '@/utils/verification-date': { verificationDate: value => value },
     '@/utils/verification-payment': rules, '@/utils/verification-booking': booking,
   };
-  vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: cb => { timer = cb; return 1; }, clearTimeout: () => { timer = null; }, require: key => key in imports ? imports[key] : require(key) });
+  vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: cb => { timer = cb; return 1; }, clearTimeout: () => { timer = null; }, require: key => key === '@/utils/verification-dossier' ? dossier : key === './PaymentQrCode' ? (imports['@/components/projects/PaymentQrCode'] ?? {}) : key in imports ? imports[key] : require(key) });
   exports.VerificationCheckoutScreen();
   const cleanup = focus();
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -205,7 +207,7 @@ test('renewal opens the PayOS URL even when the refreshed transaction omits it',
     'react-native': { useWindowDimensions: () => ({ width: 1024 }), Platform: { OS: 'web' }, StyleSheet: { create: v => v },
       AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Linking: { addEventListener: () => ({ remove() {} }) } },
     'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
-    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, account: { id: 'a' } }) },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, account: { id: 'a', profile: { id: 'owner' } } }) },
     '@/services/api': { ApiError: class extends Error {} },
     '@/services/verification-checkout': { loadVerificationCheckout: async () => renewedPayment ? refreshed : expired },
     '@/services/verification-payment.service': { verificationPaymentService: { renew: async () => { renewedPayment = true; return renewed; } } },
@@ -218,11 +220,11 @@ test('renewal opens the PayOS URL even when the refreshed transaction omits it',
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(source, { exports, Intl, Date, AbortController, window: { location: { assign: url => redirects.push(url) } },
-    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key in imports ? imports[key] : require(key) });
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key === '@/utils/verification-dossier' ? dossier : key === './PaymentQrCode' ? (imports['@/components/projects/PaymentQrCode'] ?? {}) : key in imports ? imports[key] : require(key) });
   exports.VerificationCheckoutScreen();
   const cleanup = focus();
   await new Promise(resolve => setImmediate(resolve));
-  await buttons.find(button => button.title === 'Mở lại PayOS').onPress();
+  await buttons.find(button => button.title === 'Thanh toán lại').onPress();
   assert.deepEqual(redirects, [renewed.checkoutUrl]);
   cleanup();
 });
@@ -245,7 +247,7 @@ test('opening or refreshing checkout never creates a payment without user action
       react: { useState: initial => [initial, () => {}], useRef: current => ({ current }), useCallback: fn => fn, useEffect() {} },
       'react-native': { useWindowDimensions: () => ({ width: 1024 }), Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: (_, cb) => { foreground = cb; return { remove() {} }; } }, Linking: { addEventListener: () => ({ remove() {} }) }, StyleSheet: { create: v => v } },
       'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
-      '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a' } }) },
+      '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a', profile: { id: 'owner' } } }) },
       '@/services/api': { ApiError: class extends Error {} },
       '@/services/verification-checkout': { loadVerificationCheckout: async () => { reads++; return { detail: d, transaction: tx, packageData: null }; } },
       '@/services/verification-payment.service': { verificationPaymentService: { create: async () => { posts++; } } },
@@ -256,7 +258,7 @@ test('opening or refreshing checkout never creates a payment without user action
       '@/utils/payment-return': { rememberPayment() {} }, '@/components/ui/Loading': {},
       '@/utils/verification-date': { verificationDate: value => value },
     };
-    vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: cb => { timer = cb; return 1; }, clearTimeout: () => { timer = null; }, require: key => key in imports ? imports[key] : require(key) });
+    vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: cb => { timer = cb; return 1; }, clearTimeout: () => { timer = null; }, require: key => key === '@/utils/verification-dossier' ? dossier : key === './PaymentQrCode' ? (imports['@/components/projects/PaymentQrCode'] ?? {}) : key in imports ? imports[key] : require(key) });
     exports.VerificationCheckoutScreen();
     const cleanup = focus(), flush = () => new Promise(resolve => setImmediate(resolve));
     await flush();
@@ -289,7 +291,7 @@ test('refocusing during payment creation releases the busy state and reloads wit
     }, useRef: current => ({ current }), useCallback: fn => fn, useEffect() {} },
     'react-native': { useWindowDimensions: () => ({ width: 1024 }), Platform: { OS: 'android' }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Linking: { addEventListener: () => ({ remove() {} }), openURL: async () => { opens++; } }, StyleSheet: { create: v => v } },
     'expo-router': { router: {}, useFocusEffect: cb => { focus = cb; }, useLocalSearchParams: () => ({ id: 'v' }) },
-    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a' } }) },
+    '@/store/auth.store': { useAuthStore: () => ({ isAuthenticated: true, isLoading: false, account: { id: 'a', profile: { id: 'owner' } } }) },
     '@/services/api': { ApiError: class extends Error {} },
     '@/services/verification-checkout': { loadVerificationCheckout: async () => { reads++; return snapshot; } },
     '@/services/verification-payment.service': { verificationPaymentService: { create: () => { starts++; return createResponse; } } },
@@ -301,7 +303,7 @@ test('refocusing during payment creation releases the busy state and reloads wit
   };
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationCheckoutScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key in imports ? imports[key] : require(key) });
+  vm.runInNewContext(source, { exports, Intl, Date, AbortController, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, require: key => key === '@/utils/verification-dossier' ? dossier : key === './PaymentQrCode' ? (imports['@/components/projects/PaymentQrCode'] ?? {}) : key in imports ? imports[key] : require(key) });
   exports.VerificationCheckoutScreen();
   const blur = focus();
   const flush = () => new Promise(resolve => setImmediate(resolve));

@@ -9,6 +9,7 @@ const base = (verificationId: string) => {
 };
 function validate(value: VerificationTransaction, verificationId: string) {
   if (!value?.id || value.verificationId !== verificationId || ![0, 1, 2].includes(value.status) || !Number.isFinite(value.amountVnd) || value.amountVnd <= 0 || value.currency !== 'VND' || typeof value.requiresReview !== 'boolean' || typeof value.reconciliationRequired !== 'boolean') throw new Error('Dữ liệu thanh toán chưa hợp lệ. Vui lòng tải lại.');
+  if ([value.paidAmount, value.remainingAmount, value.excessAmount].some(amount => amount != null && (!Number.isFinite(amount) || amount < 0))) throw new Error('Số tiền thanh toán không hợp lệ. Vui lòng tải lại.');
   return value;
 }
 export const verificationPaymentService = {
@@ -20,6 +21,9 @@ export const verificationPaymentService = {
   },
   async get(verificationId: string, transactionId: string, signal?: AbortSignal) {
     return validate(await apiRequest<VerificationTransaction>(`${base(verificationId)}/${encodeURIComponent(transactionId)}`, { signal }), verificationId);
+  },
+  async reconcile(verificationId: string, transactionId: string) {
+    return validate(await apiRequest<VerificationTransaction>(`${base(verificationId)}/${encodeURIComponent(transactionId)}/reconcile`, { method: 'POST', feedback: false }), verificationId);
   },
   async history(verificationId: string, signal?: AbortSignal, page = 1) {
     const result = await apiRequest<VerificationTransactions>(`${base(verificationId)}?page=${page}&pageSize=10`, { signal });

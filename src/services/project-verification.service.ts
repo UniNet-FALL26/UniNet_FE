@@ -29,7 +29,7 @@ export const projectVerificationService = {
     return apiRequest<MeetingSlots>(`${base()}/verifications/${id(verificationId)}/meeting-slots?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { signal });
   },
   hold(verificationId: string, slot: MeetingSlot) {
-    return apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}/meeting`, { method: 'PUT', body: JSON.stringify({ startAt: slot.startAt, endAt: slot.endAt }) });
+    return apiRequest<VerificationDetail>(`${base()}/verifications/${id(verificationId)}/meeting`, { method: 'PUT', body: JSON.stringify({ startAt: slot.startAt, endAt: slot.endAt }), feedback: false });
   },
   history(projectId: string, page = 1, signal?: AbortSignal) {
     return apiRequest<VerificationPage>(`${base()}/${id(projectId)}/verifications?page=${page}&pageSize=10`, { signal, feedback: false });

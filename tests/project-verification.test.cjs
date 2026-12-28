@@ -31,7 +31,7 @@ test('level 2 resumes booking/payment/assignment states and never treats a payme
   assert.match(helpers.level2Label(detail({ verification: { status: 0, bookingStatus: 1, reservedUntil: '2000-01-01' } }), true), /Hết thời gian/);
   assert.match(helpers.level2Label(detail({ payments: [{ status: 0 }] }), true), /chờ thanh toán/);
   assert.match(helpers.level2Label(detail({ verification: { status: 0, bookingStatus: 2 }, payments: [{ status: 1 }] }), true), /chờ phân công/);
-  assert.match(helpers.level2Label(detail({ payments: [{ status: 1 }] }), true), /hỗ trợ/);
+  assert.match(helpers.level2Label(detail({ payments: [{ status: 1 }] }), true), /Chờ xử lý lịch/);
   assert.match(helpers.level2Label(detail({ assignments: [{ status: 0 }] }), true), /Đã phân công/);
   assert.match(helpers.level2Label(detail({ meetingEndAt: '2026-10-20' }), true), /chờ kết luận/);
 });

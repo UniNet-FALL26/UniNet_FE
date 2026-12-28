@@ -8,11 +8,13 @@ function load(path, dependencies = {}) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(`src/${path}.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, Intl, Date, require: key => { if (key in dependencies) return dependencies[key]; throw Error(key); } });
   return exports;
 }
-const rules = load('utils/verification-booking');
+const dossier = load('utils/verification-dossier');
+const rules = load('utils/verification-booking', { './verification-dossier': dossier });
 const detail = () => ({ verification: { status: 0, bookingStatus: 0, reservedUntil: null }, assignments: [], payments: [], meetingEndAt: null });
-test('booking blocks paid, pending payment, manual review, legacy and every assignment', () => {
+test('booking permits unpaid pending attempts but blocks paid, partial, manual review, legacy and every assignment', () => {
   assert.equal(rules.canChooseMeeting(detail()), true);
-  for (const status of [0, 1]) { const d = detail(); d.payments = [{ status }]; assert.equal(rules.canChooseMeeting(d), false); }
+  for (const status of [0, 1]) { const d = detail(); d.payments = [{ status }]; assert.equal(rules.canChooseMeeting(d), status === 0); }
+  const partial = detail(); partial.verification.bookingStatus = 1; partial.verification.reservedUntil = '2099-01-01T01:00:00Z'; partial.payments = [{ status: 0, paidAmount: 40000, failureReason: 'PARTIAL_PAYMENT_PENDING' }]; assert.equal(rules.canChooseMeeting(partial), false);
   for (const status of [0, 1, 2, 3]) { const d = detail(); d.assignments = [{ status }]; assert.equal(rules.canChooseMeeting(d), false); }
   for (const bookingStatus of [2, 4, 5]) { const d = detail(); d.verification.bookingStatus = bookingStatus; assert.equal(rules.canChooseMeeting(d), false); }
   const d = detail(); d.payments = [{ status: 2, requiresManualReview: true }]; assert.equal(rules.canChooseMeeting(d), false);
@@ -35,13 +37,14 @@ test('a live hold opens checkout within the booking route', () => {
   const checkout = () => {};
   let state = 0;
   const imports = {
-    react: { useState: initial => [state++ === 1 ? held : initial, () => {}], useRef: () => ({}), useCallback: fn => fn, useEffect() {} },
+    react: { useState: initial => [state++ === 2 ? held : typeof initial === 'function' ? initial() : initial, () => {}], useRef: () => ({}), useCallback: fn => fn, useEffect() {} },
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }) },
     'react-native': { StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 1440 }) },
     'expo-router': { useFocusEffect() {}, useLocalSearchParams: () => ({ id: 'project' }) },
     '@/store/auth.store': { useAuthStore: () => ({ account: { id: 'account' } }) },
     '@/constants/colors': { colors: {} },
-    '@/utils/verification-booking': rules,
+    '@/utils/verification-booking': rules, '@/utils/verification-dossier': dossier,
+    '@/utils/assessor-calendar': { vietnamCalendarDay: () => new Date() },
     './VerificationCheckoutScreen': { VerificationCheckoutScreen: checkout },
   };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {

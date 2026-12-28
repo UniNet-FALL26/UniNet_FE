@@ -10,7 +10,7 @@ function load(file, imports = {}) {
   return exports;
 }
 const guards = load('src/types/verification-meeting.ts');
-const meetingUtils = load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts') });
+const meetingUtils = load('src/utils/verification-meeting.ts', { './verification-date': load('src/utils/verification-date.ts'), './verification-dossier': load('src/utils/verification-dossier.ts') });
 const { meetingState } = meetingUtils;
 const a = '11111111-1111-4111-8111-111111111111';
 const v = '22222222-2222-4222-8222-222222222222';

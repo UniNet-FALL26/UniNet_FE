@@ -1,12 +1,13 @@
 import type { MeetingSlots, VerificationDetail } from '@/types/project-verification';
+import { hasPaymentReview, hasServicePayment, hasPendingFullyFunded, isPartialPayment } from './verification-dossier';
 
 export function canChooseMeeting(detail: VerificationDetail, now = Date.now()) {
   const v = detail.verification;
   const scheduleOpen = !v.scheduledStartAt || Date.parse(v.scheduledStartAt) > now || v.bookingStatus === 3 ||
     (v.bookingStatus === 1 && !!v.reservedUntil && Date.parse(v.reservedUntil) <= now);
-  return v.status === 0 && [0, 1, 3].includes(v.bookingStatus) && !detail.meetingStartAt && !detail.meetingEndAt &&
+  return v.status === 0 && !detail.finalResult?.finalizedAt && [0, 1, 3].includes(v.bookingStatus) && !detail.meetingStartAt && !detail.meetingEndAt &&
     scheduleOpen && detail.assignments.length === 0 &&
-    !detail.payments.some(p => p.status === 0 || p.status === 1 || p.requiresManualReview);
+    !hasPaymentReview(detail) && !hasServicePayment(detail) && !hasPendingFullyFunded(detail) && !(detail.payments.some(isPartialPayment) && (v.bookingStatus === 1 ? holdSeconds(detail, now) > 0 : v.bookingStatus !== 3));
 }
 export function holdSeconds(detail: VerificationDetail, now: number) {
   const v = detail.verification;
