@@ -5,7 +5,6 @@ import { ApiError } from '@/services/api';
 import { VerificationReportContent, VerificationScores } from '@/components/assessor/AssignmentDetailContent';
 import { Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Button } from '@/components/ui/Button';
 import { useVerificationDossier } from '@/hooks/useVerificationDossier';
 import { readableDraftAssignments } from '@/utils/verification-dossier';
 import { DossierCard, DossierLayout, ds, verificationDate as date } from './VerificationDossierUI';
@@ -21,7 +20,6 @@ export function VerificationResultScreen() {
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof assessorService.getDraft>> | null>(null);
   const [draftError, setDraftError] = useState('');
   const [draftMissing, setDraftMissing] = useState<string>();
-  const [draftAttempt, setDraftAttempt] = useState(0);
   useFocusEffect(useCallback(() => {
     if (!draftId) return;
     const controller = new AbortController();
@@ -40,7 +38,7 @@ export function VerificationResultScreen() {
       }
     });
     return () => controller.abort();
-  }, [id, draftId, refresh, draftAttempt]));
+  }, [id, draftId, refresh]));
   const concluded = status === 1 || status === 2;
   const title = status === 1
     ? 'Đạt thẩm định'
@@ -56,8 +54,6 @@ export function VerificationResultScreen() {
       <Text style={ds.title}>{detail ? title : 'Kết quả thẩm định'}</Text>
       <Text style={ds.heroText}>{detail?.project?.title || detail?.verification.projectTitle || 'Hồ sơ xác minh dự án'}</Text>
     </View>
-
-    <Text style={ds.notice}>Trạng thái “Đã hoàn thành” của dự án và kết quả thẩm định là hai trạng thái độc lập.</Text>
 
     {loading && <Text accessibilityRole="progressbar" style={ds.small}>Đang tải kết quả mới nhất…</Text>}
     {error && <Text accessibilityRole="alert" style={ds.error}>{error} Dữ liệu đang hiển thị có thể chưa được cập nhật.</Text>}
@@ -89,6 +85,5 @@ export function VerificationResultScreen() {
     ))}
 
     {status === 2 && <Text style={ds.small}>Việc đăng ký lại và chi phí áp dụng phụ thuộc chính sách của hệ thống. Vui lòng liên hệ hỗ trợ để được hướng dẫn.</Text>}
-    <Button title="Làm mới kết quả" variant="outline" disabled={loading} onPress={() => { refresh(); setDraftAttempt(value => value + 1); }} />
   </DossierLayout>;
 }
