@@ -99,6 +99,7 @@ test('assessor link opens the assessor user ID without opening the project card'
 
 test('any profile viewer can open a linked project using its identity', () => {
   const { card, navigations } = renderCard();
+  assert.ok(!JSON.stringify(card.props.footer).includes('Xem chi tiết'));
   assert.equal(typeof card.props.onOpen, 'function');
   card.props.onOpen();
   assert.deepEqual(JSON.parse(JSON.stringify(navigations)), [{ pathname: '/group/[id]/versions/[version]', params: { id: 'project / 123', version: '1' } }]);

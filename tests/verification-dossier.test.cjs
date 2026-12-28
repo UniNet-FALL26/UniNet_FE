@@ -8,7 +8,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 function load(file, imports = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
-    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : name === './verification-dossier' ? load('src/utils/verification-dossier.ts') : require(name) });
+    { exports, Date, Intl, AbortController, setTimeout, clearTimeout, require: name => name in imports ? imports[name] : name === '@/components/projects/hub/ProjectVersionBadge' ? { ProjectVersionBadge: () => null } : name === './verification-dossier' ? load('src/utils/verification-dossier.ts') : require(name) });
   return exports;
 }
 const helper = load('src/utils/verification-dossier.ts');
@@ -169,7 +169,9 @@ test('assessor project information keeps the team list without duplicating the l
 test('S09 displays current outcomes and historical reports without scores', () => {
   const report = { id: 'r', summary: 'Tóm tắt thật', findings: 'Phát hiện thật', recommendations: 'Khuyến nghị thật', submittedAt: '2026-10-22' };
   const failed = renderResult({ detail: detail({ verification: { status: 2 } }), result: { status: 2, reports: [report], finalizedAt: '2026-10-22' } });
-  for (const text of ['Không đạt thẩm định', 'Phát hiện thật', 'Khuyến nghị thật', 'hai trạng thái độc lập']) assert.ok(failed.includes(text));
+  for (const text of ['Không đạt thẩm định', 'Phát hiện thật', 'Khuyến nghị thật']) assert.ok(failed.includes(text));
+  assert.ok(!failed.includes('hai trạng thái độc lập'));
+  assert.ok(!failed.includes('Làm mới kết quả'));
   const historical = renderResult({
     detail: detail({ verification: { status: 2 } }),
     result: {
@@ -195,6 +197,8 @@ test('S09 displays current outcomes and historical reports without scores', () =
   assert.ok(historical.indexOf('Kết quả kiểm tra') > historical.indexOf('Khuyến nghị thật'));
   assert.ok(!historical.includes('0/100'));
   const waiting = renderResult({ detail: detail({ payments: [{ status: 1 }] }), result: null });
+  assert.ok(!waiting.includes('hai trạng thái độc lập'));
+  assert.ok(!waiting.includes('Làm mới kết quả'));
   assert.ok(waiting.includes('Đang chờ kết luận thẩm định'));
   assert.ok(!waiting.includes('✓ Đạt thẩm định'));
   const partial = renderResult({ detail: detail(), result: { status: 0, reports: [report] } });

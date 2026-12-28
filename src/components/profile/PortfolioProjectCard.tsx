@@ -1,6 +1,6 @@
 import { useHistoricalPortfolio } from './PortfolioSnapshotContext';
 import { ProjectVersionBadge } from '@/components/projects/hub/ProjectVersionBadge';
-import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
+import { StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import { router } from 'expo-router';
 import { useDismissDetail } from '@/components/navigation/NavigationDismissContext';
 import type { PortfolioProject, ProfileTheme } from '@/types/portfolio';
@@ -45,7 +45,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
       navigateAfterDismiss(() => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } }));
       }} />
       {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
-      <View style={styles.meta}>{openVersion && <Pressable accessibilityRole="link" onPress={openVersion}><Text style={{ color: theme.accent, fontWeight: '600', fontSize: 12 }}>Xem chi tiết</Text></Pressable>}{!isSampleLink(project.url) && <PortfolioLink label={project.projectId ? "Demo" : "Xem chi tiết"} url={project.url} theme={theme} thumbnail={thumbnail} subtle />}{!isSampleLink(project.githubUrl) && <PortfolioLink label="GitHub" url={project.githubUrl} theme={theme} thumbnail={thumbnail} subtle />}</View>
+      {(!isSampleLink(project.url) || !isSampleLink(project.githubUrl)) && <View style={styles.meta}>{!isSampleLink(project.url) && <PortfolioLink label={project.projectId ? "Demo" : "Website"} url={project.url} theme={theme} thumbnail={thumbnail} subtle />}{!isSampleLink(project.githubUrl) && <PortfolioLink label="GitHub" url={project.githubUrl} theme={theme} thumbnail={thumbnail} subtle />}</View>}
       {(!!role || date) && <View style={[styles.meta, styles.bottomMeta]}>
         {!!role && <View style={styles.item}><HubIcon name="person" size={15} color={c.ink} /><Text style={styles.text}>{role}</Text></View>}
         {date && <View style={styles.item}><HubIcon name="calendar" size={15} color={c.ink} /><Text style={styles.text}>{date}</Text></View>}
