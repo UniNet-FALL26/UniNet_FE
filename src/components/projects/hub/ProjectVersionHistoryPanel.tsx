@@ -96,7 +96,7 @@ function Comparison({ projectId, version, onClose }: { projectId: string; versio
     </View>}
   </HubModal>;
 }
-function Attempts({ projectId, version, onClose }: { projectId: string; version: number | null; onClose: () => void }) {
+function LegacyDossiers({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const [page, setPage] = useState(1), [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<VerificationPage | null>(null), [error, setError] = useState('');
   useEffect(() => {
@@ -104,8 +104,8 @@ function Attempts({ projectId, version, onClose }: { projectId: string; version:
     projectVerificationService.history(projectId, page, controller.signal).then(value => { if (!controller.signal.aborted) setData(value); }).catch(cause => { if (!controller.signal.aborted) setError(errorText(cause)); });
     return () => controller.abort();
   }, [projectId, page, attempt]);
-  const rows = data?.verifications.filter(item => (item.projectVersion ?? null) === version) ?? [];
-  return <HubModal title={version == null ? 'Hồ sơ chưa xác định phiên bản' : `Các lần thẩm định ${versionLabel(version)}`} onClose={onClose} icon="document" compact>
+  const rows = data?.verifications.filter(item => item.projectVersion == null) ?? [];
+  return <HubModal title="Hồ sơ chưa xác định phiên bản" onClose={onClose} icon="document" compact>
     <View style={s.stack}>
       {!data && !error && <ActivityIndicator color={c.primary} />}
       {!!error && <><Text style={ui.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(n => n + 1)} /></>}
@@ -116,7 +116,7 @@ function Attempts({ projectId, version, onClose }: { projectId: string; version:
 export function ProjectVersionHistoryPanel({ projectId, canViewVerificationDossier = false }: { projectId: string; canViewVerificationDossier?: boolean }) {
   const [page, setPage] = useState(1), [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<ProjectVersionHistory | null>(null), [error, setError] = useState('');
-  const [selection, setSelection] = useState<number | null>(null), [attempts, setAttempts] = useState<number | null | undefined>(undefined);
+  const [selection, setSelection] = useState<number | null>(null), [showLegacy, setShowLegacy] = useState(false);
   useEffect(() => {
     const controller = new AbortController(); setData(null); setError('');
     projectHubService.versions(projectId, page, 20, controller.signal).then(value => {
@@ -136,18 +136,18 @@ export function ProjectVersionHistoryPanel({ projectId, canViewVerificationDossi
       {data.items.map(item => <View key={item.version} style={s.change}>
         <View style={s.row}><ProjectVersionBadge version={item.version} />{item.isCurrent && <Text style={s.caption}>Hiện tại</Text>}<View style={{ flex: 1 }} /><Status status={item.verificationStatus} /></View>
         {!!item.snapshotCapturedAt && <Text style={ui.muted}>Ngày lưu: {formatVerificationDate(item.snapshotCapturedAt)}</Text>}
-        <View style={s.row}>{typeof item.totalScore === 'number' && ['Verified', 'Failed'].includes(item.verificationStatus) && <Text style={s.strong}>{item.totalScore.toLocaleString('vi-VN')}/100 điểm</Text>}<Text style={ui.muted}>{item.verificationCount} lần thẩm định</Text></View>
+        {typeof item.totalScore === 'number' && ['Verified', 'Failed'].includes(item.verificationStatus) && <Text style={s.strong}>{item.totalScore.toLocaleString('vi-VN')}/100 điểm</Text>}
         {!!(item.verifiedAt || item.finalizedAt) && <Text style={ui.muted}>{item.verificationStatus === 'Verified' && item.verifiedAt ? 'Ngày đạt: ' : 'Hoàn tất: '}{formatVerificationDate(item.verificationStatus === 'Verified' ? item.verifiedAt ?? item.finalizedAt : item.finalizedAt)}</Text>}
         {item.projectVersionId === null && <Text style={ui.muted}>{item.isCurrent ? 'Chưa có bản chụp — có thể xem thông tin hiện tại.' : 'Không có bản chụp lịch sử.'}</Text>}
         <View style={s.row}><HubAction compact title="Xem phiên bản" icon="layers" disabled={!versionLabel(item.version) || (item.projectVersionId === null && !item.isCurrent)} onPress={() => router.push({ pathname: '/group/[id]/versions/[version]', params: { id: projectId, version: String(item.version), ...(item.projectVersionId ? { versionId: item.projectVersionId } : {}) } } as never)} />{(item.projectVersionId !== null || item.isCurrent) && <HubAction compact title={item.version > 1 ? "Xem thay đổi" : "Thông tin phiên bản"} onPress={() => setSelection(item.version)} />}
           {canViewVerificationDossier && !!item.verificationId && <HubAction compact title="Xem hồ sơ" icon="document" onPress={() => router.push({ pathname: '/group/verification-dossier/[id]', params: { id: item.verificationId! } })} />}
-          {canViewVerificationDossier && item.verificationCount > 1 && <HubAction compact title="Các lần thẩm định" variant="quiet" onPress={() => setAttempts(item.version)} />}</View>
+        </View>
       </View>)}
       <Pager page={page} pages={Math.ceil(data.totalVersions / data.pageSize)} onChange={setPage} />
-      {canViewVerificationDossier && data.legacyVerificationCount > 0 && <View style={s.change}><Text style={ui.muted}>Có {data.legacyVerificationCount} hồ sơ cũ chưa xác định phiên bản.</Text><HubAction compact title="Xem hồ sơ cũ" onPress={() => setAttempts(null)} /></View>}
+      {canViewVerificationDossier && data.legacyVerificationCount > 0 && <View style={s.change}><Text style={ui.muted}>Có {data.legacyVerificationCount} hồ sơ cũ chưa xác định phiên bản.</Text><HubAction compact title="Xem hồ sơ cũ" onPress={() => setShowLegacy(true)} /></View>}
     </>}
     {selection !== null && <Comparison key={selection} projectId={projectId} version={selection} onClose={() => setSelection(null)} />}
-    {canViewVerificationDossier && attempts !== undefined && <Attempts key={String(attempts)} projectId={projectId} version={attempts} onClose={() => setAttempts(undefined)} />}
+    {canViewVerificationDossier && showLegacy && <LegacyDossiers projectId={projectId} onClose={() => setShowLegacy(false)} />}
   </HubPanel>;
 }
 const s = StyleSheet.create({

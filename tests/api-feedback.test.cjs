@@ -97,6 +97,45 @@ test('cancelled requests and stale sessions never publish a success result', asy
   await assert.rejects(second.api.apiRequest('/profile/partner', { method: 'PUT' }));
   assert.equal(second.notices.filter(([type]) => type === 'success').length, 0);
 });
+test('password recovery uses public JSON requests with exact payloads and accepts empty successful responses', async () => {
+  const calls = [];
+  const session = { generation: 'old', accessToken: 'fixture-access' };
+  const { api, notices } = apiHarness(async (url, options) => {
+    calls.push({ url, headers: new Headers(options.headers), method: options.method, body: JSON.parse(options.body) });
+    return calls.length === 1 ? new Response(null, { status: 204 }) : new Response('', { status: 200 });
+  }, () => session);
+  const { authService } = moduleAt('src/services/auth.service.ts', {
+    require: id => {
+      if (id.endsWith('/api')) return api;
+      if (id.endsWith('/storage')) return { tokenStorage: { getSession: () => session } };
+      if (id.endsWith('/device') || id.endsWith('/messaging.service')) return {};
+      throw new Error('Unexpected import ' + id);
+    },
+  });
+  await authService.forgotPassword({ email: 'student@example.test' });
+  const reset = { token: 'encoded+token/=', newPassword: ' pass123 ', confirmPassword: ' pass123 ' };
+  await authService.resetPassword(reset);
+  assert.deepEqual(calls.map(({ url, method, body }) => ({ url, method, body })), [
+    { url: 'https://fixture.test/api/auth/forgot-password', method: 'POST', body: { email: 'student@example.test' } },
+    { url: 'https://fixture.test/api/auth/reset-password', method: 'POST', body: reset },
+  ]);
+  for (const call of calls) {
+    assert.equal(call.headers.get('Content-Type'), 'application/json');
+    assert.equal(call.headers.has('Authorization'), false);
+  }
+  assert.equal(notices.length, 0);
+});
+test('invalid recovery tokens do not refresh an unrelated session or report success', async () => {
+  const calls = [];
+  const { api, notices } = apiHarness(async url => {
+    calls.push(url);
+    return new Response(JSON.stringify({ code: 'INVALID_RESET_TOKEN' }), { status: 401 });
+  }, () => ({ generation: 'old', accessToken: 'fixture-access', refreshToken: 'fixture-refresh' }));
+  await assert.rejects(api.apiRequest('/auth/reset-password', { method: 'POST', feedback: false }), error =>
+    error.code === 'INVALID_RESET_TOKEN' && /Liên kết đặt lại mật khẩu/.test(error.message));
+  assert.deepEqual(calls, ['https://fixture.test/api/auth/reset-password']);
+  assert.equal(notices.length, 0);
+});
 test('existing project error translation retains concrete business limits', async () => {
   const { api } = apiHarness(async () => new Response(JSON.stringify({ code: 'PROJECT_LIMIT_REACHED', message: 'You may lead a maximum of 3 ongoing projects.' }), { status: 400 }));
   await assert.rejects(api.apiRequest('/projects', { method: 'POST' }), error => /tối đa 3 dự án/.test(error.message));

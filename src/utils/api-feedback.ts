@@ -4,6 +4,10 @@ const codeMessages: Record<string, string> = {
   INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không chính xác.',
   INVALID_PASSWORD: 'Mật khẩu phải có từ 8 đến 1024 ký tự, gồm ít nhất một chữ cái và một chữ số.',
   PASSWORD_MISMATCH: 'Mật khẩu nhập lại không khớp.',
+  INVALID_RESET_TOKEN: 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng gửi yêu cầu mới.',
+  RESET_TOKEN_EXPIRED: 'Liên kết đặt lại mật khẩu đã hết hạn. Vui lòng gửi yêu cầu mới.',
+  INVALID_PASSWORD_RESET_TOKEN: 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng gửi yêu cầu mới.',
+  PASSWORD_RESET_TOKEN_EXPIRED: 'Liên kết đặt lại mật khẩu đã hết hạn. Vui lòng gửi yêu cầu mới.',
   LOCAL_PASSWORD_UNAVAILABLE: 'Tài khoản này không thể đổi mật khẩu UniNet.',
   PASSWORD_CHANGE_CONFLICT: 'Thông tin đăng nhập đã thay đổi. Vui lòng đăng nhập lại rồi thử lại.',
   EMAIL_ALREADY_EXISTS: 'Email này đã được sử dụng. Vui lòng dùng email khác.',
@@ -69,6 +73,7 @@ export function apiErrorMessage(path: string, status: number | undefined, value:
   if (message) return message;
   const code = typeof body.code === 'string' ? body.code : typeof nested.code === 'string' ? nested.code : undefined;
   if (code && codeMessages[code]) return codeMessages[code];
+  if ([401, 410].includes(status ?? 0) && path.split('?')[0] === '/auth/reset-password') return 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng gửi yêu cầu mới.';
   if (status === 401) return path.split('?')[0] === '/auth/login' ? 'Email hoặc mật khẩu không chính xác.' : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return `Bạn không có quyền thực hiện thao tác với ${subject(path)}.`;
   if (status === 404) return `Không tìm thấy ${subject(path)}. Nội dung có thể đã bị xóa hoặc không còn truy cập được.`;

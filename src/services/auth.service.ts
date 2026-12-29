@@ -1,5 +1,5 @@
 import { apiRequest, ApiError, refreshSession } from '@/services/api';
-import type { AuthAccount, LoginRequest, LoginResponse, RegisterPartnerRequest, RegisterStudentRequest } from '@/types/auth';
+import type { AuthAccount, ForgotPasswordRequest, LoginRequest, LoginResponse, RegisterPartnerRequest, RegisterStudentRequest, ResetPasswordRequest } from '@/types/auth';
 import { tokenStorage } from '@/utils/storage';
 import { chatDeviceId } from '@/messaging/device';
 import { messagingService } from './messaging.service';
@@ -11,6 +11,10 @@ type ChangePasswordRequest = {
 };
 
 export const authService = {
+  forgotPassword: (request: ForgotPasswordRequest, signal?: AbortSignal) =>
+    apiRequest<void>('/auth/forgot-password', { method: 'POST', body: JSON.stringify(request), feedback: false, signal }),
+  resetPassword: (request: ResetPasswordRequest, signal?: AbortSignal) =>
+    apiRequest<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify(request), feedback: false, signal }),
   changePassword: async (request: ChangePasswordRequest) => {
     const session = tokenStorage.getSession();
     if (!session) throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401);
