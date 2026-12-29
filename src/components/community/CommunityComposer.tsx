@@ -43,7 +43,6 @@ export function CommunityComposer({
   const [selectedFiles, setSelectedFiles] = useState<any[]>([]);
 
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const controller = useRef<AbortController | null>(null);
@@ -98,7 +97,6 @@ export function CommunityComposer({
   }
 
   function start() {
-    setNotice("");
     setError("");
     setOpen(true);
   }
@@ -195,41 +193,6 @@ export function CommunityComposer({
     }
   }
 
-  const actions = [
-    {
-      label: "Ảnh/Video",
-      icon: { ios: "photo.fill", android: "image", web: "image" },
-      tint: "#10B981",
-      bgColor: "#ECFDF5",
-      onPress: attach,
-    },
-    // {
-    //   label: "Tài liệu",
-    //   icon: {
-    //     ios: "doc.text.fill",
-    //     android: "description",
-    //     web: "description",
-    //   },
-    //   tint: "#3B82F6",
-    //   bgColor: "#EFF6FF",
-    //   onPress: () => router.push("/(tabs)/documents"),
-    // },
-    {
-      label: "Khảo sát",
-      icon: { ios: "chart.bar.fill", android: "bar_chart", web: "bar_chart" },
-      tint: "#F59E0B",
-      bgColor: "#FEF3C7",
-      onPress: () => setNotice("Tính năng tạo khảo sát sẽ sớm có mặt."),
-    },
-    // {
-    //   label: "Sự kiện",
-    //   icon: { ios: "calendar", android: "event", web: "event" },
-    //   tint: "#8B5CF6",
-    //   bgColor: "#F5F3FF",
-    //   onPress: () => router.push("/(tabs)/events"),
-    // },
-  ] as const;
-
   return (
     <View
       testID="community-composer"
@@ -266,40 +229,19 @@ export function CommunityComposer({
             Bạn đang nghĩ gì? Chia sẻ với cộng đồng UniNet...
           </Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ảnh/Video"
+          onPress={attach}
+          style={({ pressed }) => [s.mediaButton, pressed && s.pressed]}
+        >
+          <SymbolView
+            name={{ ios: "photo.fill", android: "image", web: "image" }}
+            size={22}
+            tintColor="#10B981"
+          />
+        </Pressable>
       </View>
-
-      <View style={s.dividerLine} />
-
-      <View style={s.actions}>
-        {actions.map((action) => (
-          <Pressable
-            key={action.label}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-            onPress={action.onPress}
-            style={({ pressed }) => [s.actionBtnItem, pressed && s.pressed]}
-          >
-            <View
-              style={[s.actionIconBadge, { backgroundColor: action.bgColor }]}
-            >
-              <SymbolView
-                name={action.icon}
-                size={width < 380 ? 16 : 19}
-                tintColor={action.tint}
-              />
-            </View>
-            <Text style={[s.label, width < 380 && s.smallLabel]}>
-              {action.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {!!notice && (
-        <Text accessibilityLiveRegion="polite" style={s.notice}>
-          {notice}
-        </Text>
-      )}
 
       {/* Modal Tạo Bài Viết */}
       <Modal
@@ -486,6 +428,7 @@ const s = StyleSheet.create({
 
   prompt: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
     borderRadius: 22,
     backgroundColor: "#F9FAFB",
@@ -496,44 +439,19 @@ const s = StyleSheet.create({
   },
   placeholder: { color: "#6B7280", fontSize: 14, fontWeight: "500" },
 
-  dividerLine: {
-    height: 1,
-    backgroundColor: "#F3F4F6",
-    marginTop: 8,
-    marginBottom: 4,
-  },
-
-  actions: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 4,
-  },
-  actionBtnItem: {
-    flex: 1,
-    minHeight: 32,
+  mediaButton: {
+    minWidth: 44,
+    minHeight: 44,
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    borderRadius: 8,
-    paddingVertical: 2,
+    gap: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: "#ECFDF5",
   },
-  actionIconBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  label: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  smallLabel: { fontSize: 11 },
   pressed: { opacity: 0.7 },
-  notice: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 8,
-  },
 
   overlay: {
     flex: 1,
