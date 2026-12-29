@@ -188,7 +188,9 @@ async function requestJson<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const original = tokenStorage.getSession();
+  // Password recovery is authenticated by the email reset token, not the current session.
+  const passwordRecovery = /^\/auth\/(?:forgot-password|reset-password)$/.test(path.split("?")[0]);
+  const original = passwordRecovery ? null : tokenStorage.getSession();
   const headers = new Headers(options.headers);
   if (
     !headers.has("Content-Type") &&
@@ -237,6 +239,10 @@ async function requestJson<T>(
   assertCurrentSession();
   if (!response.ok) throw await responseError(response, path, options.method);
   if (response.status === 204) return undefined as T;
+  if (passwordRecovery) {
+    const body = await response.text();
+    return (body.trim() ? JSON.parse(body) : undefined) as T;
+  }
   const result = (await response.json()) as T;
   assertCurrentSession();
   return result;

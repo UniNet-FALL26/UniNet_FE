@@ -79,9 +79,10 @@ const result = { status: 1, finalizedAt: '2026-12-28T02:00:00Z', reports };
       });
       await page.goto(origin + '/group/version-project?tab=versions', { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Xem thay đổi', exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Các lần thẩm định', exact: true }).count(), 0);
+      assert.equal(await page.getByText(/^\d+ lần thẩm định$/).count(), 0);
       if (!member) {
         assert.equal(await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).count(), 0);
-        assert.equal(await page.getByRole('button', { name: 'Các lần thẩm định', exact: true }).count(), 0);
         assert.equal(await page.getByRole('button', { name: 'Xem hồ sơ cũ', exact: true }).count(), 0);
       }
       await page.getByRole('button', { name: 'Xem thay đổi', exact: true }).click();

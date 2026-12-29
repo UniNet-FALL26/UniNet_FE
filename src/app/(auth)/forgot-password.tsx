@@ -1,21 +1,59 @@
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { AuthScreen, authStyles } from '@/components/auth/AuthScreen';
+import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { TextLink } from '@/components/ui/TextLink';
+import { authService } from '@/services/auth.service';
+import { ApiError } from '@/services/api';
 import { validEmail, normalizeEmail } from '@/utils/validation';
-import { colors } from '@/constants/colors';
 
 export default function ForgotPasswordScreen() {
-  const [email, setEmail] = useState(''); const [error, setError] = useState('');
-  return <AuthScreen compact title="Quên mật khẩu?" subtitle="Nhập email đã đăng ký. UniNet sẽ gửi hướng dẫn đặt lại mật khẩu cho bạn.">
-    <View style={styles.icon}><Text style={styles.iconText}>✉</Text></View>
-    <View style={authStyles.form}><Input label="Email" placeholder="example@gmail.com" value={email} onChangeText={value => { setEmail(value); setError(''); }} keyboardType="email-address" autoCapitalize="none" error={error} />
-      <Button title="Gửi hướng dẫn" onPress={() => validEmail(email) ? router.push({ pathname: '/(auth)/email-sent', params: { email: normalizeEmail(email) } }) : setError('Email không đúng định dạng.')} />
+  const { token } = useLocalSearchParams<{ token?: string }>();
+  // Email links can target the previously configured /forgot-password route.
+  if (token !== undefined) return <ResetPasswordForm token={token} />;
+  return <ForgotPasswordForm />;
+}
+
+function ForgotPasswordForm() {
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const submit = async () => {
+    if (request.current) return;
+    setServerError('');
+    if (!validEmail(email)) {
+      setError(email.trim() ? 'Email không đúng định dạng.' : 'Vui lòng nhập email.');
+      return;
+    }
+    setError('');
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    try {
+      await authService.forgotPassword({ email: normalizeEmail(email) }, controller.signal);
+      if (!controller.signal.aborted) router.replace('/(auth)/email-sent');
+    } catch (cause) {
+      if (!controller.signal.aborted) setServerError(cause instanceof ApiError ? cause.message : 'Không thể gửi yêu cầu. Vui lòng thử lại.');
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  };
+  const back = () => { if (!request.current) router.replace('/(auth)/login'); };
+
+  return <AuthScreen compact title="Quên mật khẩu?" subtitle="Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu." onBack={back}>
+    <View style={authStyles.form}>
+      <Input appearance="auth" leftIcon="email" label="Email" placeholder="example@gmail.com" value={email} onChangeText={value => { setEmail(value); setError(''); setServerError(''); }} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" editable={!loading} error={error} />
+      {!!serverError && <Text accessibilityRole="alert" style={authStyles.serverError}>{serverError}</Text>}
+      <Button title={loading ? 'Đang gửi yêu cầu...' : 'Gửi liên kết đặt lại mật khẩu'} loading={loading} onPress={() => void submit()} />
+      <TextLink title="Quay lại đăng nhập" onPress={back} style={authStyles.center} />
     </View>
-    <TextLink title="← Quay lại đăng nhập" onPress={() => router.replace('/(auth)/login')} style={authStyles.center} containerStyle={styles.back} />
   </AuthScreen>;
 }
-const styles = StyleSheet.create({ icon: { width: 100, height: 100, borderRadius: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight, alignSelf: 'center', marginTop: 80 }, iconText: { color: colors.primary, fontSize: 44 }, back: { marginTop: 90 } });

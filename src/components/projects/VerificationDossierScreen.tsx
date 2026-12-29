@@ -233,7 +233,7 @@ export function VerificationDossierScreen() {
             </View>
           </DossierCard>
 
-          <DossierCard title="Lịch hẹn và chuyên viên" icon="calendar">
+          <DossierCard title="Lịch hẹn với thẩm định viên" icon="calendar">
             <View style={ds.scheduleBox}>
               <Text style={ds.heading}>Thời gian thẩm định dự kiến</Text>
               <Text style={ds.body}>
@@ -257,7 +257,7 @@ export function VerificationDossierScreen() {
             <View style={ds.meetingBox}>
               <Text style={ds.body}>
                 {detail.meetingEndAt
-                  ? `Buổi xác minh kết thúc: ${date(detail.meetingEndAt)}`
+                  ? `Thời gian kết thúc thẩm định thực tế: ${date(detail.meetingEndAt)}`
                   : detail.meetingStartAt
                     ? `Buổi xác minh bắt đầu: ${date(detail.meetingStartAt)}`
                     : activeAssignment

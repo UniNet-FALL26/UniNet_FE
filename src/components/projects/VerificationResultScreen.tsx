@@ -100,6 +100,5 @@ function ResultContent({ id, assignmentId, viewer }: { id: string; assignmentId?
       </DossierCard>
     ))}
 
-    {status === 2 && <Text style={ds.small}>Việc đăng ký lại và chi phí áp dụng phụ thuộc chính sách của hệ thống. Vui lòng liên hệ hỗ trợ để được hướng dẫn.</Text>}
   </DossierLayout>;
 }
