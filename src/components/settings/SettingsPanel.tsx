@@ -1,3 +1,4 @@
+import { ProfileShareDialog } from "@/components/profile/ProfileShareDialog";
 import { DetailNavigation } from "@/components/navigation/DetailNavigation";
 import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import { PartnerAccountModal } from "@/components/settings/PartnerAccountModal";
@@ -54,7 +55,7 @@ export function SettingsPanel({
     error: logoutError,
     clearError,
   } = useAuth();
-  const [dialog, setDialog] = useState<"account" | "password" | null>(null);
+  const [dialog, setDialog] = useState<"account" | "password" | "share" | null>(null);
   const params = useLocalSearchParams<{ account?: string }>();
   const navigation =
     useNavigation<NavigationProp<{ settings: { account?: string } }>>();
@@ -289,6 +290,15 @@ export function SettingsPanel({
                     disabled={busy}
                     onPress={() => setDialog("password")}
                   />
+                  {student && (
+                    <SettingsRow
+                      title="Chia sẻ hồ sơ"
+                      description="Chia sẻ liên kết hoặc mã QR hồ sơ của bạn."
+                      name={{ ios: "square.and.arrow.up", android: "share", web: "share" }}
+                      disabled={busy || !isAuthenticated || !account?.profile?.id}
+                      onPress={() => setDialog("share")}
+                    />
+                  )}
                   {/* <SettingsRow
                     title="Lịch sử giao dịch"
                     description="Xem chi tiết các giao dịch và thanh toán."
@@ -404,6 +414,14 @@ export function SettingsPanel({
           </View>
         )}
       </ScrollView>
+      {dialog === "share" && student && isAuthenticated && account?.profile?.id && (
+        <ProfileShareDialog
+          key={account.profile.id}
+          profileId={account.profile.id}
+          fullName={account.profile.fullName || name}
+          onClose={closeDialog}
+        />
+      )}
       {dialog === "password" && account && isAuthenticated && (
         <ChangePasswordModal key={account.id} onClose={closeDialog} />
       )}

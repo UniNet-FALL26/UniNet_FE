@@ -53,18 +53,20 @@ const origin = process.env.PROFILE_TEST_ORIGIN || 'http://localhost:8081';
     await page.waitForURL(url => !url.pathname.includes('/login'));
     await page.goto(origin + '/(tabs)/profile');
     const header = page.getByTestId('student-profile-header');
-    const share = header.getByRole('button', { name: 'Chia sẻ hồ sơ', exact: true });
+    const share = page.getByRole('button', { name: 'Chia sẻ hồ sơ', exact: true });
     await share.waitFor().catch(async error => {
       console.error('Profile page:', page.url(), (await page.locator('body').innerText()).slice(0, 1800), errors);
       throw error;
     });
-    const friends = header.getByRole('tab', { name: 'Bạn bè', exact: true });
-    assert.ok((await share.boundingBox()).x >= (await friends.boundingBox()).x + (await friends.boundingBox()).width);
+    assert.equal(await header.getByRole('button', { name: 'Chia sẻ hồ sơ', exact: true }).count(), 0);
+    const password = page.getByRole('button', { name: 'Đổi mật khẩu', exact: true });
+    assert.ok((await share.boundingBox()).y >= (await password.boundingBox()).y + (await password.boundingBox()).height);
     assert.equal(await header.getByRole('tab').count(), 5);
     fs.mkdirSync('dist/profile-sharing', { recursive: true });
     const expected = origin + '/profile/view/' + data.profile.id;
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page.goto(origin + (width >= 1200 ? '/(tabs)/profile' : '/settings'));
       await share.scrollIntoViewIfNeeded();
       await share.click();
       const dialog = page.getByRole('dialog', { name: 'Chia sẻ hồ sơ', exact: true });
