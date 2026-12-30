@@ -6,7 +6,7 @@ import { projectHubService } from '@/services/project-hub.service';
 import { projectVerificationService } from '@/services/project-verification.service';
 import type { JsonValue, ProjectVersionComparison, ProjectVersionHistory, ProjectVersionItem } from '@/types/project-hub';
 import type { VerificationPage } from '@/types/project-verification';
-import { versionLabel, versionStatusLabels } from '@/utils/project-versions';
+import { versionLabel, versionStatusLabels, visibleVersionChanges } from '@/utils/project-versions';
 import { versionTimestampLabel } from '@/utils/project-version-dates';
 import { formatVerificationDate } from '@/components/profile/PortfolioProjectDetails';
 import { ProjectDossier } from '@/components/assessor/AssignmentDetailContent';
@@ -18,7 +18,7 @@ const fields: Record<string, string> = {
   title: 'Tên dự án', description: 'Giới thiệu', projectField: 'Lĩnh vực', specialization: 'Chuyên ngành',
   technologies: 'Công nghệ', 'details.description': 'Mô tả chi tiết', 'details.features': 'Tính năng',
   'details.results': 'Kết quả dự án', 'details.documents': 'Tài liệu', 'details.media': 'Hình ảnh / video',
-  'details.links': 'Liên kết', 'details.startDate': 'Ngày bắt đầu', 'details.actualEndDate': 'Ngày kết thúc',
+  'details.links': 'Liên kết',
   members: 'Thành viên', leaderId: 'Trưởng dự án', externalDetails: 'Dự án ngoài',
   name: 'Tên', fileName: 'Tên tệp', label: 'Tên liên kết', url: 'Liên kết', role: 'Vai trò', userId: 'Thành viên',
   fullName: 'Họ tên', status: 'Trạng thái', type: 'Loại', problem: 'Vấn đề', solution: 'Giải pháp',
@@ -75,6 +75,7 @@ function Comparison({ projectId, version, onClose }: { projectId: string; versio
     return () => controller.abort();
   }, [projectId, version, attempt]);
   const names = Object.fromEntries((data?.project.members ?? []).map(member => [member.userId, member.fullName || member.nickname || member.userId]));
+  const changes = visibleVersionChanges(data?.changes ?? []);
   return <HubModal title={`Nội dung phiên bản ${versionLabel(version)}`} icon="layers" onClose={onClose} compact>
     {!data && !error && <ActivityIndicator color={c.primary} />}
     {!!error && <View style={s.stack}><Text style={ui.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => setAttempt(n => n + 1)} /></View>}
@@ -87,9 +88,9 @@ function Comparison({ projectId, version, onClose }: { projectId: string; versio
           <View style={[s.diff, { backgroundColor: '#ECFDF3' }]}><Text style={[s.strong, { color: '#166534' }]}>{data.previousVersion == null ? 'Phiên bản' : 'Sau ·'} {versionLabel(version)}</Text><Text style={ui.muted}>{versionTimestampLabel(data.currentUpdatedAt, data.capturedAt)}</Text></View>
         </View>
         {data.previousVersion != null && data.comparisonAvailable === false && <Text style={ui.muted}>Không còn bản chụp phiên bản trước nên không thể đối chiếu thay đổi. Bạn vẫn có thể xem nội dung phiên bản này.</Text>}
-        {data.comparisonAvailable !== false && !data.changes.length && <Text style={ui.muted}>{data.previousVersion == null ? 'Chưa có phiên bản trước để so sánh.' : 'Không phát hiện khác biệt trong các trường được so sánh.'}</Text>}
-        {data.comparisonAvailable !== false && data.previousVersion != null && <Text style={ui.muted}>{data.changes.length} trường thay đổi</Text>}
-        {data.comparisonAvailable !== false && data.previousVersion != null && data.changes.map((change, index) => <View key={index} style={s.change}><Text style={s.strong}>{fields[change.field] ?? change.field}</Text><View style={{ flexDirection: compact ? 'column' : 'row', gap: 10 }}>
+        {data.comparisonAvailable !== false && !changes.length && <Text style={ui.muted}>{data.previousVersion == null ? 'Chưa có phiên bản trước để so sánh.' : 'Không phát hiện khác biệt trong các trường được so sánh.'}</Text>}
+        {data.comparisonAvailable !== false && data.previousVersion != null && <Text style={ui.muted}>{changes.length} trường thay đổi</Text>}
+        {data.comparisonAvailable !== false && data.previousVersion != null && changes.map((change, index) => <View key={index} style={s.change}><Text style={s.strong}>{fields[change.field] ?? change.field}</Text><View style={{ flexDirection: compact ? 'column' : 'row', gap: 10 }}>
           <View style={[s.diff, { backgroundColor: '#FFF5F5' }]}><Text style={[s.caption, { color: '#B91C1C' }]}>Trước</Text><DataValue value={change.before} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.before.filter(item => !(change.after as JsonValue[]).includes(item)).length > 0 && change.before.every(item => typeof item === 'string') && <Text style={{ color: '#B91C1C', fontSize: 12 }}>Đã bỏ: {change.before.filter(item => !(change.after as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
           <View style={[s.diff, { backgroundColor: '#ECFDF3' }]}><Text style={[s.caption, { color: '#166534' }]}>Sau</Text><DataValue value={change.after} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.after.every(item => typeof item === 'string') && change.after.some(item => !(change.before as JsonValue[]).includes(item)) && <Text style={{ color: '#166534', fontSize: 12 }}>Đã thêm: {change.after.filter(item => !(change.before as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
         </View></View>)}</>}

@@ -8,6 +8,18 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/project-version
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText, { exports: exportsObject });
 const { versionLabel, matchesVersion, currentVerification, currentVersionStatus, isVerifiedPortfolioProject } = exportsObject;
+test('version comparison excludes system-managed start/end dates without changing other changes or API data', () => {
+  const start = { field: 'details.startDate', before: '2026-12-20', after: '2026-12-01' };
+  const end = { field: 'details.actualEndDate', before: null, after: '2026-12-30' };
+  const title = { field: 'title', before: 'Old', after: 'New' };
+  const documents = { field: 'details.documents', before: [], after: [{ name: 'Report', uploadedAt: '2026-12-30' }] };
+  const changes = Object.freeze([start, title, end, documents]);
+  const visible = exportsObject.visibleVersionChanges(changes);
+  assert.deepEqual(Array.from(visible), [title, documents]);
+  assert.equal(changes.length, 4);
+  assert.equal(exportsObject.visibleVersionChanges([start, end]).length, 0);
+  assert.equal(exportsObject.visibleVersionChanges([]).length, 0);
+});
 test('version labels never infer legacy version or accept invalid version numbers', () => {
   assert.equal(versionLabel(1), 'v1.0');
   assert.equal(versionLabel(2), 'v2.0');

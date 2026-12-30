@@ -1,8 +1,12 @@
-import type { HubProject, ProjectVersionItem, ProjectVersionDetail, ProjectVersionView } from '@/types/project-hub';
+import type { HubProject, ProjectVersionItem, ProjectVersionDetail, ProjectVersionView, ProjectVersionChange } from '@/types/project-hub';
 import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
 
 export function versionLabel(version?: number | null): string | null {
   return typeof version === 'number' && Number.isInteger(version) && version > 0 ? `v${version}.0` : null;
+}
+/** Project start/end dates are system-managed, not student version edits. */
+export function visibleVersionChanges(changes: readonly ProjectVersionChange[]) {
+  return changes.filter(change => change.field !== 'details.startDate' && change.field !== 'details.actualEndDate');
 }
 export function matchesVersion(version?: number | null, assessedVersion?: number | null): boolean {
   return !!versionLabel(version) && version === assessedVersion;
