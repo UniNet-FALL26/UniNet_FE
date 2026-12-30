@@ -9,11 +9,10 @@ import { authService } from '@/services/auth.service';
 import { ApiError } from '@/services/api';
 import { toast } from '@/store/toast.store';
 import { tokenStorage } from '@/utils/storage';
+import { validResetToken } from '@/utils/password-reset-link';
+import { passwordRecoveryErrorMessage, recoveryInvalidLink as invalidLink, recoveryMismatch, recoveryPasswordRule as passwordRule } from '@/utils/api-feedback';
 
-const passwordRule = 'Mật khẩu mới cần từ 8 đến 1024 ký tự, gồm ít nhất một chữ cái và một chữ số.';
-const invalidLink = 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng gửi yêu cầu mới.';
-
-export function ResetPasswordForm({ token }: { token?: string | string[] }) {
+export function ResetPasswordForm({ token, onClear, onInvalid }: { token?: string; onClear: () => void; onInvalid: () => void }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [visible, setVisible] = useState(false);
@@ -21,16 +20,22 @@ export function ResetPasswordForm({ token }: { token?: string | string[] }) {
   const [errors, setErrors] = useState<{ password?: string; confirmation?: string }>({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const validToken = typeof token === 'string' && token.trim().length > 0;
-  const restart = () => { if (!request.current) router.replace('/(auth)/forgot-password'); };
+  const validToken = validResetToken(token) && !blocked;
+  const leave = (destination: '/(auth)/forgot-password' | '/(auth)/login') => {
+    if (request.current) return;
+    onClear();
+    router.replace(destination);
+  };
+  const restart = () => leave('/(auth)/forgot-password');
 
   const submit = async () => {
     if (typeof token !== 'string' || !validToken || request.current) return;
     const next = {
       password: !password ? 'Vui lòng nhập mật khẩu mới.' : password.length < 8 || password.length > 1024 || !/\p{L}/u.test(password) || !/\p{Nd}/u.test(password) ? passwordRule : undefined,
-      confirmation: !confirmation ? 'Vui lòng nhập lại mật khẩu mới.' : confirmation !== password ? 'Mật khẩu nhập lại không khớp.' : undefined,
+      confirmation: !confirmation ? 'Vui lòng nhập lại mật khẩu mới.' : confirmation !== password ? recoveryMismatch : undefined,
     };
     setErrors(next);
     setServerError('');
@@ -38,17 +43,27 @@ export function ResetPasswordForm({ token }: { token?: string | string[] }) {
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
-    const session = tokenStorage.getSession();
     try {
       await authService.resetPassword({ token, newPassword: password, confirmPassword: confirmation }, controller.signal);
       if (controller.signal.aborted) return;
       // Return to sign-in rather than retaining any previous local login.
-      const active = tokenStorage.getSession();
-      if (active && active.generation === session?.generation) await tokenStorage.clear(active);
-      toast.success('Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới.');
+      // Also invalidate a session that is still hydrating, even if it was not
+      // available when the request started.
+      await tokenStorage.clear();
+      if (controller.signal.aborted) return;
+      onClear();
+      toast.success('Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.');
       router.replace('/(auth)/login');
     } catch (cause) {
-      if (!controller.signal.aborted) setServerError(cause instanceof ApiError ? cause.message : 'Không thể đặt lại mật khẩu. Vui lòng thử lại.');
+      if (!controller.signal.aborted) {
+        const message = cause instanceof ApiError ? passwordRecoveryErrorMessage(cause.status, cause.code) : passwordRecoveryErrorMessage();
+        if (message === invalidLink) {
+          setBlocked(true);
+          onInvalid();
+          setPassword(''); setConfirmation('');
+        }
+        setServerError(message);
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setLoading(false);
@@ -64,7 +79,7 @@ export function ResetPasswordForm({ token }: { token?: string | string[] }) {
         <Button title={loading ? 'Đang đặt lại mật khẩu...' : 'Đặt lại mật khẩu'} loading={loading} onPress={() => void submit()} />
       </>}
       <TextLink title="Yêu cầu liên kết mới" onPress={restart} style={authStyles.center} />
-      <TextLink title="Quay lại đăng nhập" onPress={() => { if (!request.current) router.replace('/(auth)/login'); }} style={authStyles.center} />
+      <TextLink title="Quay lại đăng nhập" onPress={() => leave('/(auth)/login')} style={authStyles.center} />
     </View>
   </AuthScreen>;
 }

@@ -102,7 +102,7 @@ test('password recovery uses public JSON requests with exact payloads and accept
   const session = { generation: 'old', accessToken: 'fixture-access' };
   const { api, notices } = apiHarness(async (url, options) => {
     calls.push({ url, headers: new Headers(options.headers), method: options.method, body: JSON.parse(options.body) });
-    return calls.length === 1 ? new Response(null, { status: 204 }) : new Response('', { status: 200 });
+    return calls.length === 1 ? new Response(JSON.stringify({ message: 'If the account is eligible, a password reset email will be sent.' }), { status: 202 }) : new Response(null, { status: 204 });
   }, () => session);
   const { authService } = moduleAt('src/services/auth.service.ts', {
     require: id => {
