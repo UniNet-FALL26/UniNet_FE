@@ -1,4 +1,17 @@
 type Body = Record<string, unknown>;
+export const recoveryInvalidLink = 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.';
+export const recoveryPasswordRule = 'Mật khẩu cần có từ 8 đến 1024 ký tự, bao gồm ít nhất một chữ cái và một chữ số.';
+export const recoveryMismatch = 'Mật khẩu xác nhận không khớp.';
+
+export function passwordRecoveryErrorMessage(status?: number, code?: string, reset = true): string {
+  if (status === 429) return 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau.';
+  if (status === 503 || code === 'PASSWORD_RESET_UNAVAILABLE') return 'Chức năng đặt lại mật khẩu tạm thời không khả dụng. Vui lòng thử lại sau.';
+  if (code === 'INVALID_PASSWORD') return recoveryPasswordRule;
+  if (code === 'PASSWORD_MISMATCH') return recoveryMismatch;
+  if (reset && (['INVALID_PASSWORD_RESET_TOKEN', 'INVALID_RESET_TOKEN', 'RESET_TOKEN_EXPIRED', 'PASSWORD_RESET_TOKEN_EXPIRED', 'RESET_TOKEN_USED', 'PASSWORD_RESET_TOKEN_USED'].includes(code ?? '') || [401, 410].includes(status ?? 0))) return recoveryInvalidLink;
+  if (status === undefined) return 'Không thể kết nối đến hệ thống. Vui lòng thử lại.';
+  return reset ? 'Không thể đặt lại mật khẩu. Vui lòng thử lại.' : 'Không thể gửi yêu cầu. Vui lòng thử lại.';
+}
 const record = (value: unknown): Body => value && typeof value === 'object' && !Array.isArray(value) ? value as Body : {};
 const codeMessages: Record<string, string> = {
   INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không chính xác.',
@@ -64,6 +77,11 @@ function subject(path: string) {
 }
 export function apiErrorMessage(path: string, status: number | undefined, value: unknown): string {
   const body = record(value), nested = record(body.error);
+  const recoveryPath = path.split('?')[0];
+  if (recoveryPath === '/auth/reset-password' || recoveryPath === '/auth/forgot-password') {
+    const code = typeof body.code === 'string' ? body.code : typeof nested.code === 'string' ? nested.code : undefined;
+    return passwordRecoveryErrorMessage(status, code, recoveryPath === '/auth/reset-password');
+  }
   const messages = Object.entries(record(body.errors)).flatMap(([field, errors]) => {
     const label = fieldNames[field.split('.').pop() || field] || 'Thông tin đã nhập';
     return (Array.isArray(errors) ? errors : [errors]).map(error => readableApiMessage(error) || (typeof error === 'string' && /required|empty/i.test(error) ? `${label} không được để trống.` : `${label} không hợp lệ. Vui lòng kiểm tra lại.`));
@@ -73,7 +91,6 @@ export function apiErrorMessage(path: string, status: number | undefined, value:
   if (message) return message;
   const code = typeof body.code === 'string' ? body.code : typeof nested.code === 'string' ? nested.code : undefined;
   if (code && codeMessages[code]) return codeMessages[code];
-  if ([401, 410].includes(status ?? 0) && path.split('?')[0] === '/auth/reset-password') return 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng gửi yêu cầu mới.';
   if (status === 401) return path.split('?')[0] === '/auth/login' ? 'Email hoặc mật khẩu không chính xác.' : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return `Bạn không có quyền thực hiện thao tác với ${subject(path)}.`;
   if (status === 404) return `Không tìm thấy ${subject(path)}. Nội dung có thể đã bị xóa hoặc không còn truy cập được.`;

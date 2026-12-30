@@ -4,6 +4,10 @@
   "outputDirectory": "dist",
   "framework": null,
   "cleanUrls": true,
+  "headers": [
+    { "source": "/forgot-password", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] },
+    { "source": "/reset-password", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] }
+  ],
   "rewrites": [
     {
       "source": "/:path*",

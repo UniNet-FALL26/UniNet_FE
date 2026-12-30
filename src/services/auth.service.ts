@@ -12,9 +12,9 @@ type ChangePasswordRequest = {
 
 export const authService = {
   forgotPassword: (request: ForgotPasswordRequest, signal?: AbortSignal) =>
-    apiRequest<void>('/auth/forgot-password', { method: 'POST', body: JSON.stringify(request), feedback: false, signal }),
+    apiRequest<void>('/auth/forgot-password', { method: 'POST', body: JSON.stringify(request), feedback: false, credentials: 'omit', signal }),
   resetPassword: (request: ResetPasswordRequest, signal?: AbortSignal) =>
-    apiRequest<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify(request), feedback: false, signal }),
+    apiRequest<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify(request), feedback: false, credentials: 'omit', signal }),
   changePassword: async (request: ChangePasswordRequest) => {
     const session = tokenStorage.getSession();
     if (!session) throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401);
