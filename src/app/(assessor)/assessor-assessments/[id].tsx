@@ -3,7 +3,7 @@ import { DetailNavigation } from '@/components/navigation/DetailNavigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppState, Linking, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { assessorService, reportErrorMessage, type AssignmentDetail, type AssessorMeeting, type ReportResponse } from '@/services/assessor.service';
+import { assessorService, reportErrorMessage, type AssignmentDetail, type AssessorMeeting, type MeetingProvider, type ReportResponse } from '@/services/assessor.service';
 import { AssessorState, assessorDate, assessorDetailStyles as s } from '@/components/assessor/assessor-ui';
 import { DetailHeader, AssessmentResults, ProjectInformation, AssignmentHistory, detailTabs, type DetailTab } from '@/components/assessor/AssignmentDetailContent';
 import { AutoGrowingTextInput } from '@/components/ui/AutoGrowingTextInput';
@@ -120,6 +120,14 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
   const meetingStarted = now >= actualStart;
   const roomReady = !!(meeting?.roomName || meeting?.joinUrl);
   const canUseMeeting = assigned && active && !meetingLocked && !data?.report && !meetingEndAt && now >= scheduledStart;
+  const currentProvider = meeting?.provider ?? (roomReady ? 'Jitsi' : null);
+  const [switchTarget, setSwitchTarget] = useState<MeetingProvider | null>(null);
+  const changeProvider = (provider: MeetingProvider) => {
+    void mutate(async () => {
+      const next = await assessorService.switchMeetingProvider(id, provider, currentProvider);
+      if (mounted.current) { setRoom({ key, data: next }); setSwitchTarget(null); }
+    });
+  };
   const canReport = assigned && active && !data?.report;
   const canCancel = canReport && !meetingLocked && !!meeting && !meetingStartAt && !meetingEndAt && !!assignment?.scheduledStartAt;
   const cancelAssignment = () => {
@@ -245,6 +253,16 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
       {tab === 'history' && <AssignmentHistory data={data} />}
       {tab === 'schedule' && <View role="region" accessibilityLabel="Lịch và phòng thẩm định" style={s.detailMeetingCard}><SectionHeading title="Lịch và phòng thẩm định" caption="Trao đổi, xác minh và hoàn tất buổi thẩm định" /><Text style={s.muted}>{room?.key === key ? room.data.meetingEndAt ? 'Phòng họp đã kết thúc' : roomReady ? 'Phòng họp đã sẵn sàng' : 'Chưa có đường dẫn tham gia' : 'Tạo / lấy phòng để chuẩn bị buổi thẩm định.'}</Text>{assignment.scheduledStartAt && <Text style={s.body}>Bắt đầu: {assessorDate(assignment.scheduledStartAt)}</Text>}{assignment.scheduledEndAt && <Text style={s.muted}>Kết thúc dự kiến: {assessorDate(assignment.scheduledEndAt)}</Text>}<Text style={s.muted}>Lịch dự kiến không phải thời lượng tối thiểu. Thoát phòng họp không tự kết thúc buổi thẩm định; hãy bấm “Kết thúc buổi thẩm định” khi hoàn tất trao đổi. Bạn có thể lưu bản nháp trước buổi thẩm định và gửi báo cáo sau khi buổi thẩm định bắt đầu.</Text>{meetingStartAt && <Text style={s.muted}>Đã bắt đầu: {assessorDate(meetingStartAt)}</Text>}{meetingEndAt && <Text style={s.muted}>Đã kết thúc: {assessorDate(meetingEndAt)}</Text>}
         {canUseMeeting && <View style={s.actions}><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tạo / lấy phòng họp" variant="outline" disabled={busy} onPress={() => void mutate(() => assessorService.createMeeting(id))} /><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tham gia phòng họp" disabled={busy || !roomReady} onPress={() => void join()} />{!meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Bắt đầu buổi thẩm định" disabled={busy || !roomReady} onPress={() => void mutate(() => assessorService.meetingAction(id, 'start'))} />}{meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Kết thúc buổi thẩm định" variant="outline" disabled={busy || !meetingStartAt} onPress={() => void mutate(() => assessorService.meetingAction(id, 'end'))} />}</View>}
+        {canUseMeeting && <View style={{ gap: 8, marginTop: 12 }}>
+          <Text style={s.body}>Nền tảng: {currentProvider === 'GoogleMeet' ? 'Google Meet' : currentProvider === 'Jitsi' ? 'Jitsi Meet' : 'Chưa tạo phòng'}</Text>
+          {meeting?.availableProviders?.includes('GoogleMeet') && currentProvider !== 'GoogleMeet' && <Button title="Chuyển sang Google Meet" variant="outline" disabled={busy} onPress={() => setSwitchTarget('GoogleMeet')} />}
+          {meeting?.availableProviders?.includes('Jitsi') && currentProvider === 'GoogleMeet' && <Button title="Quay lại Jitsi Meet" variant="outline" disabled={busy} onPress={() => setSwitchTarget('Jitsi')} />}
+          {switchTarget && <View style={{ gap: 8 }}>
+            <Text style={s.muted}>Sau khi chuyển, tất cả thành viên cần tải lại và tham gia phòng mới. Thời gian thẩm định không thay đổi.</Text>
+            <Button title="Xác nhận chuyển phòng" disabled={busy} onPress={() => changeProvider(switchTarget)} />
+            <Button title="Không chuyển" variant="outline" disabled={busy} onPress={() => setSwitchTarget(null)} />
+          </View>}
+        </View>}
         {canCancel && <View style={{ gap: 10, marginTop: 12 }}>
           {!cancelOpen ? <Button title="Hủy lịch thẩm định" variant="outline" disabled={busy} onPress={() => { setCancelOpen(true); setCancelReason(''); }} /> : <>
             <Text style={s.label}>Lý do hủy lịch (bắt buộc)</Text>
