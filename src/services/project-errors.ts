@@ -97,6 +97,10 @@ export function localizeProjectError(path: string, method: string, status: numbe
       INVALID_MEETING_STATE: 'Trạng thái buổi thẩm định đã thay đổi. Vui lòng làm mới.',
       CLOCK_CONFLICT: 'Chưa thể cập nhật thời điểm phiên. Vui lòng thử lại hoặc liên hệ hỗ trợ.',
       MEETING_CONFLICT: 'Phòng họp vừa thay đổi. Vui lòng làm mới trước khi thử lại.',
+      JITSI_UNAVAILABLE: 'Jitsi hiện không khả dụng. Vui lòng thử lại hoặc liên hệ thẩm định viên để đổi phòng.',
+      GOOGLE_MEET_NOT_CONFIGURED: 'Google Meet chưa được cấu hình.',
+      GOOGLE_MEET_UNAVAILABLE: 'Không thể tạo Google Meet. Vui lòng thử lại.',
+      INVALID_MEETING_PROVIDER: 'Nền tảng phòng họp không hợp lệ.',
       JITSI_NOT_CONFIGURED: 'Dịch vụ phòng họp chưa sẵn sàng. Vui lòng thử lại sau.',
     };
     return (code && meetingMessages[code]) || (/[À-ỹĐđ]/.test(message) ? message : 'Không thể truy cập phòng họp. Vui lòng thử lại.');

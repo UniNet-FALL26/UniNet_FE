@@ -93,6 +93,8 @@ export function VerificationMeetingScreen() {
                 Kiểm tra kết nối mạng, camera và micro trước khi tham gia. Phòng
                 họp sẽ mở bên ngoài UniNet.
               </Text>
+              <Text style={ds.body}>Nền tảng: {meeting?.provider === "GoogleMeet" ? "Google Meet" : meeting?.roomName ? "Jitsi Meet" : "Sẽ tự chọn khi tạo phòng"}</Text>
+              <Text style={ds.small}>Nếu thẩm định viên đổi phòng, hãy làm mới và tham gia lại.</Text>
               <Button
                 title={
                   busy
@@ -109,7 +111,7 @@ export function VerificationMeetingScreen() {
               <Text style={ds.small}>
                 Chuyên gia sẽ bắt đầu và kết thúc phiên thẩm định. Giờ kết thúc
                 dự kiến không tự đóng phiên.
-                {"\n"}Đóng tab Jitsi hoặc rời phòng không kết thúc phiên thẩm định.
+                {"\n"}Đóng tab phòng họp hoặc rời phòng không kết thúc phiên thẩm định.
               </Text>
             </DossierCard>
             ) : <Text style={ds.notice}>Đang chờ chủ dự án hoặc thẩm định viên tạo phòng.</Text>

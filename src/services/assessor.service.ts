@@ -52,7 +52,8 @@ export interface AssignmentReport {
 export interface ReportResponse extends AssignmentReport { projectVerificationId: string; submittedByUserId: string }
 export interface AssignmentDetail { projectVersion?: number | null; projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
 export interface AssignmentPage { page: number; pageSize: number; totalItems: number; totalPages: number; assignments: AssessorAssignment[] }
-export interface AssessorMeeting { roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
+export type MeetingProvider = "Jitsi" | "GoogleMeet";
+export interface AssessorMeeting { provider?: MeetingProvider | null; availableProviders?: MeetingProvider[]; roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
 export interface CountComparison { currentCount: number; previousCount: number; difference: number; growthPercentage: number | null }
 export interface StatisticsPeriod { currentStart: string; currentEndExclusive: string; previousStart: string; previousEndExclusive: string }
 export interface AssessorStatistics {
@@ -64,6 +65,11 @@ export interface AssessorStatistics {
 export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
 
 const reportErrors: Record<string, string> = {
+  JITSI_UNAVAILABLE: 'Jitsi hiện không khả dụng. Hãy thử Google Meet nếu đã được cấu hình.',
+  GOOGLE_MEET_NOT_CONFIGURED: 'Google Meet chưa được cấu hình.',
+  GOOGLE_MEET_UNAVAILABLE: 'Không thể tạo phòng Google Meet. Vui lòng thử lại.',
+  MEETING_CONFLICT: 'Phòng họp đã thay đổi. Vui lòng tải lại.',
+  INVALID_MEETING_PROVIDER: 'Nền tảng phòng họp không hợp lệ.',
   VERIFICATION_COMMISSION_SNAPSHOT_MISSING: 'Giao dịch lịch sử chưa có thông tin hoa hồng. Vui lòng liên hệ bộ phận kế toán để đối soát.',
   INVALID_CANCEL_REASON: 'Lý do hủy phải có từ 1 đến 2.000 ký tự.',
   ASSIGNMENT_CONFLICT: 'Phân công vừa thay đổi. Vui lòng tải lại và kiểm tra trạng thái.',
@@ -107,9 +113,10 @@ export const assessorService = {
   cancel: (id: string, reason: string) => apiRequest<AssessorAssignment>(`/assignments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }), feedback: false }),
   meeting: (id: string, signal?: AbortSignal) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { signal, feedback: false }),
   createMeeting: (id: string) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { method: 'POST', feedback: false }),
+  switchMeetingProvider: (id: string, provider: MeetingProvider, expectedProvider?: MeetingProvider | null) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting/switch-provider`, { method: 'POST', body: JSON.stringify({ provider, expectedProvider }), feedback: false }),
   getReport: (id: string, signal?: AbortSignal) => apiRequest<ReportResponse>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),
   meetingAction: (id: string, action: 'start' | 'end') => apiRequest<AssessorMeeting>(`/verificator/assignments/${encodeURIComponent(id)}/meeting/${action}`, { method: 'POST', feedback: false }),
-  joinMeeting: (id: string) => apiRequest<{ joinUrl: string }>(`/assignments/${encodeURIComponent(id)}/meeting/join`, { method: 'POST', feedback: false }),
+  joinMeeting: (id: string) => apiRequest<{ joinUrl: string; provider?: MeetingProvider | null }>(`/assignments/${encodeURIComponent(id)}/meeting/join`, { method: 'POST', feedback: false }),
   getDraft: (id: string, signal?: AbortSignal) => apiRequest<ReportDraftResponse>(draftPath(id), { signal, feedback: false }),
   saveDraft: (id: string, { findings, recommendations, assessment }: SaveReportDraftRequest) => apiRequest<ReportDraftResponse>(
     draftPath(id), { method: 'PUT', body: JSON.stringify({ findings, recommendations, assessment }), feedback: false },

@@ -1,10 +1,11 @@
-export type MeetingResponse = {
+export type MeetingProvider = "Jitsi" | "GoogleMeet";
+export type MeetingResponse = { provider?: MeetingProvider | null; availableProviders?: MeetingProvider[];
   assignmentId: string; projectVerificationId: string;
   roomName: string | null; joinUrl: string | null;
   scheduledStartAt: string | null; scheduledEndAt: string | null;
   meetingStartAt: string | null; meetingEndAt: string | null;
 };
-export type MeetingJoinResponse = {
+export type MeetingJoinResponse = { provider?: MeetingProvider | null;
   assignmentId: string; projectVerificationId: string; joinUrl: string;
 };
 export const isMeetingId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

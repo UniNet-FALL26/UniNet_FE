@@ -73,6 +73,8 @@ export function useVerificationMeeting(id: string) {
       const state = meetingState(detail);
       const meeting = state.canRead && state.assignment ? await rooms.get(state.assignment.id, id, signal) : null;
       if (signal.aborted) return null;
+      if (latestData?.meeting?.joinUrl && meeting?.joinUrl && latestData.meeting.joinUrl !== meeting.joinUrl)
+        setNotice('Thẩm định viên đã chuyển phòng họp. Vui lòng tham gia lại bằng đường dẫn mới.');
       latestData = { detail, meeting };
       setSnapshot({ key, detail, meeting }); setError(null); failures = 0;
       updateClock();
