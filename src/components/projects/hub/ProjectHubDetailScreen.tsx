@@ -1,5 +1,6 @@
 import { currentVerification, currentVersionStatus, versionLabel } from '@/utils/project-versions';
 import { ProjectVersionHistoryPanel } from './ProjectVersionHistoryPanel';
+import { useAssessorProfileLink } from '@/hooks/useAssessorProfileLink';
 import { canReportProject } from '@/utils/project-report';
 import { ProjectReportButton } from './ProjectReportButton';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -311,6 +312,8 @@ export function ProjectVerificationTab({ project, canViewReport, result, assignm
 }
 
 export function ProjectVerificationSummary({ project }: { project: HubProject }) {
+  const openAssessor = useAssessorProfileLink('Chi tiết dự án');
+  const { account } = useAuthStore();
   const summary = currentVerification(project);
   const explicitStatus = currentVersionStatus(project);
   const status = explicitStatus === 'NotVerified' ? 'none' : explicitStatus === 'Pending' ? 'pending' : explicitStatus === 'Verified' && summary ? 'verified' : explicitStatus === 'Failed' && summary ? 'failed' : 'unknown';
@@ -322,6 +325,7 @@ export function ProjectVerificationSummary({ project }: { project: HubProject })
   const assessor = summary?.assessor;
   const assessorId = assessor?.userId?.trim();
   const assessorLabel = assessor && ('Thẩm định viên: ' + (assessor.fullName?.trim() || assessor.nickname?.trim() || 'Thẩm định viên'));
+  const canOpenPublished = (account?.role === 0 && (project.isOwner || project.isMember)) || ((account?.role === 0 || account?.role === 1) && project.visibility === 1 && project.status === 2);
   return <HubPanel compact title="Thẩm định phiên bản hiện tại" icon="check">
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       {status === 'verified' && <Image source={require('@/assets/images/uninet-mark.png')} style={{ width: 18, height: 18 }} resizeMode="contain" accessible={false} />}
@@ -330,7 +334,8 @@ export function ProjectVerificationSummary({ project }: { project: HubProject })
     {showScore && <Text style={styles.infoValue}>Điểm thẩm định: {score!.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>}
     {!!achieved && <Text style={styles.muted}>Ngày đạt thẩm định: {achieved}</Text>}
     {!!finalized && <Text style={styles.muted}>Ngày hoàn tất thẩm định: {finalized}</Text>}
-    {!!assessorLabel && (assessorId ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: assessorId, source: 'portfolio-assessor' } })}><Text style={[styles.infoValue, { color: c.primary, textDecorationLine: 'underline' }]}>{assessorLabel}</Text></Pressable> : <Text style={styles.infoValue}>{assessorLabel}</Text>)}
+    {!!assessorLabel && (assessorId ? <Pressable accessibilityRole="link" onPress={() => openAssessor(assessorId)}><Text style={[styles.infoValue, { color: c.primary, textDecorationLine: 'underline' }]}>{assessorLabel}</Text></Pressable> : <Text style={styles.infoValue}>{assessorLabel}</Text>)}
+    {status === 'verified' && !!summary?.id && !!versionLabel(project.version) && canOpenPublished && <HubAction compact title="Xem hồ sơ thẩm định" icon="document" style={{ alignSelf: 'flex-start' }} onPress={() => router.push({ pathname: '/group/verification-result/[id]', params: { id: summary.id, projectId: project.id, version: String(project.version), fromProject: '1' } })} />}
   </HubPanel>;
 }
 

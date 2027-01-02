@@ -12,11 +12,70 @@ import { useAuthStore } from '@/store/auth.store';
 import { Button } from '@/components/ui/Button';
 import { readableDraftAssignments } from '@/utils/verification-dossier';
 import { DossierCard, DossierLayout, ds, verificationDate as date } from './VerificationDossierUI';
+import { projectHubService } from '@/services/project-hub.service';
+import { projectVerificationService } from '@/services/project-verification.service';
+import { currentVerification, isVerifiedPortfolioProject, portfolioFromSnapshot, versionLabel } from '@/utils/project-versions';
+import type { PortfolioProjectVerification } from '@/types/portfolio';
+import type { VerificationFinalResult } from '@/types/project-verification';
 
 export function VerificationResultScreen() {
-  const { id, assignmentId } = useLocalSearchParams<{ id: string; assignmentId?: string }>();
+  const { id, assignmentId, projectId, version, versionId, fromProject } = useLocalSearchParams<{ id: string; assignmentId?: string; projectId?: string; version?: string; versionId?: string; fromProject?: string }>();
   const { account } = useAuthStore();
+  if (projectId !== undefined || version !== undefined || fromProject !== undefined) return <PublishedVersionReport key={`${account?.id}:${projectId}:${version}:${versionId}:${id}:${fromProject}`} id={id ?? ''} projectId={projectId ?? ''} version={Number(version)} versionId={versionId} fromProject={fromProject === '1'} viewer={account?.id} role={account?.role} />;
   return <ResultContent key={`${account?.id ?? ''}:${id}:${assignmentId ?? ''}`} id={id ?? ''} assignmentId={assignmentId} viewer={account?.id} />;
+}
+
+// Published reports use the result-only API. The dossier API also contains private payment/booking data.
+function PublishedVersionReport({ id, projectId, version, versionId, fromProject, viewer, role }: { id: string; projectId: string; version: number; versionId?: string; fromProject: boolean; viewer?: string; role?: number }) {
+  const [data, setData] = useState<{ title: string; summary: PortfolioProjectVerification; result: VerificationFinalResult } | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    setData(null); setError('');
+    void (async () => {
+      try {
+        if (!viewer || (role !== 0 && role !== 1) || !projectId || !id || !versionLabel(version)) throw new Error('Không có quyền xem báo cáo thẩm định này.');
+        let title: string, summary: PortfolioProjectVerification | null;
+        if (fromProject) {
+          const project = await projectHubService.get(projectId, controller.signal);
+          title = project.title;
+          summary = project.id === projectId && project.version === version ? currentVerification(project) : null;
+        } else {
+          const snapshot = await projectHubService.versionView(projectId, version, versionId, controller.signal);
+          const card = portfolioFromSnapshot(snapshot);
+          title = card.title;
+          summary = isVerifiedPortfolioProject(card) ? card.verification ?? null : null;
+        }
+        if (!summary || summary.id !== id || summary.projectVersion !== version || (summary.status !== 'Verified' && summary.status !== 1)) throw new Error('Phiên bản này không có báo cáo đạt thẩm định để hiển thị.');
+        if (controller.signal.aborted) return;
+        const result = await projectVerificationService.result(id, controller.signal, false);
+        if (result.status !== 1) throw new Error('Phiên bản này chưa có kết quả đạt thẩm định.');
+        if (!controller.signal.aborted) setData({ title, summary, result });
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof ApiError && cause.status === 403 ? 'Bạn không có quyền xem báo cáo thẩm định này.' : cause instanceof Error ? cause.message : 'Không thể tải báo cáo thẩm định.');
+      }
+    })();
+    return () => controller.abort();
+  }, [id, projectId, version, versionId, fromProject, viewer, role, retry]));
+  const reports = data?.result.reports ?? [];
+  const names = useVerificationReportNames(reports, [], data && viewer ? `${viewer}:${id}` : null);
+  const parent = fromProject ? `/group/${encodeURIComponent(projectId)}?tab=verification` : `/group/${encodeURIComponent(projectId)}/versions/${version}${versionId ? `?versionId=${encodeURIComponent(versionId)}` : ''}`;
+  return <DossierLayout title="Hồ sơ thẩm định" projectId={projectId} fallback={parent} crumbs={[{ label: fromProject ? 'Chi tiết dự án' : 'Chi tiết phiên bản', href: parent }, { label: 'Hồ sơ thẩm định' }]}>
+    {!data && !error && <Text accessibilityRole="progressbar" style={ds.small}>Đang tải báo cáo thẩm định…</Text>}
+    {!!error && <DossierCard title="Không thể xem báo cáo"><Text accessibilityRole="alert" style={ds.error}>{error}</Text><Button title="Thử lại" onPress={() => setRetry(n => n + 1)} /></DossierCard>}
+    {data && <>
+      <View style={ds.hero}><Text style={ds.title}>{data.title}</Text><ProjectVersionBadge version={version} showIcon={false} /></View>
+      <DossierCard title="Kết quả thẩm định" icon="chart"><Text style={[ds.resultBadge, ds.resultSuccess]}>Đạt thẩm định</Text><VerificationScores reports={reports} /><Text style={ds.body}>Hoàn tất lúc: {date(data.result.finalizedAt)}</Text></DossierCard>
+      {!reports.length && <DossierCard title="Báo cáo thẩm định"><Text style={ds.body}>Chưa có nội dung báo cáo được hệ thống cung cấp.</Text></DossierCard>}
+      {reports.map(report => {
+        const name = reportTitle(report, [], names);
+        const assessor = data.summary.assessor;
+        const fallbackName = (reports.length === 1 || assessor?.userId === report.submittedByUserId) && (assessor?.fullName || assessor?.nickname);
+        return <DossierCard key={report.id} title={name === 'Báo cáo thẩm định' && fallbackName ? `Báo cáo của ${fallbackName}` : name}><VerificationReportContent report={report} hideScore embedded presentation="student-result" /></DossierCard>;
+      })}
+    </>}
+  </DossierLayout>;
 }
 
 function ResultContent({ id, assignmentId, viewer }: { id: string; assignmentId?: string; viewer?: string }) {

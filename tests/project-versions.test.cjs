@@ -99,18 +99,19 @@ test('version detail shows only its own verification above the introduction on d
   const code = ts.transpileModule(fs.readFileSync('src/app/group/[id]/versions/[version].tsx', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
-  function render(verification, width, reportId = null) {
-    const detail = { projectId: 'p', projectVersionId: 'v1', version: 1, currentVersion: 2,
-      project: { id: 'p', title: 'Project' }, verification };
+  function render(verification, width, role = 0) {
+    const detail = { projectId: 'p', projectVersionId: 'v1', version: 1, currentVersion: 2, createdAt: '2026-12-20',
+      project: { id: 'p', title: 'Project', specialization: { name: 'Software Engineering' } }, verification };
     const exports = {};
     const jsx = (type, props) => ({ type, props });
     let stateIndex = 0;
     vm.runInNewContext(code, { exports, require: name => {
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
-      if (name === 'react') return { useState: initial => { const index = stateIndex++; return [index === 0 ? detail : index === 4 ? reportId : initial, () => {}]; }, useCallback: callback => callback };
+      if (name === 'react') return { useState: initial => [stateIndex++ === 0 ? detail : initial, () => {}], useCallback: callback => callback };
       if (name === 'expo-router') return { useLocalSearchParams: () => ({ id: 'p', version: '1' }), useFocusEffect: () => {}, router: { push: href => navigation.push(href) } };
       if (name === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }) };
-      if (name === '@/store/auth.store') return { useAuthStore: () => ({ account: { id: 'viewer' }, isAuthenticated: true }) };
+      if (name === '@/store/auth.store') return { useAuthStore: () => ({ account: { id: 'viewer', role }, isAuthenticated: true }) };
+      if (name === '@/hooks/useAssessorProfileLink') return { useAssessorProfileLink: () => () => {} };
       if (name === '@/utils/project-versions') return exportsObject;
       if (name === '@/components/projects/hub/ProjectHubUI') return { HubPanel: 'HubPanel', HubAction: 'HubAction', hubColors: {}, ui: {} };
       if (name === '@/components/projects/hub/ProjectVersionBadge') return { ProjectVersionBadge: 'ProjectVersionBadge' };
@@ -132,24 +133,91 @@ test('version detail shows only its own verification above the introduction on d
   }
   for (const width of [390, 1200]) {
     const verification = { id: 'report-for-v1', status: 'Verified', projectVersion: 1, totalScore: 85 };
-    const { titles, nodes, navigation } = render(verification, width, verification.id);
-    assert.deepEqual(titles.slice(0, 3), ['Project', 'Thẩm định', 'Giới thiệu']);
+    const { nodes, navigation } = render(verification, width);
+    const header = nodes.find(node => node.type === 'HubPanel');
+    const layout = header.props.children;
+    assert.ok(layout.props.children[0].props.children.some(child => child.props?.children === 'Project'));
+    assert.equal(layout.props.children[1].props.children[0].props.children, 'Thẩm định');
+    assert.equal(layout.props.style[1]?.flexDirection, width >= 1000 ? 'row' : undefined);
     const row = nodes.find(node => node.type === 'View' && node.props.style?.flexDirection === 'row' && Array.isArray(node.props.children) && node.props.children.some(child => child.type === 'VerificationBadge'));
     assert.equal(row.props.children.find(child => child.type === 'Score').props.highlight, true);
     assert.equal(nodes.filter(node => node.type === 'VerificationBadge').length, 1);
     assert.equal(nodes.some(node => node.type === 'Text' && node.props.children === 'Đạt thẩm định'), false);
     assert.equal(nodes.find(node => node.type === 'ProjectVersionBadge').props.showIcon, false);
-    assert.equal(nodes.find(node => node.type === 'ProjectDossier' && node.props.column === 'sidebar').props.hideRecruitment, true);
-    nodes.find(node => node.type === 'HubAction' && node.props.title === 'Xem chi tiết').props.onPress();
+    const sidebar = nodes.find(node => node.type === 'ProjectDossier' && node.props.column === 'sidebar');
+    assert.equal(sidebar.props.hideRecruitment, true);
+    assert.equal(sidebar.props.documentsInSidebar, true);
+    assert.equal(sidebar.props.versionSavedAt, '2026-12-20');
+    nodes.find(node => node.type === 'HubAction' && node.props.title === 'Xem hồ sơ thẩm định').props.onPress();
     assert.equal(navigation[0].pathname, '/group/verification-result/[id]');
     assert.equal(navigation[0].params.id, verification.id);
-    for (const reportId of [null, 'different-report']) {
-      assert.equal(render(verification, width, reportId).nodes.some(node => node.props.title === 'Xem chi tiết'), false);
-    }
+    assert.equal(navigation[0].params.version, '1');
+    assert.equal(navigation[0].params.projectId, 'p');
+    assert.ok(render(verification, width, 1).nodes.some(node => node.props.title === 'Xem hồ sơ thẩm định'));
+    assert.ok(!render(verification, width, 2).nodes.some(node => node.props.title === 'Xem hồ sơ thẩm định'));
     for (const verification of [null, { status: 'Verified', projectVersion: 2 }, { status: 'Failed', projectVersion: 1 }, { status: 'Pending', projectVersion: 1 }, { status: 'Cancelled', projectVersion: 1 }]) {
-      const { titles: unverified } = render(verification, width);
-      assert.ok(!unverified.includes('Thẩm định'));
-      assert.deepEqual(unverified.slice(0, 2), ['Project', 'Giới thiệu']);
+      const { nodes: unverified } = render(verification, width);
+      assert.ok(!unverified.some(node => node.type === 'VerificationBadge' || node.props.title === 'Xem hồ sơ thẩm định' || node.props.children === 'Thẩm định'));
     }
   }
+});
+
+test('published version reports use only the result endpoint and reject missing, failed or mismatched versions', async () => {
+  const code = ts.transpileModule(fs.readFileSync('src/components/projects/VerificationResultScreen.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  async function load(status, reportId, outcome, role) {
+    const calls = [], state = [];
+    const exports = {}, jsx = (type, props) => ({ type, props });
+    let index = 0;
+    vm.runInNewContext(code, { exports, AbortController, require: name => {
+      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+      if (name === 'react') return { useState: initial => { const n = index++; state[n] = initial; return [initial, value => { state[n] = value; }]; }, useCallback: callback => callback };
+      if (name === 'expo-router') return { useLocalSearchParams: () => ({ id: 'report-v1', projectId: 'p', version: '1', versionId: 'snapshot-1' }), useFocusEffect: callback => callback() };
+      if (name === '@/store/auth.store') return { useAuthStore: () => ({ account: { id: 'viewer', role } }) };
+      if (name === '@/utils/project-versions') return exportsObject;
+      if (name === '@/services/api') return { ApiError: class extends Error {} };
+      if (name === '@/services/project-hub.service') return { projectHubService: { versionView: async () => ({ projectId: 'p', projectVersionId: 'snapshot-1', version: 1, currentVersion: 2, project: { id: 'p', title: 'Project' }, verification: status && { status, id: reportId, projectVersion: 1 } }) } };
+      if (name === '@/services/project-verification.service') return { projectVerificationService: { result: async id => { calls.push(id); return { status: outcome, reports: [] }; } } };
+      if (name === '@/hooks/useVerificationReportNames') return { useVerificationReportNames: () => ({}) };
+      if (name === './VerificationDossierUI') return { ds: {}, DossierLayout: 'Layout' };
+      return {};
+    } });
+    const route = exports.VerificationResultScreen();
+    route.type(route.props);
+    await new Promise(resolve => setImmediate(resolve));
+    return { calls, state };
+  }
+  for (const role of [0, 1]) {
+    const passed = await load('Verified', 'report-v1', 1, role);
+    assert.deepEqual(passed.calls, ['report-v1']);
+    assert.equal(passed.state[0].result.status, 1);
+    for (const status of [null, 'Failed', 'Pending', 'Cancelled']) {
+      const rejected = await load(status, 'report-v1', 1, role);
+      assert.equal(rejected.calls.length, 0);
+      assert.equal(rejected.state[0], null);
+    }
+    assert.equal((await load('Verified', 'report-v2', 1, role)).calls.length, 0);
+    assert.equal((await load('Verified', 'report-v1', 2, role)).state[0], null);
+  }
+});
+
+test('assessor links retain the exact version route and project tab, not Community', () => {
+  const code = ts.transpileModule(fs.readFileSync('src/hooks/useAssessorProfileLink.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const navigation = {}, pushes = [];
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/detail-navigation.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: navigation, URLSearchParams });
+  for (const fixture of [
+    { path: '/group/p/versions/1', segments: ['group', '[id]', 'versions', '[version]'], params: { id: 'p', version: '1', versionId: 'snapshot-1' }, expected: '/group/p/versions/1?versionId=snapshot-1' },
+    { path: '/group/p', segments: ['group', '[id]'], params: { id: 'p', tab: 'verification' }, expected: '/group/p?tab=verification' },
+    { path: '/profile', segments: ['(company)', 'profile'], params: {}, expected: '/(company)/profile' },
+  ]) {
+    const exports = {};
+    vm.runInNewContext(code, { exports, URLSearchParams, require: name => name === 'expo-router' ? { router: { push: value => pushes.push(value) }, usePathname: () => fixture.path, useSegments: () => fixture.segments, useLocalSearchParams: () => fixture.params } : navigation });
+    exports.useAssessorProfileLink()('assessor-id');
+    assert.equal(pushes.at(-1).params.returnTo, fixture.expected);
+    assert.notEqual(pushes.at(-1).params.returnLabel, 'Cộng đồng');
+  }
+  assert.equal(navigation.safeReturnPath('//evil.example'), undefined);
+  assert.equal(navigation.safeReturnPath('/%2fexample.com'), undefined);
+  assert.equal(navigation.safeReturnPath('/group/p?tab=verification'), '/group/p?tab=verification');
 });

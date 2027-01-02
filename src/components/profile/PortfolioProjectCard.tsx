@@ -11,6 +11,7 @@ import { EditPhoto, useProfileEditing } from './ProfileEditContext';
 import { formatVerificationDate, isVerifiedProject, PortfolioProjectAssessor, PortfolioProjectScore, PortfolioProjectVerificationBadge } from './PortfolioProjectDetails';
 import { isSampleLink, profileMedia } from './profile-media';
 import { PortfolioLink } from './templates/developer-modern/PortfolioPrimitives';
+import { useAssessorProfileLink } from '@/hooks/useAssessorProfileLink';
 
 export function PortfolioProjectCard({ project, width, theme, thumbnail, testID, onNavigate, reserveVerificationSpace }: {
   project: PortfolioProject; width: DimensionValue; theme: ProfileTheme; thumbnail?: boolean; testID?: string; onNavigate?: () => void; reserveVerificationSpace?: boolean;
@@ -18,6 +19,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
   const editing = useProfileEditing();
   const historical = useHistoricalPortfolio();
   const dismissDetail = useDismissDetail();
+  const openAssessor = useAssessorProfileLink();
   const navigateAfterDismiss = (navigate: () => void) => {
     const isDismissing = !!onNavigate || !!dismissDetail;
     onNavigate?.();
@@ -42,7 +44,7 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
         <PortfolioProjectScore project={project} historical={historical} highlight />
       </View>}
       <PortfolioProjectAssessor project={project} historical={historical} onOpen={thumbnail || editing ? undefined : userId => {
-      navigateAfterDismiss(() => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } }));
+      navigateAfterDismiss(() => openAssessor(userId));
       }} />
       {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
       {(!isSampleLink(project.url) || !isSampleLink(project.githubUrl)) && <View style={styles.meta}>{!isSampleLink(project.url) && <PortfolioLink label={project.projectId ? "Demo" : "Website"} url={project.url} theme={theme} thumbnail={thumbnail} subtle />}{!isSampleLink(project.githubUrl) && <PortfolioLink label="GitHub" url={project.githubUrl} theme={theme} thumbnail={thumbnail} subtle />}</View>}

@@ -2,6 +2,14 @@ export type NavigationCrumb = { label: string; href?: string };
 export type DetailRoute = { crumbs: NavigationCrumb[]; fallback: string };
 const crumb = (label: string, href?: string): NavigationCrumb => ({ label, href });
 
+export function safeReturnPath(value?: string) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\r\n]/.test(value)) return undefined;
+  try {
+    const path = decodeURIComponent(value.split('?')[0]);
+    return path.startsWith('//') || /[\\\r\n]/.test(path) ? undefined : value;
+  } catch { return undefined; }
+}
+
 export function detailNavigation(pathname: string, role = 0, params: { id?: string; projectId?: string; jobId?: string; template?: string; theme?: string } = {}): DetailRoute | null {
   if (pathname === '/profile/projects') return null;
   const profile = role === 1 ? '/(company)/profile' : role === 2 ? '/(assessor)/assessor-profile' : '/(tabs)/profile';
