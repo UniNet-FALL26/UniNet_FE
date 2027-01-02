@@ -47,7 +47,9 @@ const details = load('src/components/profile/PortfolioProjectDetails.tsx', { '@/
 const { ProjectVerificationSummary, ProjectVerificationTab, VerificationResultPanel, projectReportAccessKey, projectVersionAccessKey } = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
   '@/components/profile/PortfolioProjectDetails': details,
   '@/utils/project-versions': versions,
-  './ProjectHubUI': { HubPanel: 'HubPanel', hubColors: {} },
+  '@/hooks/useAssessorProfileLink': { useAssessorProfileLink: () => () => {} },
+  '@/store/auth.store': { useAuthStore: () => ({ account: { role: 1 } }) },
+  './ProjectHubUI': { HubPanel: 'HubPanel', HubAction: 'HubAction', hubColors: {} },
 });
 test('version access is independent of dossier access, and public access requires Completed', () => {
   const key = 'viewer:p';
@@ -87,6 +89,16 @@ test('Hub summary renders the actual score and verified date without any report 
   const copy = strings(ProjectVerificationSummary({ project: { version: 2, currentVersionVerificationStatus: 'Verified', verification: { status: 'Verified', projectVersion: 2, totalScore: 78, verifiedAt: '2026-12-21T19:00:00Z' } } })).join(' ');
   assert.match(copy, /78\s*\/100/);
   assert.match(copy, /22\/12\/2026/);
+});
+
+test('partner report button is available only for the passed current version of a public completed project', () => {
+  const project = { id: 'p', version: 2, status: 2, visibility: 1, currentVersionVerificationStatus: 'Verified', verification: { id: 'v2', status: 'Verified', projectVersion: 2 } };
+  const hasButton = candidate => ProjectVerificationSummary({ project: candidate }).props.children.some(child => child?.props?.title === 'Xem hồ sơ thẩm định');
+  assert.ok(hasButton(project));
+  assert.ok(!hasButton({ ...project, visibility: 0 }));
+  assert.ok(!hasButton({ ...project, status: 1 }));
+  assert.ok(!hasButton({ ...project, currentVersionVerificationStatus: 'Failed', verification: { ...project.verification, status: 'Failed' } }));
+  assert.ok(!hasButton({ ...project, version: 3 }));
 });
 
 test('missing historical commission snapshot gets actionable Vietnamese report error', () => {

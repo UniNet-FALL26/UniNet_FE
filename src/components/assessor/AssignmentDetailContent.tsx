@@ -184,7 +184,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false, hideRecruitment = false, column = 'all' }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean; hideRecruitment?: boolean; column?: 'all' | 'main' | 'sidebar' }) {
+export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false, hideRecruitment = false, documentsInSidebar = false, versionSavedAt, column = 'all' }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean; hideRecruitment?: boolean; documentsInSidebar?: boolean; versionSavedAt?: string | null; column?: 'all' | 'main' | 'sidebar' }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;
@@ -203,6 +203,7 @@ export function ProjectDossier({ project, onLinkError, embedded = false, hideRes
     ['Ngày bắt đầu', projectDate(details?.startDate)],
     ['Ngày kết thúc thực tế', projectDate(details?.actualEndDate)],
     ['Ngày hoàn thành', projectDate(details?.completedAt)],
+    ['Ngày lưu phiên bản', projectDate(versionSavedAt ?? undefined)],
   ].filter(([, value]) => value);
   const features = [...new Set([...(details?.features ?? []), ...(external?.features ?? [])])].filter(hasText);
   const documents = details?.documents ?? [];
@@ -240,7 +241,7 @@ export function ProjectDossier({ project, onLinkError, embedded = false, hideRes
     {sidebar && !!dates.length && <DetailSection projectSection embedded={embedded} title="Mốc thời gian">{dates.map(([label, value]) => <View key={label} style={styles.infoRow}>
       <Text style={styles.small}>{label}</Text><Text style={styles.infoValue}>{value}</Text>
     </View>)}</DetailSection>}
-    {main && !hideResources && <DetailSection projectSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
+    {(documentsInSidebar ? sidebar : main) && !hideResources && <DetailSection projectSection embedded={embedded} title="Tài liệu đính kèm">{documents.length
       ? documents.map((file, index) => resource(file.name, file.url, String(index), 'document'))
       : <Text style={styles.small}>Chưa có tài liệu đính kèm</Text>}
     </DetailSection>}

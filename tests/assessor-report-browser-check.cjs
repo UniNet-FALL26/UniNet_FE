@@ -114,6 +114,13 @@ async function checkReport(page, rubric, useMismatch = false) {
   await page.getByText('0/2 phần', { exact: true }).waitFor();
   assert.equal(await textbox('Tóm tắt thẩm định').count(), 0);
   assert.equal(await textbox('Điểm Chất lượng mã nguồn').count(), rubric.version === '1.0' ? 1 : 0);
+  for (const field of [textbox('Nhận xét ' + rubric.criteria[0].name), textbox('Nhận xét ' + rubric.conditions[0].description)]) {
+    const initial = await field.evaluate(el => el.getBoundingClientRect().height);
+    await field.fill('Nhận xét chi tiết về kết quả kiểm tra dự án.\n'.repeat(15));
+    await page.waitForFunction(({ label, initial }) => [...document.querySelectorAll('textarea')].some(el => el.getAttribute('aria-label') === label && el.getBoundingClientRect().height > initial && el.scrollHeight <= el.clientHeight + 2), { label: await field.getAttribute('aria-label'), initial });
+    await field.fill('');
+    await page.waitForFunction(({ label, initial }) => [...document.querySelectorAll('textarea')].some(el => el.getAttribute('aria-label') === label && Math.abs(el.getBoundingClientRect().height - initial) <= 2), { label: await field.getAttribute('aria-label'), initial });
+  }
   await recommendations.fill('  Bổ sung kiểm thử  ');
   await textbox('Điểm Vấn đề và yêu cầu').fill('75,25');
   await page.getByText('1/2 phần', { exact: true }).waitFor();

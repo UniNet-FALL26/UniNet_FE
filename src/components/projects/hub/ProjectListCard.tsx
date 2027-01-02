@@ -9,8 +9,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HubProject } from '@/types/project-hub';
 import { ProjectCard } from './ProjectCard';
 import { HubIcon, hubColors as c } from './ProjectHubUI';
+import { useAssessorProfileLink } from '@/hooks/useAssessorProfileLink';
 
 export function ProjectListCard({ project, width, reminders }: { project: HubProject; reminders?: Verification[]; width: number | `${number}%` }) {
+  const openAssessor = useAssessorProfileLink();
   const members = new Set([project.creator.id, ...project.members.filter(member => member.status === 0).map(member => member.userId)]).size;
   const updated = new Date(project.updatedAt).getTime() > new Date(project.createdAt).getTime();
   const timestamp = new Date(updated ? project.updatedAt : project.createdAt);
@@ -34,7 +36,7 @@ export function ProjectListCard({ project, width, reminders }: { project: HubPro
           </View>
           {score !== null && <Text style={styles.score}>Điểm: {score.toLocaleString('vi-VN')}/100</Text>}
         </View>
-        {!!assessorId && <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/profile/view/[id]', params: { id: assessorId, source: 'portfolio-assessor' } })}><Text style={[styles.metaText, { color: c.primary, textDecorationLine: 'underline' }]}>Thẩm định viên: {assessor?.fullName || assessor?.nickname || 'Thẩm định viên'}</Text></Pressable>}
+        {!!assessorId && <Pressable accessibilityRole="link" onPress={event => { event.stopPropagation(); openAssessor(assessorId); }}><Text style={[styles.metaText, { color: c.primary, textDecorationLine: 'underline' }]}>Thẩm định viên: {assessor?.fullName || assessor?.nickname || 'Thẩm định viên'}</Text></Pressable>}
       </View>}
       <View style={styles.footer}><View style={styles.meta}><HubIcon name="people" size={15} color={c.ink} /><Text style={styles.metaText}>{members} thành viên</Text></View><View style={styles.meta}><HubIcon name="calendar" size={15} color={c.ink} /><Text numberOfLines={1} style={styles.metaText}>{updated ? 'Cập nhật' : 'Tạo'}: {date}</Text></View></View>{reminders?.filter(item => item.status === 0 && item.projectVersion === project.version).map(item => item.meetingReminder && <MeetingReminder key={item.id} id={item.id} reminder={item.meetingReminder} />)}</>}
   />;

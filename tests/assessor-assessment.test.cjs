@@ -2,6 +2,32 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const out = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/assessor/AssessmentForm.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports: out, require: () => ({}) });
 const rubric = { code: 'test', version: '1', passingScore: 65, criteria: [{ code: 'quality', name: 'Chất lượng', weight: 100 }], conditions: [{ code: 'core', description: 'Chức năng cốt lõi' }] };
+
+test('auto-growing report inputs expand on typing and shrink to their minimum after deletion', () => {
+  const source = ts.transpileModule(fs.readFileSync('src/components/ui/AutoGrowingTextInput.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  for (const platform of ['web', 'android']) {
+    const exports = {}, node = { clientWidth: 280, style: { minHeight: '68px', height: '68px' }, scrollHeight: 20 };
+    const state = [], inputChanges = [];
+    let index = 0;
+    vm.runInNewContext(source, { exports, getComputedStyle: () => ({ boxSizing: 'border-box', borderTopWidth: '1px', borderBottomWidth: '1px', paddingTop: '10px', paddingBottom: '10px' }), require: name => {
+      if (name === 'react') return { useRef: () => ({ current: node }), useCallback: callback => callback, useLayoutEffect: callback => callback(), useState: initial => { const i = index++; state[i] = initial; return [initial, next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }]; } };
+      if (name === 'react-native') return { Platform: { OS: platform }, TextInput: 'TextInput' };
+      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      return {};
+    } });
+    const input = exports.AutoGrowingTextInput({ minHeight: 68, multiline: true, value: '', onChangeText: value => inputChanges.push(value) });
+    node.scrollHeight = 240;
+    input.props.onChangeText('Long text');
+    input.props.onContentSizeChange({ nativeEvent: { contentSize: { height: 240 } } });
+    assert.ok(state[0] >= 240);
+    node.scrollHeight = 20;
+    input.props.onChangeText('Short');
+    input.props.onContentSizeChange({ nativeEvent: { contentSize: { height: 20 } } });
+    assert.equal(state[0], 68);
+    assert.equal(input.props.scrollEnabled, false);
+    assert.deepEqual(inputChanges, ['Long text', 'Short']);
+  }
+});
 function valid() { const v = out.emptyAssessment(rubric); v.scores[0].reason = 'Đã kiểm tra'; v.conditions[0].reason = 'Đã xác minh'; return v; }
 test('draft fields can be empty but final reports require scores and decisions', () => {
   const v = valid();

@@ -120,6 +120,8 @@ function renderResult(snapshot, { assignmentId, draft } = {}) {
     react: { ...React, useState: initial => React.useState(stateIndex++ === 0 && draft ? draft : initial) },
     '@/components/assessor/AssignmentDetailContent': reportContent,
     '@/services/assessor.service': {},
+    '@/services/project-hub.service': {},
+    '@/services/project-verification.service': {},
     '@/services/api': { ApiError: Error },
     'react-native': { Text: box, View: box },
     'expo-router': { useLocalSearchParams: () => ({ id: 'v', assignmentId }), useFocusEffect() {} },
@@ -330,6 +332,7 @@ test('ProjectHub VerificationResultPanel and helpers support a historical failed
   const box = ({ children }) => React.createElement('div', null, children);
   const noop = new Proxy(() => null, { get: () => noop });
   const hub = load('src/components/projects/hub/ProjectHubDetailScreen.tsx', {
+    '@/hooks/useAssessorProfileLink': { useAssessorProfileLink: () => () => {} },
     './ProjectVersionHistoryPanel': { ProjectVersionHistoryPanel: box },
     './ProjectVersionBadge': { ProjectVersionBadge: box },
     '@/hooks/useVerificationReportNames': { useVerificationReportNames: () => ({}) },

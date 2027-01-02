@@ -21,6 +21,7 @@ import { accountHome, accountProfile } from '@/utils/role-navigation';
 import { AssessorProfileHero } from '@/components/assessor/AssessorProfileHero';
 import { AssessorProfileCards } from '@/components/assessor/AssessorProfileCards';
 import { ApiError } from '@/services/api';
+import { safeReturnPath } from '@/utils/detail-navigation';
 
 type LoadedProfile =
   | { publicProfile: PublicRoleProfile; studentPortfolio?: PortfolioResponse; assessorProfile?: never }
@@ -29,7 +30,7 @@ type LoadedProfile =
 
 export default function RoleProfileViewer() {
   const safeAreaEdges = useScreenSafeAreaEdges();
-  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
+  const { id, source, returnTo, returnLabel } = useLocalSearchParams<{ id: string; source?: string; returnTo?: string; returnLabel?: string }>();
   const fromAssessment = source === 'portfolio-assessor';
   const { account, isAuthenticated, isLoading } = useAuthStore();
   const viewerKey = isAuthenticated ? account?.id : 'anonymous';
@@ -69,6 +70,8 @@ export default function RoleProfileViewer() {
   const profile = data?.publicProfile;
   const viewedRole = data?.assessorProfile?.role ?? profile?.role ?? (data?.studentPortfolio ? 0 : account?.profile?.id === id ? account.role : null);
   const title = fromAssessment ? 'Hồ sơ thẩm định viên' : viewedRole === 0 ? 'Hồ sơ sinh viên' : viewedRole === 1 ? 'Hồ sơ đối tác' : viewedRole === null ? 'Hồ sơ' : 'Hồ sơ thành viên';
+  const assessmentParent = fromAssessment && typeof returnTo === 'string' ? safeReturnPath(returnTo) : undefined;
+  const back = () => router.canGoBack() ? router.back() : router.replace((assessmentParent || (fromAssessment ? accountProfile(account?.role) : '/(tabs)/community')) as never);
   const isOwnPartner = profile?.role === 1 && account?.role === 1 && account.profile?.id === id;
   const partnerProfile: CompanyProfileData | null = profile?.role === 1 ? {
     id: profile.id, companyName: profile.organizationName || profile.fullName, partnerType: profile.partnerType ?? 4,
@@ -89,7 +92,7 @@ export default function RoleProfileViewer() {
   </SafeAreaView>;
 
   return <SafeAreaView style={s.safe} edges={safeAreaEdges}>
-    <DetailNavigation title={title} role={viewedRole ?? 0} onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/community')} />
+    <DetailNavigation title={title} role={viewedRole ?? 0} onBack={back} {...(fromAssessment ? { crumbs: [...(assessmentParent ? [{ label: typeof returnLabel === 'string' && returnLabel.trim() ? returnLabel.slice(0, 100) : 'Trang trước', href: assessmentParent }] : []), { label: title }], onParentNavigate: back } : {})} />
     {fromAssessment && !isLoading && !isAuthenticated ? <View style={s.state}><Text>Vui lòng đăng nhập để xem hồ sơ thẩm định viên.</Text><Button title="Đăng nhập" onPress={() => router.push('/(auth)/login')} /></View>
       : error ? <View style={s.state}><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button title="Thử lại" onPress={() => setAttempt(value => value + 1)} /></View>
       : !data ? <View style={s.state}><ActivityIndicator accessibilityLabel="Đang tải hồ sơ" color={colors.primary} /></View>

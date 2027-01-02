@@ -1,4 +1,5 @@
 import { DetailNavigation } from '@/components/navigation/DetailNavigation';
+import type { NavigationCrumb } from '@/utils/detail-navigation';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -60,15 +61,19 @@ export function DossierLayout({
   title,
   children,
   projectId,
+  crumbs,
+  fallback,
 }: {
   title: string;
   children: ReactNode;
   projectId?: string;
+  crumbs?: NavigationCrumb[];
+  fallback?: string;
 }) {
   const narrow = useWindowDimensions().width < 700;
   return (
     <SafeAreaView style={ds.safe}>
-      <DetailNavigation title={title} projectId={projectId} />
+      <DetailNavigation title={title} projectId={projectId} crumbs={crumbs} fallback={fallback} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[ds.content, narrow && ds.mobileContent]}>
         {children}
       </ScrollView>

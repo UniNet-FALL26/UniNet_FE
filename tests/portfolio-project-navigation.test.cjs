@@ -29,6 +29,7 @@ function renderCard({ projectId = 'project / 123', thumbnail = false, editing = 
     if (name === './PortfolioProjectDetails') return details;
     if (name.endsWith('/NavigationDismissContext')) return { useDismissDetail: () => dismissDetail };
     if (name === 'expo-router') return { router: { push: value => navigations.push(value) } };
+    if (name === '@/hooks/useAssessorProfileLink') return { useAssessorProfileLink: () => id => navigations.push({ pathname: '/profile/view/[id]', params: { id, source: 'portfolio-assessor', returnTo: '/profile', returnLabel: 'Hồ sơ cá nhân' } }) };
     if (name.endsWith('/ProfileEditContext')) return { EditPhoto: 'EditPhoto', useProfileEditing: () => editing };
     if (name.endsWith('/profile-media')) return { profileMedia: () => null, isSampleLink: () => true };
     if (name.endsWith('/ProjectHubUI')) return { HubIcon: 'HubIcon', hubColors: {} };
@@ -84,7 +85,7 @@ test('assessor link opens the assessor user ID without opening the project card'
   link.props.onPress({ stopPropagation: () => { stopped = true; } });
   assert.ok(stopped);
   assert.deepEqual(JSON.parse(JSON.stringify(navigations)), [
-    { pathname: '/profile/view/[id]', params: { id: 'assessor-id', source: 'portfolio-assessor' } },
+    { pathname: '/profile/view/[id]', params: { id: 'assessor-id', source: 'portfolio-assessor', returnTo: '/profile', returnLabel: 'Hồ sơ cá nhân' } },
   ]);
 
   const missing = renderCard({ verification: { status: 'Verified' } }).card.props.footer.props.children.find(child => child?.type?.name === "PortfolioProjectAssessor");
