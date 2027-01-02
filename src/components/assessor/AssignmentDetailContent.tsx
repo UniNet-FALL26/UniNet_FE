@@ -184,7 +184,7 @@ function projectDate(value?: string | null) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value.split('-').reverse().join('/') : assessorDate(value);
 }
 
-export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false, column = 'all' }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean; column?: 'all' | 'main' | 'sidebar' }) {
+export function ProjectDossier({ project, onLinkError, embedded = false, hideResources = false, hideRecruitment = false, column = 'all' }: { project: AssessorProject; onLinkError: (message: string) => void; embedded?: boolean; hideResources?: boolean; hideRecruitment?: boolean; column?: 'all' | 'main' | 'sidebar' }) {
   const details = project.details;
   const external = project.externalDetails;
   const results = details?.results;
@@ -246,7 +246,7 @@ export function ProjectDossier({ project, onLinkError, embedded = false, hideRes
     </DetailSection>}
     {main && !hideResources && !!media.length && <DetailSection projectSection embedded={embedded} title="Ảnh và video">{media.map((file, index) => resource(file.name, file.url, String(index), 'media'))}</DetailSection>}
     {main && !!links.length && <DetailSection projectSection embedded={embedded} title="Liên kết">{links.map((link, index) => resource(link.label, link.url, String(index)))}</DetailSection>}
-    {sidebar && recruitment && <DetailSection projectSection embedded={embedded} title="Tuyển thành viên">
+    {sidebar && !hideRecruitment && recruitment && <DetailSection projectSection embedded={embedded} title="Tuyển thành viên">
       <Text style={styles.bold}>{['Bản nháp', 'Đang tuyển', 'Đã đóng'][recruitment.status]}</Text>
       {!!recruitment.description && <Text style={styles.body}>{recruitment.description}</Text>}
       {!!recruitment.deadline && <Text style={styles.body}>Hạn tuyển: {projectDate(recruitment.deadline)}</Text>}
